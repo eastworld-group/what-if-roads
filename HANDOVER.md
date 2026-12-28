@@ -18,6 +18,8 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Building:** roads, bridges, tunnels, skyways, ramps, walk or bike bridges, U-turn slots and traffic lights by dragging or clicking. Close roads, one-way, lanes, vehicle limits, ban single turns or every left or right turn, remove or move mapped U-turns, undo and reset.
 - **Typed requests**, such as "no right turn from Ayala Avenue into Makati Avenue" or "no U-turns on EDSA", and text to copy into any AI.
 - **3D:** existing bridges and flyovers are raised (`src/ui/lift.ts` works out believable heights), and cars drive on them. 30,668 buildings have their real height from OpenStreetMap (`scripts/build_heights.py`); the rest are drawn low. Day, sunset, night and rain, shadows, park trees, street lights, headlights and lit windows. The Metro Manila map reads its buildings from the background map.
+- **Roads:** zoomed in, streets are drawn at their real width in metres (`pave` in `src/ui/mapview.ts`). Roads side by side share the room between them, and new raised roads are cut to the edge of the road they join. Moving arrows show which way traffic flows.
+- **Drawing:** click the start and the end, then drag the road to bend it. A guide on the map shows Build it (Enter) and Cancel (Esc).
 - **Detail:** Low, Medium and High. Medium is the default, weak computers start on Low, and a slow replay steps down by itself unless the visitor chose a level. Trees, street lights, shadows and names can be switched off under the eye button.
 - **Look:** a first screen over live 3D Makati, a floating panel, a tool dock along the bottom, and Overpass lettering.
 - **Results:** Before and After replay, a verdict from three test days, share links, a short video made in the browser, and sounds (off until turned on).
@@ -49,6 +51,8 @@ One test day is not enough for a verdict. The site always runs three.
 - Undecided: where the second Ortigas bridge should land. The Circuit Makati test needs another run.
 - Confirm the licence of the Meta/CIESIN population data (believed to be CC BY 4.0).
 - This project has no code licence yet. The owner needs to choose one. The map data stays under ODbL either way.
+
+- No file on the site may end in `.bin`, `.mp3`, `.ogg`, `.zip` or `.mp4`: download managers on visitors' computers grab those and open a window for each.
 
 ## Next steps
 1. **Realism (Phase 3):** real lane counts from open data (no requests to MMDA or any LGU), all of EDSA one-way with U-turn slots, jeepney and bus routes if an open licence allows, a faster Metro Manila map.

@@ -8,9 +8,9 @@ import { heightOf, type Lift } from './lift';
 import type { Home } from './homes';
 
 /** One new raised road, in metres. `ends` are the heights of what it joins. `wet` says where it is above water, so a bridge gets its arch there. */
-export interface Deck { id: number; kind: Kind; line: Pt[]; lanes: number; ends: [number, number]; wet: (p: Pt) => boolean; colour: string }
+export interface Deck { id: number; kind: Kind; line: Pt[]; half: number; lanes: number; ends: [number, number]; /** How far in from each end the road it joins reaches, so this one starts at that road's edge. */ from: [number, number]; /** Direction of the road it joins at each end, so the joint follows that road's edge. */ beside: [Pt | null, Pt | null]; oneway: boolean; level: [number, number]; wet: (p: Pt) => boolean; colour: string }
 /** One existing bridge or flyover to draw. `clear` says whether a pier may stand at a spot. */
-export interface Span { lift: Lift; half: number; colour: string; walk: boolean; clear: (p: Pt) => boolean }
+export interface Span { lift: Lift; half: number; colour: string; walk: boolean; clear: (p: Pt) => boolean; /** Places where another road joins, so the side wall opens there. */ gaps: { p: Pt; r: number }[] }
 /** A big building: outline, height, and a number that varies its colour and lit windows. */
 export interface Block { id: number; ring: Pt[]; high: number; seed: number }
 export type Hour = 'day' | 'sunset' | 'night'; export type Quality = 'low' | 'medium' | 'high';
@@ -98,17 +98,28 @@ function tree(palm: boolean) {
   const ball = new THREE.IcosahedronGeometry(0.62, 1), p = ball.getAttribute('position'), v = (i: number): V => { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.16 * Math.sin(x * 7 + y * 5) * Math.cos(z * 6); return [x * k, y * k, 0.68 + z * k * 0.62]; };
   for (let i = 0; i < p.count; i += 3) { const a = v(i), b = v(i + 1), c = v(i + 2); s.quad(a, b, c, c, (a[2] + b[2] + c[2]) / 3 > 0.75 ? '#7dbb62' : '#5c9a4c'); } return s.mesh().geometry;
 }
+/** Across a road there are six strips: three for each direction. Free roads get a thin line, slow ones a broken band, jammed ones a full band. */
+const STRIPS = [-1, -0.6, -0.36, 0, 0.36, 0.6, 1], LEVELS = ['', '#2f9e5b', '#f08c00', '#d02b2b'];
+const marked = (level: number, strip: number, slice: number) => level === 3 || (level === 2 && slice % 3 < 2) || (level === 1 && (strip === 1 || strip === 4));
 interface Built { deck: Deck; group: THREE.Group; grow: (k: number) => void }
 
 function make(d: Deck): Built {
-  const total = lineLength(d.line), n = Math.max(4, Math.ceil(total / STEP)), up = heightOf(d.kind, total, d.ends), half = d.kind === 'path' ? 3 : 4 + d.lanes * 1.4 /* as wide as the map draws its roads, a little more than life */, o = d.line[0];
-  const spots = Array.from({ length: n + 1 }, (_, i) => { const s = (total * i) / n, p = cutLine(d.line, Math.min(total - 0.01, Math.max(0.01, s)))[2]; return { s, x: p[0] - o[0], y: p[1] - o[1], z: up(s), wet: d.wet(p) }; });
+  const whole = lineLength(d.line), start = d.from[0], total = Math.max(6, whole - start - d.from[1]), n = Math.max(4, Math.ceil(total / STEP)), rise = heightOf(d.kind, whole, d.ends), up = (s: number) => rise(s + start), { half } = d, o = d.line[0];
+  // The road widens where it meets another one, like a real junction, and has no walls there.
+  const flare = (s: number) => 1 + 0.75 * (Math.max(0, 1 - s / 14) ** 2 * +(start > 0) + Math.max(0, 1 - (total - s) / 14) ** 2 * +(d.from[1] > 0)), bare = (s: number) => (start > 0 && s < 9) || (d.from[1] > 0 && total - s < 9);
+  const spots = Array.from({ length: n + 1 }, (_, i) => { const s = (total * i) / n, p = cutLine(d.line, Math.min(whole - 0.01, Math.max(0.01, s + start)))[2]; return { s, x: p[0] - o[0], y: p[1] - o[1], z: up(s), wet: d.wet(p) }; });
   const across = spots.map((_, i) => { const a = spots[Math.max(0, i - 1)], b = spots[Math.min(n, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return [-(b.y - a.y) / l, (b.x - a.x) / l]; });
-  const at = (i: number, side: number, lift = 0): V => [spots[i].x + across[i][0] * side, spots[i].y + across[i][1] * side, Math.max(0.1, spots[i].z + lift)];
+  // Where it joins at an angle, the end is cut along the other road instead of square, easing back to square over a few slices.
+  d.beside.forEach((u, end) => {
+    if (!u) return; const last = Math.min(3, n >> 1);
+    for (let k = 0; k <= last; k++) { const i = end ? n - k : k, a = across[i], dot = u[0] * a[0] + u[1] * a[1], sign = dot < 0 ? -1 : 1, long = 1 / Math.max(0.45, Math.abs(dot)), t = 1 - k / (last + 1), v = [u[0] * sign * long, u[1] * sign * long]; across[i] = [a[0] + (v[0] - a[0]) * t, a[1] + (v[1] - a[1]) * t]; }
+  });
+  const wide = spots.map((p) => flare(p.s)), at = (i: number, side: number, lift = 0): V => [spots[i].x + across[i][0] * side * wide[i], spots[i].y + across[i][1] * side * wide[i], Math.max(0.1, spots[i].z + lift + (bare(spots[i].s) ? 0.07 : 0))];
   const halves = [new Shape(), new Shape()], legs = new Shape(), arch = new Shape(), mid = Math.floor(n / 2);
   const slab = (s: Shape, i: number) => {
-    const j = i + 1; s.quad(at(i, -half), at(j, -half), at(j, half), at(i, half), d.colour);
-    for (const q of [-half, half]) { s.quad(at(i, q, 0.9), at(j, q, 0.9), at(j, q, -1.3), at(i, q, -1.3), '#b8b3aa'); s.quad(at(i, q, 0.9), at(j, q, 0.9), at(j, q * 0.95, 0.9), at(i, q * 0.95, 0.9), '#dedad3'); }
+    const j = i + 1, open = bare(spots[i].s) || bare(spots[j].s), w = open ? 0 : 0.9;
+    for (let k = 0; k < 6; k++) { const v = d.oneway ? Math.max(...d.level) : d.level[k < 3 ? 0 : 1], on = marked(v, k, i); s.lamp = on ? -1 : 0; s.quad(at(i, half * STRIPS[k]), at(j, half * STRIPS[k]), at(j, half * STRIPS[k + 1]), at(i, half * STRIPS[k + 1]), on ? LEVELS[v] : d.colour); } s.lamp = 0;
+    for (const q of [-half, half]) { s.quad(at(i, q, w), at(j, q, w), at(j, q, -1.3), at(i, q, -1.3), '#b8b3aa'); if (!open) { s.quad(at(i, q, 0.9), at(j, q, 0.9), at(j, q * 0.95, 0.9), at(i, q * 0.95, 0.9), '#dedad3'); s.quad(at(i, q * 0.95, 0.9), at(j, q * 0.95, 0.9), at(j, q * 0.95, 0), at(i, q * 0.95, 0), '#cfcac1'); } }
     if (d.kind !== 'path' && d.lanes > 1 && i % 2 === 0) s.quad(at(i, -0.15, 0.06), at(j, -0.15, 0.06), at(j, 0.15, 0.06), at(i, 0.15, 0.06), '#8a7a5c');
   };
   for (let i = 0; i < mid; i++) slab(halves[0], i); for (let i = n - 1; i >= mid; i--) slab(halves[1], i);
@@ -135,18 +146,18 @@ function make(d: Deck): Built {
 
 /** Existing bridges of one part of the map as one mesh. The road surface can be coloured by traffic afterwards. */
 const BLANK = new THREE.Color('#ffffff'), TILE = 700;
-interface Tile { mesh: THREE.Mesh; /** Where each bridge's surface sits in the colour list: first corner, and how many slices of three strips. */ top: Map<string, [number, number]>; spans: Span[]; x: number; y: number }
+interface Tile { mesh: THREE.Mesh; /** Where each bridge's surface sits in the colour list: first corner, and how many slices of six strips. */ top: Map<string, [number, number]>; spans: Span[]; x: number; y: number }
 function tile(list: Span[], x: number, y: number, rich: boolean): Tile {
   const s = new Shape(), top = new Map<string, [number, number]>();
-  for (const { lift, half, colour, walk, clear } of list) {
+  for (const { lift, half, colour, walk, clear, gaps } of list) {
     const { piece, total, up, open } = lift, l = piece.line, n = Math.max(2, Math.ceil(total / (rich ? 6 : 10))), spots = Array.from({ length: n + 1 }, (_, i) => { const q = (total * i) / n, p = cutLine(l, q)[2]; return { q, x: p[0] - x, y: p[1] - y, z: up(q) }; });
     const side = spots.map((_, i) => { const a = spots[Math.max(0, i - 1)], b = spots[Math.min(n, i + 1)], w = Math.hypot(b.x - a.x, b.y - a.y) || 1; return [-(b.y - a.y) / w, (b.x - a.x) / w]; });
     const at = (i: number, k: number, z = 0): V => [spots[i].x + side[i][0] * k, spots[i].y + side[i][1] * k, Math.max(0.12, spots[i].z + z)];
     top.set(piece.key, [s.at.length / 3, n]); const thick = walk ? 0.6 : 1.3, wall = walk ? 1.1 : 0.85, face = walk ? '#c9c4ba' : '#b8b3aa';
-    for (let i = 0; i < n; i++) for (const [a, b] of [[-1, -0.24], [-0.24, 0.24], [0.24, 1]]) s.quad(at(i, half * a), at(i + 1, half * a), at(i + 1, half * b), at(i, half * b), colour);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 6; k++) s.quad(at(i, half * STRIPS[k]), at(i + 1, half * STRIPS[k]), at(i + 1, half * STRIPS[k + 1]), at(i, half * STRIPS[k + 1]), colour);
     for (let i = 0; i < n; i++) {
-      const bare = (open[0] && spots[i].q < 14) || (open[1] && total - spots[i + 1].q < 14), w = bare ? 0 : wall;
-      for (const k of [-half, half]) { s.quad(at(i, k, w), at(i + 1, k, w), at(i + 1, k, -thick), at(i, k, -thick), face); if (!bare && rich) { const e = k > 0 ? -0.35 : 0.35; s.quad(at(i, k, w), at(i + 1, k, w), at(i + 1, k + e, w), at(i, k + e, w), '#dedad2'); s.quad(at(i, k + e, w), at(i + 1, k + e, w), at(i + 1, k + e, 0), at(i, k + e, 0), '#cfcac1'); } }
+      const loose = (open[0] && spots[i].q < 14) || (open[1] && total - spots[i + 1].q < 14);
+      for (const k of [-half, half]) { const edge = at(i, k), next = at(i + 1, k), mx = (edge[0] + next[0]) / 2 + x, my = (edge[1] + next[1]) / 2 + y, bare = loose || gaps.some((g) => Math.hypot(g.p[0] - mx, g.p[1] - my) < g.r), w = bare ? 0 : wall; s.quad(at(i, k, w), at(i + 1, k, w), at(i + 1, k, -thick), at(i, k, -thick), face); if (!bare && rich) { const e = k > 0 ? -0.35 : 0.35; s.quad(at(i, k, w), at(i + 1, k, w), at(i + 1, k + e, w), at(i, k + e, w), '#dedad2'); s.quad(at(i, k + e, w), at(i + 1, k + e, w), at(i + 1, k + e, 0), at(i, k + e, 0), '#cfcac1'); } }
       if (spots[i].z > 2.5) s.quad(at(i, -half, -thick), at(i + 1, -half, -thick), at(i + 1, half, -thick), at(i, half, -thick), '#96918a');
     }
     if (!walk && rich) {
@@ -237,6 +248,12 @@ export class DeckLayer implements gl.CustomLayerInterface {
     for (const c of list) { const f = this.fleet[c.model]; if (!f || f.count >= MOST) continue; at.makeTranslation(c.x, c.y, c.z + 0.15).multiply(turn.makeRotationZ(c.turn)).scale(size.set(c.size, c.size, c.size)); f.setMatrixAt(f.count++, at); if (dark && n < MOST * 2) { this.beams?.setMatrixAt(n, at); this.tails?.setMatrixAt(n++, at); } }
     for (const f of this.fleet) f.instanceMatrix.needsUpdate = true; for (const f of [this.beams, this.tails]) if (f) { f.count = n; f.instanceMatrix.needsUpdate = true; }
   }
+  private arrows: THREE.InstancedMesh | null = null;
+  /** Arrows on the road that show which way traffic flows. */
+  flow(list: { x: number; y: number; z: number; turn: number; size: number }[]) {
+    if (!this.arrows) { if (!list.length) return; const s = new Shape(); for (const y of [-1, 1]) s.quad([0.9, 0, 0], [0.1, 0, 0], [-0.9, y, 0], [-0.1, y, 0], '#ffffff'); this.arrows = this.many(s.mesh().geometry, new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false }), 900); this.arrows.renderOrder = 5; }
+    const at = new THREE.Matrix4(), turn = new THREE.Matrix4(), size = new THREE.Vector3(), f = this.arrows; f.count = 0; for (const a of list.slice(0, 900)) { at.makeTranslation(a.x, a.y, a.z + 0.3).multiply(turn.makeRotationZ(a.turn)).scale(size.set(a.size, a.size, 1)); f.setMatrixAt(f.count++, at); } f.instanceMatrix.needsUpdate = true;
+  }
   private streets: THREE.InstancedMesh[] = [];
   /** Shows small houses; `list` holds the nearest ones. */
   homes(list: Home[]) {
@@ -267,7 +284,7 @@ export class DeckLayer implements gl.CustomLayerInterface {
     for (const [k, m] of this.solid) if (!parts.has(k)) { this.world.remove(m); m.geometry.dispose(); this.solid.delete(k); }
     for (const [k, { list, at }] of parts) if (!this.solid.has(k)) { const m = walls(list, at[0], at[1]); this.solid.set(k, m); this.world.add(m); } this.touch();
   }
-  private tiles = new Map<string, Tile>(); private paints = new Map<string, number>(); private paintKey = '';
+  private tiles = new Map<string, Tile>(); private paints = new Map<string, [number, number]>(); private paintKey = '';
   /** Existing bridges near `centre`. Far ones are made when someone moves there. */
   bridges(list: Span[], centre: Pt, reach: number, look: string) {
     const rich = this.mood.quality !== 'low', want = new Map<string, Span[]>();
@@ -275,13 +292,13 @@ export class DeckLayer implements gl.CustomLayerInterface {
     for (const [k, t] of this.tiles) if (!want.has(k)) { this.world.remove(t.mesh); t.mesh.geometry.dispose(); this.tiles.delete(k); }
     for (const [k, l] of want) if (!this.tiles.has(k)) { const [i, j] = k.split(',').map(Number), t = tile(l, i * TILE, j * TILE, rich); this.tiles.set(k, t); this.world.add(t.mesh); this.colour(t); } this.touch();
   }
-  /** Traffic on existing bridges, 0 to 3. Free roads get a thin line, slow ones a broken band and jammed ones a full band, as on the flat map. */
-  traffic(level: Map<string, number>) { const k = [...level].join(); if (k === this.paintKey) return; this.paintKey = k; this.paints = level; for (const t of this.tiles.values()) this.colour(t); this.map?.triggerRepaint(); }
+  /** Traffic on existing bridges, 0 to 3, along the drawn line and against it. */
+  traffic(level: Map<string, [number, number]>) { const k = [...level].join(); if (k === this.paintKey) return; this.paintKey = k; this.paints = level; for (const t of this.tiles.values()) this.colour(t); this.map?.triggerRepaint(); }
   private colour(t: Tile) {
     const c = t.mesh.geometry.getAttribute('color') as THREE.BufferAttribute, g = t.mesh.geometry.getAttribute('glow') as THREE.BufferAttribute, base = new THREE.Color(), mark = new THREE.Color();
     for (const s of t.spans) {
-      const [first, n] = t.top.get(s.lift.piece.key)!, v = this.paints.get(s.lift.piece.key) ?? 0; base.set(s.colour); if (v) mark.set(['', '#2f9e5b', '#f08c00', '#d02b2b'][v]);
-      for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) { const on = v === 3 || (v === 2 && i % 3 < 2) || (v === 1 && j === 1), k = on ? mark : base; for (let q = 0; q < 6; q++) { const at = first + (i * 3 + j) * 6 + q; c.setXYZ(at, k.r, k.g, k.b); g.setX(at, on ? -1 : 0); } }
+      const [first, n] = t.top.get(s.lift.piece.key)!, pair = this.paints.get(s.lift.piece.key) ?? [0, 0]; base.set(s.colour);
+      for (let i = 0; i < n; i++) for (let j = 0; j < 6; j++) { const v = s.lift.piece.dir ? Math.max(...pair) : pair[j < 3 ? 0 : 1], on = marked(v, j, i); if (on) mark.set(LEVELS[v]); const k = on ? mark : base; for (let q = 0; q < 6; q++) { const at = first + (i * 6 + j) * 6 + q; c.setXYZ(at, k.r, k.g, k.b); g.setX(at, on ? -1 : 0); } }
     }
     c.needsUpdate = g.needsUpdate = true;
   }
