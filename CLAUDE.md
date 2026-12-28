@@ -12,6 +12,7 @@ A free website sandbox. Anyone changes real Philippine roads on a real map, pres
 - People can use their own AI by copying text in and out. No connector or server.
 - Never request data from MMDA, any local government (LGU) or any other government office: no FOI requests, forms, emails, calls or accounts. Do not use the FOI portal at all.
 - Finish Metro Manila before deciding whether to cover more places.
+- It is a road improvement test. Do not add growing towers, homes or shops, or change real buildings for looks (owner, 28 December 2026).
 - After each phase: run the checks, push, update the site link, show screenshots, and explain in plain words. The owner does not write code.
 
 ## Honest results

@@ -1,12 +1,12 @@
 import type { MapData, Trip } from './types';
-import { MAIN_ONLY, OUTSIDE, MIX_LOCAL, MIX_THROUGH, CAR_SPACE, EDGE_USE, TRIP_REACH_M, TRIPS_PER_PERSON } from './assumptions';
+import { GREAT, GREAT_USE, MAIN_ONLY, STAY, OUTSIDE, MIX_LOCAL, MIX_THROUGH, CAR_SPACE, EDGE_USE, TRIP_REACH_M, TRIPS_PER_PERSON } from './assumptions';
 import { core, reach, type Flow } from './junctions';
 import type { Network } from './network';
 import { dist, rng } from './geo';
 
 export interface DemandOptions { seed: number; busy: number; maxTrips: number; hours: number; /** Share of local trips going from homes to jobs. */ out?: number }
 export interface Demand { trips: Trip[]; weight: number }
-interface Place { node: number; w: number }
+interface Place { node: number; w: number; /** The great road it lies on, if any. */ road?: string }
 const space = (mix: number[]) => mix.reduce((s, m, v) => s + m * CAR_SPACE[v], 0) / mix.reduce((a, b) => a + b, 0);
 /**
  * Estimated trips for one busy hour. There is no open table of who travels where, so this is a standard "gravity" guess:
@@ -22,12 +22,13 @@ export function makeDemand(map: MapData, net: Network, flow: Flow, o: DemandOpti
   const inside = nodes.filter((i) => !edge(i) && main.has(i) && flow.outOf.get(i)?.some((k) => flow.links[k].rank < 5 && !flow.links[k].uturn && flow.links[k].mask & 1));
   // Cars arriving at the edge cannot be much more than the same road can carry over the next stretch, or they would only wait where nobody sees them. Some turn off on the way, so a little more is allowed.
   const ahead = (k: number) => { let c = flow.capacity[k], far = flow.links[k].len, at = k; const name = net.pieces[flow.links[k].piece].name; while (name && far < 800) { const on = flow.next[at].filter((j) => net.pieces[flow.links[j].piece].name === name && flow.links[j].piece !== flow.links[at].piece); if (!on.length) break; at = on.reduce((a, b) => (flow.capacity[b] > flow.capacity[a] ? b : a)); c = Math.min(c, flow.capacity[at] * 1.4); far += flow.links[at].len; } return c; };
+  const great = (k?: number) => (k === undefined ? undefined : GREAT[net.pieces[flow.links[k].piece].name ?? '']);
   const entries: Place[] = [], exits: Place[] = [];
   for (const i of nodes) {
     if (!edge(i)) continue;
-    const here = (k: number) => !net.pieces[flow.links[k].piece].far, outs = (flow.outOf.get(i) ?? []).filter(here), ins = (flow.into.get(i) ?? []).filter(here), sum = (l: number[]) => l.filter((k) => flow.links[k].rank >= 3).reduce((t, k) => t + ahead(k) * EDGE_USE(flow.links[k].rank), 0);
+    const here = (k: number) => !net.pieces[flow.links[k].piece].far, outs = (flow.outOf.get(i) ?? []).filter(here), ins = (flow.into.get(i) ?? []).filter(here), sum = (l: number[]) => l.filter((k) => flow.links[k].rank >= 3).reduce((t, k) => t + ahead(k) * (great(k) && flow.links[k].rank < 6.5 ? GREAT_USE : EDGE_USE(flow.links[k].rank)), 0);
     if (new Set([...outs.map((k) => flow.links[k].to), ...ins.map((k) => flow.links[k].from)]).size > 1) continue; // only where the road leaves the map
-    if (sum(outs) && canEnter.has(i)) entries.push({ node: i, w: sum(outs) }); if (sum(ins) && canLeave.has(i)) exits.push({ node: i, w: sum(ins) });
+    const road = great(outs[0] ?? ins[0]); if (sum(outs) && canEnter.has(i)) entries.push({ node: i, w: sum(outs), road }); if (sum(ins) && canLeave.has(i)) exits.push({ node: i, w: sum(ins), road });
   }
   // Attach each populated square to up to four street corners in or near it.
   const G = 300, grid = new Map<string, number[]>(), cell = (v: number) => Math.floor(v / G);
@@ -49,6 +50,7 @@ export function makeDemand(map: MapData, net: Network, flow: Flow, o: DemandOpti
   const pick = (mix: number[]) => { let r = rand() * mix.reduce((a, b) => a + b, 0); for (let v = 0; v < mix.length; v++) if ((r -= mix[v]) <= 0) return v; return 0; };
   const enter = picker(entries), leave = picker(exits), home = picker(homes), job = picker(work);
   if (n < 14.34) o = { ...o, busy: o.busy * OUTSIDE };
+  const along = new Map([...new Set(exits.flatMap((p) => (p.road ? [p.road] : [])))].map((r) => [r, picker(exits.filter((p) => p.road === r))])), roadAt = new Map(entries.map((p) => [p.node, p.road]));
   const gate = (entries.reduce((t, p) => t + p.w, 0) * o.busy) / space(MIX_THROUGH);   // vehicles an hour arriving at the edge
   const local = people * TRIPS_PER_PERSON * o.busy * (map.detail === 'major' ? MAIN_ONLY : 1);                                           // vehicles an hour starting inside
   const width = Math.min(x1 - x0, y1 - y0), passing = exits.length ? Math.max(0.15, Math.min(0.6, 6000 / width)) : 0; // small maps see more passing traffic
@@ -57,7 +59,7 @@ export function makeDemand(map: MapData, net: Network, flow: Flow, o: DemandOpti
   for (let k = 0, guard = 0; k < count && guard < count * 40; guard++) {
     let from: number, to: number, through = false;
     if (rand() < pGate) {
-      from = enter(); through = rand() < passing; to = through ? leave() : job();
+      from = enter(); through = rand() < passing; const on = through ? along.get(roadAt.get(from) ?? '') : undefined; to = through ? (on && rand() < STAY ? on() : leave()) : job();
       if (from < 0 || to < 0 || (through && dist(net.xy[from], net.xy[to]) < width * 0.25)) continue;
       if (!through && large && rand() > Math.exp(-dist(net.xy[from], net.xy[to]) / (TRIP_REACH_M * 2))) continue; // few people cross the whole city to work
     } else {

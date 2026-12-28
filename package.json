@@ -11,6 +11,7 @@
     "day": "rolldown tools/day.ts --platform node -f esm -o .cache/day.mjs && node .cache/day.mjs",
     "pace": "rolldown tools/pace.ts --platform node -f esm -o .cache/pace.mjs && node .cache/pace.mjs",
     "check": "rolldown tools/check.ts --platform node -f esm -o .cache/check.mjs && node .cache/check.mjs",
+    "play": "rolldown tools/play.ts --platform node -f esm -o .cache/play.mjs && node .cache/play.mjs",
     "junction": "rolldown tools/junction.ts --platform node -f esm -o .cache/junction.mjs && node .cache/junction.mjs",
     "gap": "rolldown tools/gap.ts --platform node -f esm -o .cache/gap.mjs && node .cache/gap.mjs",
     "jam": "rolldown tools/jam.ts --platform node -f esm -o .cache/jam.mjs && node .cache/jam.mjs"

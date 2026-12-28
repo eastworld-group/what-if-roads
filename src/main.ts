@@ -78,7 +78,7 @@ const about = h('dialog', { class: 'about', 'aria-labelledby': 'about-title' }, 
 let greet = false; /** The city game being played, if any. */ let game: Game | null = null;
 let current: { see(at: Pt): boolean; close(): void; share(): void; load(e: Example): void; tell(words: string): void; play(): void } | null = null;
 /** Maps where the goals were checked and can be reached. */
-const PLAYABLE = ['bgc-c5', 'makati'];
+const PLAYABLE = ['makati', 'ortigas-c5'];
 async function playGame() { if (picker.value !== PLAYABLE[0]) await open(PLAYABLE[0]); if (picker.value === PLAYABLE[0]) current?.play(); }
 /** The mark: a road that bends into a question mark. */
 const brand = h('div', { class: 'brand' }); brand.innerHTML = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 14.5a9 9 0 1 1 13.6 7.7C21.4 24 20 25.6 20 29" fill="none" stroke="#16222e" stroke-width="8.5" stroke-linecap="round"/><path d="M11 14.5a9 9 0 1 1 13.6 7.7C21.4 24 20 25.6 20 29" fill="none" stroke="#fff" stroke-width="1.3" stroke-dasharray="3 2.6"/><circle cx="20" cy="36.2" r="3.4" fill="#ffd11a" stroke="#16222e" stroke-width="1.4"/></svg>'; brand.append(h('strong', {}, 'What If Roads'), picker);
@@ -374,7 +374,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const leave = () => { game = null; keepGame(null); result = null; prepare(); flow(); panel(); };
   /** The game's card in the panel, or the button that starts it. */
   const gameBox = (): HTMLElement => {
-    if (!game && !PLAYABLE.includes(map.id)) return h('div', { class: 'play' }, h('div', {}, h('b', {}, 'Play the city game'), h('span', {}, 'It starts in BGC and C5.')), button('Play', () => void playGame(), { class: 'main' }));
+    if (!game && !PLAYABLE.includes(map.id)) return h('div', { class: 'play' }, h('div', {}, h('b', {}, 'Play the city game'), h('span', {}, 'It starts in Makati.')), button('Play', () => void playGame(), { class: 'main' }));
     if (!game) { const g = saved(); return h('div', { class: 'play' }, h('div', {}, h('b', {}, 'Play the city game'), h('span', {}, 'Five years, a budget and four goals.')), button(g && g.area === map.id && !g.over ? `Go on, ${g.year}` : 'Play', () => { if (g && g.area === map.id && !g.over) { game = g; edits = g.built; past = []; future = []; result = null; stop(); changed(); void clearLand().then(() => { homesThen = gone.length; score(); }); prepare(); panel(); } else if (!edits.length || confirm('The game starts with today’s roads. Your current idea will be removed. Save it first if you want to keep it. Start now?')) begin(); }, { class: 'main' })); }
     const c = latest(), s = support(edits, baseNet, gone.length, c), fresh_ = edits.filter((e) => !game!.built.includes(e)); return h('div', { class: 'group' }, h('h2', {}, `${game.over ? 'Five years done' : `Your goals for ${FIRST + YEARS - 1}`}`), goalList(c, s.score, gone.length),
       fresh_.length ? h('details', { open: '' }, h('summary', {}, `This year: ${pesos(spent(fresh_, baseNet))}`), h('ul', { class: 'bill' }, ...fresh_.map((e) => h('li', {}, h('span', {}, describe(e)), h('b', {}, pesos(price(e, baseNet))))))) : h('p', { class: 'soft' }, 'Build or change something, then press Next year. Traffic grows by 3% each year.'),

@@ -8,10 +8,10 @@ Written as a licensed urban planner and traffic engineer trying the sandbox for 
 | Fun to look at | 9 | 9.5 | A | Real building fronts and signs, from an open source |
 | Easy to start | 8 | 9 | A | Watch five real beginners and fix where they get stuck |
 | Building tools | 8 | 8.5 | A- | Real lane and junction shapes |
-| Feels like a city-building game | 6 | 8 | B+ | Homes and shops that grow, more maps with goals |
-| Trustworthy for comparing ideas | 7 | 7 | B | Big roads must carry their real traffic |
+| Fun as a road game | 6 | 8 | B+ | More maps with goals. It stays about roads: no growing buildings |
+| Trustworthy for comparing ideas | 7 | 8 | B+ | Balintawak and C-5 North must settle |
 | Trustworthy for real approval | 4 | 5 | C- | Not possible with software alone: it needs real counts and a licensed engineer |
-| **Overall** (average) | **7** | **7.8** | **B+** | |
+| **Overall** (average) | **7** | **8** | **B+** | |
 
 These are my own judgement, not a user survey. No real beginner has been watched using it.
 
@@ -40,7 +40,7 @@ All settled (gap under 0.05). The order makes sense to a planner: a roundabout c
 6. **Jeepneys stop** on their real routes and take part of the kerb lane. Loading bays give it back.
 7. **Longer green** for one road at its lights. The 100-second cycle itself is still the same everywhere.
 
-8. **A game** with a budget, support, goals and 3% more traffic each year. A strong plan was tested for both maps it can be played on: BGC and C5 reached -8.6% (A) for 1.4 billion, Makati -12.0% (A+, not fully settled) for 6.2 of the 9 billion a player gets.
+8. **A game** with a budget, support, goals and 3% more traffic each year. It can be played in Makati and Ortigas, where strong plans within the budget reached A+: trips 17.5% and 13.3% shorter.
 9. **The printed report** now has hours saved, road grades, and what a licensed engineer still has to do.
 
 The C-5 test above was made before items 5 to 7.
@@ -53,7 +53,7 @@ The C-5 test above was made before items 5 to 7.
 5. **Real cost.** The game has made-up prices. A real price range needs an open source.
 6. **Flooding.** An underpass in a flood-prone street is a bad idea, and the sandbox does not say so.
 7. **More cars later.** New roads attract more traffic after a few years. The test only looks at today.
-8. **Big roads still carry too little.** EDSA on the BGC map: about 4,300 an hour each way at its busy parts against 6,000 to 7,500 published. C-5: about 3,800 against 5,000 to 7,200.
+8. **Two maps still jam too much:** Balintawak and C-5 North do not settle, and EDSA there carries 4,000 to 5,200 vehicles an hour against 6,000 published.
 9. **Turning space and merging length** for trucks and buses are not checked.
 
 ## Open-source material looked at

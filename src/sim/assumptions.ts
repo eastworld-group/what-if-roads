@@ -16,6 +16,7 @@ export function classInfo(cls: string): ClassInfo {
   return CLASSES[cls] ?? CLASSES.unclassified;
 }
 // Order follows VEHICLES: car, jeepney, bus, truck, tricycle, motorcycle
+
 export const CAR_SPACE = [1, 1.5, 2.5, 2.5, 0.8, 0.25]; // road space compared with one car
 export const PEOPLE = [1.7, 12, 35, 1.2, 2.5, 1.2];
 export const TOP_SPEED = [100, 50, 60, 60, 30, 80];
@@ -39,6 +40,12 @@ export const OUTSIDE = 0.65;
 export const RUSH = TIMES[2];
 /** How full roads entering the map are in the busy hour, by size. MMDA's counts put EDSA close to full, while small streets are not. */
 export const EDGE_USE = (rank: number) => (rank >= 6 ? 0.95 : rank >= 5 ? 0.65 : rank >= 4 ? 0.25 : 0.12);
+/** Roads that carry traffic across the city are close to full where they enter a map, whatever class the map gives them. Several change their name on the way. */
+export const GREAT: Record<string, string> = { EDSA: 'EDSA', 'Commonwealth Avenue': 'Commonwealth', 'Quezon Avenue': 'Quezon', 'Carlos P. Garcia Avenue': 'C-5', 'E. Rodriguez Jr. Avenue': 'C-5', 'Katipunan Avenue': 'C-5', 'Roxas Boulevard': 'Roxas', 'North Luzon Expressway': 'NLEX', 'South Luzon Expressway': 'SLEX', Skyway: 'Skyway' };
+/** How full they are there in the busiest hour. Expressways charge a toll, so they keep the usual share. */
+export const GREAT_USE = 1.2;
+/** Share of passing traffic that stays on the great road it came in on. */
+export const STAY = 0.4;
 /** Usual lanes on one side of well-known wide avenues, used until the map has real lane counts. Rounded, and narrower in places. */
 export const WIDE: Record<string, number> = { EDSA: 5, 'Commonwealth Avenue': 7, 'Elliptical Road': 7, 'Quezon Avenue': 4, 'North Luzon Expressway': 4, 'South Luzon Expressway': 4, 'Roxas Boulevard': 4 };
 export const TRIP_REACH_M = 4000;      // how quickly distant places become less likely
