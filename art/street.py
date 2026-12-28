@@ -138,4 +138,53 @@ def s_bollard(k):
     k.limb((0, 0, 0.82), (0, 0, 0.9), 0.08, 0.045, DARK, 12, 'end')
 
 
-ALL = [s_bus_stop, s_footbridge, s_traffic_light, s_road_sign, s_railing, s_planter, s_bench, s_bollard]
+def s_concrete_barrier(k):
+    """Three metres long, wide at the foot, so copies can stand in a row."""
+    across(k, [(-0.3, 0), (0.3, 0), (0.3, 0.08), (0.14, 0.34), (0.08, 0.82), (-0.08, 0.82), (-0.14, 0.34), (-0.3, 0.08)], 'y', -1.49, 1.49, CONCRETE)
+    for s in (1, -1):                                                        # lifting slots and quiet reflectors
+        for y in (-0.8, 0.8):
+            k.quad([(s * 0.302, y - s * 0.2, 0.0), (s * 0.302, y + s * 0.2, 0.0), (s * 0.302, y + s * 0.2, 0.07), (s * 0.302, y - s * 0.2, 0.07)], DARK)
+
+
+def s_orange_barrier(k):
+    """A water-filled plastic barrier, 1.5 m long."""
+    orange = '#cf7f4e'
+    across(k, [(-0.24, 0), (0.24, 0), (0.24, 0.16), (0.13, 0.36), (0.09, 0.9), (-0.09, 0.9), (-0.13, 0.36), (-0.24, 0.16)], 'y', -0.72, 0.72, orange)
+    for s in (1, -1):
+        a, b = 0.127, 0.103
+        k.quad([(s * a, -s * 0.6, 0.48), (s * a, s * 0.6, 0.48), (s * b, s * 0.6, 0.74), (s * b, -s * 0.6, 0.74)], WALL)
+        for y in (-0.36, 0.36):
+            k.quad([(s * 0.242, y - s * 0.16, 0.0), (s * 0.242, y + s * 0.16, 0.0), (s * 0.242, y + s * 0.16, 0.09), (s * 0.242, y - s * 0.16, 0.09)], DARK)
+    slab(k, (-0.05, 0.05), (0.72, 0.8), (0.2, 0.8), orange)
+    k.limb((0, 0.45, 0.9), (0, 0.45, 0.94), 0.05, 0.05, DARK, 8, 'end')
+
+
+def s_cone(k):
+    orange = '#cf7f4e'
+    k.box((-0.2, 0.2), (-0.2, 0.2), (0, 0.035), DARK, 0.01, drop=('-z',))
+    at = lambda z: 0.145 - (0.145 - 0.03) * (z - 0.035) / 0.715
+    for a, b, c in ((0.035, 0.3, orange), (0.3, 0.44, WALL), (0.44, 0.54, orange), (0.54, 0.63, WALL), (0.63, 0.75, orange)):
+        k.limb((0, 0, a), (0, 0, b), at(a), at(b), c, 12, 'end' if b == 0.75 else '')
+
+
+def s_jeepney_stop(k):
+    """A small shelter: four posts, a pitched sheet roof, a bench and a blank sign."""
+    slab(k, (-0.8, 0.8), (-2.0, 2.0), (0, 0.12), CONCRETE, ('-z',))
+    for x in (-0.62, 0.62):
+        for y in (-1.7, 1.7):
+            post(k, x, y, 0.12, 2.35 if x > 0 else 2.3, 0.045, STEEL, 6)
+    for x in (-0.62, 0.62):
+        slab(k, (x - 0.04, x + 0.04), (-1.9, 1.9), (2.3, 2.38), STEEL)
+    across(k, [(-1.0, 2.3), (0, 2.75), (1.0, 2.3)], 'y', -2.15, 2.15, '#8d5b52', thick=0.05)
+    for y in (-1.7, 1.7):
+        across(k, [(-0.62, 2.38), (0.62, 2.38), (0, 2.68)], 'y', y - 0.03, y + 0.03, STEEL)
+    for z in (0.62, 0.9, 1.18):
+        slab(k, (-0.65, -0.61), (-1.7, 1.7), (z, z + 0.14), WOOD)
+    slab(k, (-0.56, -0.14), (-1.5, 1.5), (0.52, 0.57), WOOD)
+    for y in (-1.2, 0, 1.2):
+        slab(k, (-0.5, -0.2), (y - 0.03, y + 0.03), (0.12, 0.52), DARK, ('-z', '+z'))
+    post(k, 0.7, 2.3, 0, 2.7, 0.035, DARK, 6)
+    slab(k, (0.45, 0.95), (2.27, 2.33), (2.1, 2.7), '#5b7488')
+
+
+ALL = [s_concrete_barrier, s_orange_barrier, s_cone, s_jeepney_stop, s_bus_stop, s_footbridge, s_traffic_light, s_road_sign, s_railing, s_planter, s_bench, s_bollard]
