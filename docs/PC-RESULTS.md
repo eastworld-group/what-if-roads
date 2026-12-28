@@ -7,9 +7,11 @@ Answers to `docs/PC-TASKS.md`. Work is on the branch `pc-art`.
 | 1. Set up | Done |
 | 2. Philippine vehicles | Done, 5 models |
 | 3. City pieces | Done, 5 models |
-| 4. Sounds | Not started |
-| 5. Speed and look check | Not started |
-| 6. MMDA traffic counts | Not started |
+| 4. Sounds | Done, 6 sounds |
+| 5. Speed and look check | Speed done for Makati. Screenshots come next |
+| 6. MMDA traffic counts | Cancelled by the owner |
+
+**Progress:** speed results are in (section 5). Next: the 33 vehicles in the new style.
 
 ## 1. Set up (28 December 2026)
 Windows 10, RTX 3070 with 8 GB, graphics driver 560.94. This PC has no winget, so everything came from the makers' own sites, and each download's fingerprint (or signature) was checked. Nothing needed administrator rights.
@@ -49,3 +51,30 @@ To rebuild: `blender --background --factory-startup --python art/build.py -- veh
 - They can replace `boxes()` one for one in the same order: jeepney, bus, truck, tricycle, motorcycle. The tricycle has its bike on the left and sidecar on the right, as `boxes()` does. The truck is 6.8 m here and 8.9 m there, and the bus is 12.3 m here and 11 m there, so check the gaps in queues.
 - Trees, poles and the crane have their foot at 0, 0 instead of being centred by their outline, so they can be placed and turned directly.
 - Streetlight: the arm reaches along +X. Traffic light: the lamps face +X, the pole stands on the approaching driver's right-hand kerb, and the arm reaches along +Z in the file. All three lamps are coloured at once; showing one lit needs code. Crane: the long arm points along +X.
+
+## 4. Sounds
+Six sounds in `public/sounds/`, all CC0. Sources are in `public/sounds/SOURCES.md`. Loops and volume were measured, not listened to.
+
+## 5. Speed on the RTX 3070 (28 December 2026)
+Makati, 1920 x 1080, 3D, replay moving, 20 seconds each, in a hidden Chrome 159 with the usual frame limit off. Site built from `main` at `decace1`. No page errors.
+
+| Detail | Light | Computer | Frames a second | Average frame | 99% of frames under | Slowest frame |
+|---|---|---|---|---|---|---|
+| Low | Day | RTX 3070 | 213.9 | 4.7 ms | 8.6 ms | 23.5 ms |
+| Low | Night | RTX 3070 | 171.9 | 5.8 ms | 10.4 ms | 30.9 ms |
+| Medium | Day | RTX 3070 | 169.2 | 5.9 ms | 11.3 ms | 29.7 ms |
+| Medium | Night | RTX 3070 | 210.5 | 4.8 ms | 10.2 ms | 14.2 ms |
+| High | Day | RTX 3070 | 252.7 | 4.0 ms | 6.5 ms | 14.8 ms |
+| High | Night | RTX 3070 | 183.5 | 5.5 ms | 9.7 ms | 23.1 ms |
+| Low | Day | RTX 3070, processor slowed 4x | 51.5 | 19.4 ms | 34.7 ms | 85.0 ms |
+| Medium | Day | RTX 3070, processor slowed 4x | 48.1 | 20.8 ms | 38.0 ms | 72.0 ms |
+| High | Day | RTX 3070, processor slowed 4x | 41.6 | 24.1 ms | 48.1 ms | 64.0 ms |
+| Low | Day | No graphics acceleration | 5.7 | 175.8 ms | 215.2 ms | 222.7 ms |
+
+What this means:
+- **The RTX 3070 runs every level smoothly.** The order between levels is not meaningful (High came out faster than Medium by day): the owner was using the PC, and each level was measured once.
+- **The processor matters more than the graphics card.** With it slowed 4 times, all levels fall to 42 to 52. That only imitates a slow processor; it is not a test on a real cheap laptop.
+- **Without graphics acceleration, even Low is too slow to use** (about 6 frames a second). Those visitors may be better off in Flat view.
+- "Test it" on Makati took 72 seconds with the graphics card and 67 without, so the graphics card makes no real difference there.
+- High used about 470 to 590 MB of extra graphics memory, and Low and Medium about 180 to 240 MB. This is the change for the whole card, so other programs affect it.
+- Not measured yet: the Metro Manila map, and any build newer than `decace1`.
