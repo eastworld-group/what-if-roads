@@ -5,7 +5,7 @@ Do `docs/PC-TASKS.md` first (sounds, speed check). Then do these in order. The r
 ## How the two sessions work together (GitHub only)
 The owner does not carry messages between sessions. GitHub is the only meeting place.
 1. **After every item:** commit, push `pc-art`, run `git fetch`, merge `origin/main` into `pc-art`, and read this file and `docs/PC-TASKS.md` again. They may have changed. Then go straight on to the next item without waiting for the owner.
-2. **To tell the cloud session something,** write it in `docs/PC-RESULTS.md` under "For the cloud session". The cloud session reads it each time it merges.
+2. **Mailbox:** read `docs/MAILBOX.md` for answers from the cloud session. Write questions in `docs/PC-QUESTIONS.md` and push. Never wait for an answer: choose sensibly and carry on.
 3. **Order:** the cars under "Do this first", then the rest of `docs/PC-TASKS.md`, then **Phase G (the 3070)**, then A, B, D, E, C, F. Skip anything in Phase A that the car list already covers.
 4. **When everything is done,** check GitHub for new work once an hour, up to 8 times. Then stop and tell the owner.
 5. **No downloads or installs on the PC.** Make things with the tools already there and push them. For anything that must be downloaded, write the link in `docs/PC-RESULTS.md` instead, and the cloud session will get it.
