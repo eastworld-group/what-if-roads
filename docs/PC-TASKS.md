@@ -1,0 +1,24 @@
+# Tasks for the owner's PC (RTX 3070, 8 GB graphics memory)
+
+The cloud session builds the site: all the code in `src/`, the tests and the examples. The PC session does only the work below, which needs a graphics card, Blender or sites the cloud cannot open.
+
+## Rules, so the two never clash
+- Work on the branch `pc-art`, never on `main`. Pull `main` into it before each task. The cloud session merges it.
+- Change only `art/` (Blender files and scripts), `public/models/`, `public/sounds/`, `public/textures/` and `docs/PC-RESULTS.md`. Do not edit `src/`, `tests/`, `package.json`, `HANDOVER.md` or `CLAUDE.md`. If the code needs a change, write it down in `docs/PC-RESULTS.md`.
+- After each task: update `docs/PC-RESULTS.md`, commit and push `pc-art`.
+- Read each licence before using anything. CC0 first, CC BY with credit second. Nothing non-commercial, unclear, or copied from Google, Waze, real brands or other games.
+- Do not commit AI models, raw downloads or virtual environments. Keep the raw downloads in `art/raw/`, which Git ignores.
+
+## Tasks, in this order
+1. **Set up.** Blender (`winget install -e --id BlenderFoundation.Blender`), Node.js 22+, Git, and Playwright with Chromium outside the project folder.
+2. **Philippine vehicles, made by us in Blender.** Jeepney, tricycle, city bus, delivery truck, motorcycle with rider. Same simple, chunky style as `public/models/car_*.gltf`. No real brands, no copied designs.
+   - One `.glb` each in `public/models/`: `jeepney.glb`, `tricycle.glb`, `bus.glb`, `truck.glb`, `motorcycle.glb`.
+   - Real size in metres, facing +X, Y up (Blender's normal glTF export), wheels on the ground at height 0, centred.
+   - One mesh, one material, colours as vertex colours (`COLOR_0`), no picture textures. At most 1,500 triangles and 100 KB each.
+   - Save the `.blend` files, or better the Python scripts that make them, in `art/`.
+3. **City pieces**, same rules, at most 400 triangles each: `tree_round.glb`, `tree_palm.glb`, `streetlight.glb`, `traffic_light.glb`, `crane.glb`. Our own, or CC0 ones from Kenney or Quaternius with their licence file.
+4. **Sounds**, CC0 only, `.mp3` or `.ogg`, at most 300 KB each, in `public/sounds/` with `SOURCES.md` giving link, author and licence: city traffic loop, rain loop, construction loop, short jeepney horn, soft click, success chime.
+5. **Speed and look check.** Open the site from the latest `main` in Chrome on the 3070. For Low, Medium and High, in Makati with 3D on and a test replay playing, note frames per second, anything that looks wrong, and take screenshots at 1920x1080. Then repeat Low with Chrome's hardware acceleration turned off. Write plain numbers in `docs/PC-RESULTS.md`. Never guess a number.
+6. **MMDA traffic counts.** Look for the yearly traffic counts (AADT) for EDSA and C-5 on foi.gov.ph. Record the link, the year, the terms of use and the figures in `docs/PC-RESULTS.md`. Do not add the files themselves if the terms are unclear.
+
+Not needed: TripoSR, TRELLIS, MOSS or CUDA. The traffic test runs on the processor.
