@@ -9,6 +9,7 @@ A free website sandbox. Anyone changes real Philippine roads on a real map, pres
 - Keep it fun and easy, not technical. Show data so people can see whether an idea really works.
 - New roads must blend into the map. No random lines: roads curve, join properly and avoid buildings. Building through houses means demolishing them first, and the site shows that.
 - People can use their own AI by copying text in and out. No connector or server.
+- Never request data from MMDA, any local government (LGU) or any other government office: no FOI requests, forms, emails, calls or accounts. Do not use the FOI portal at all.
 - Finish Metro Manila before deciding whether to cover more places.
 - After each phase: run the checks, push, update the site link, show screenshots, and explain in plain words. The owner does not write code.
 
