@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as gl from 'maplibre-gl';
 import type { Kind, Pt } from '../sim/types';
 import { cutLine, lineLength } from '../sim/geo';
@@ -64,24 +63,22 @@ class Shape {
     const m = new THREE.Mesh(g, PLAIN); m.castShadow = m.receiveShadow = true; return m;
   }
 }
-/** One vehicle to draw: which model, where in metres, height, direction and size. */
-export interface Car { model: number; x: number; y: number; z: number; turn: number; size: number }
-const CARS = ['sedan', 'hatchback', 'stationwagon', 'taxi'], MOST = 2600;
+/** One vehicle to draw: its type in the test, a number that picks its look, where in metres, height, direction, size, and whether it is too small on screen for detail. */
+export interface Car { v: number; seed: number; far: boolean; x: number; y: number; z: number; turn: number; size: number }
+const MOST = 1600, LAMPLIT = 5200;
 /** Our own models, made for this site (see art/): real size in metres, facing along x, colours stored in the corners. */
-const OWN = ['jeepney', 'bus', 'truck', 'tricycle', 'motorcycle'];
+const LOOKS: [string, number][][] = [ // for each vehicle type in the test, the looks it can have and how common each is (our own guess, for looks only)
+  [['sedan_compact', 18], ['sedan_midsize', 12], ['hatchback', 12], ['suv_compact', 14], ['suv_large', 9], ['minivan', 9], ['pickup', 8], ['van', 6], ['uv_express', 6], ['taxi', 7], ['delivery_van', 4], ['patrol_car', 0.5], ['ambulance', 0.5]],
+  [['jeepney', 7], ['jeepney_modern', 3]], [['bus', 7], ['bus_provincial', 2], ['bus_double', 1]],
+  [['truck', 8], ['container_truck', 4], ['dump_truck', 2], ['cement_mixer', 1.5], ['tanker', 1.5], ['garbage_truck', 1.5], ['fire_truck', 0.2]],
+  [['tricycle', 8], ['etrike', 2]], [['motorcycle', 5], ['scooter', 3], ['delivery_rider', 2]],
+];
+const OWN = LOOKS.flatMap((l) => l.map((m) => m[0]));
+/** The same vehicle always gets the same look. */
+const looks = LOOKS.map((l) => { const all = l.reduce((t, m) => t + m[1], 0); let sum = 0; return l.map(([n, w]) => [OWN.indexOf(n), (sum += w / all)] as const); }), lookOf = (v: number, seed: number) => { const q = Math.sin(seed * 12.9898 + v * 4.1) * 43758.5453, u = q - Math.floor(q), l = looks[v] ?? looks[0]; return (l.find((m) => u < m[1]) ?? l[0])[0]; };
 async function own(load: GLTFLoader, url: string) {
   const { scene } = await load.loadAsync(url); let g: THREE.BufferGeometry | null = null; scene.updateMatrixWorld(true); scene.traverse((o) => { if (o instanceof THREE.Mesh) g ??= (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrixWorld); }); if (!g) throw new Error(`${url} is empty`);
   const out = g as THREE.BufferGeometry, c = out.getAttribute('color'), rgb = new Float32Array(c.count * 3); for (let i = 0; i < c.count; i++) rgb.set([c.getX(i), c.getY(i), c.getZ(i)], i * 3); out.setAttribute('color', new THREE.BufferAttribute(rgb, 3)); out.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(c.count), 1)); return out.rotateX(Math.PI / 2);
-}
-/** Reads each corner's colour from the pack's palette picture once, with soft shading, so cars draw like the rest of the map. */
-function paint(g: THREE.BufferGeometry, skin: THREE.Texture | null) {
-  const uv = g.getAttribute('uv'), out = new Float32Array(uv.count * 3), c = new THREE.Color('#8899a6'), pic = skin?.image as (CanvasImageSource & { width: number; height: number }) | undefined; let px: Uint8ClampedArray | null = null; const W = pic?.width ?? 0, H = pic?.height ?? 0;
-  if (pic) { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d', { willReadFrequently: true })!; x.drawImage(pic, 0, 0); px = x.getImageData(0, 0, W, H).data; }
-  for (let i = 0; i < uv.count; i++) {
-    if (px) { const x = Math.min(W - 1, Math.max(0, Math.floor(uv.getX(i) * W))), y = Math.min(H - 1, Math.max(0, Math.floor(uv.getY(i) * H))), k = (y * W + x) * 4; c.setRGB(px[k] / 255, px[k + 1] / 255, px[k + 2] / 255, THREE.SRGBColorSpace); }
-    out.set([c.r, c.g, c.b], i * 3);
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(out, 3)); g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(uv.count), 1)); g.deleteAttribute('uv'); return g;
 }
 const ROOFS = ['#e9e7e2', '#dfddd8', '#d5d3ce'], WALLS = ['#f7f6f3', '#f0eeea', '#e8e7e4'], SHOWN = 24000;
 /** A small building one metre long, wide and high: plain walls, a flat roof set inside a low edge, and windows that only show at night. */
@@ -230,29 +227,28 @@ export class DeckLayer implements gl.CustomLayerInterface {
     for (const g of this.night) { g.visible = shine.value > 0; const k = ((g as THREE.Mesh).material as THREE.MeshBasicMaterial); if (k.blending === THREE.AdditiveBlending) k.opacity = m.hour === 'night' ? 0.8 : 0.25; } this.touch();
   }
   private touch() { this.stale = true; this.map?.triggerRepaint(); }
-  /** Vehicle models: four cars from the KayKit pack, then the box-built ones. */
-  private fleet: THREE.InstancedMesh[] = []; private beams: THREE.InstancedMesh | null = null; private tails: THREE.InstancedMesh | null = null; private night: THREE.Object3D[] = []; private busy = false;
+  /** Vehicle models: light ones for far away, and detailed ones that arrive after them. */
+  private light: THREE.InstancedMesh[] = []; private full: THREE.InstancedMesh[] = []; private build: [number, number][] = []; private beams: THREE.InstancedMesh | null = null; private tails: THREE.InstancedMesh | null = null; private night: THREE.Object3D[] = []; private busy = false;
   private many(g: THREE.BufferGeometry, m: THREE.Material, n: number) { const f = new THREE.InstancedMesh(g, m, n); f.count = 0; f.frustumCulled = false; this.world.add(f); return f; }
   async load(base: string) {
-    const load = new GLTFLoader(), sets = await Promise.all(CARS.map(async (n) => {
-      const { scene } = await load.loadAsync(`${base}models/car_${n}.glb`), parts: THREE.BufferGeometry[] = []; let skin: THREE.Texture | null = null; scene.updateMatrixWorld(true);
-      scene.traverse((o) => { if (o instanceof THREE.Mesh) { const g = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrixWorld); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); parts.push(g); skin ??= (o.material as THREE.MeshStandardMaterial).map; } });
-      const g = mergeGeometries(parts); g.rotateX(Math.PI / 2); g.rotateZ(Math.PI / 2); g.computeBoundingBox(); const b = g.boundingBox!, k = 4.5 / (b.max.x - b.min.x); g.translate(0, 0, -b.min.z); g.scale(k, k, k); return paint(g, skin);
-    }));
-    const mine = await Promise.all(OWN.map((n) => own(load, `${base}models/${n}.glb`)));
-    this.fleet = [...sets, ...mine].map((g) => { const f = this.many(g, PLAIN, MOST); f.castShadow = true; f.receiveShadow = true; return f; });
+    const load = new GLTFLoader(), fleet = (gs: THREE.BufferGeometry[], near: boolean) => gs.map((g) => { const f = this.many(g, PLAIN, MOST); f.visible = false; f.castShadow = near; f.receiveShadow = near; return f; });
+    const small = await Promise.all(OWN.map((n) => own(load, `${base}models/${n}_far.glb`))); this.build = small.map((g) => { g.computeBoundingBox(); const b = g.boundingBox!; return [b.max.x, b.max.y]; }); this.light = fleet(small, false);
+    void Promise.all(OWN.map((n) => own(load, `${base}models/${n}.glb`))).then((gs) => { this.full = fleet(gs, true); this.touch(); }).catch((e) => console.warn(e)); // until then the light ones are used everywhere
     // The trees placed so far were plain stand-ins.
     this.leaves = await Promise.all(['tree_round', 'tree_palm'].map(async (n) => { const g = await own(load, `${base}models/${n}.glb`); g.computeBoundingBox(); const k = 1 / g.boundingBox!.max.z; const c = g.getAttribute('color'), green = new THREE.Color('#a9b99d'), was = new THREE.Color(); for (let i = 0; i < c.count; i++) { was.setRGB(c.getX(i), c.getY(i), c.getZ(i)).lerp(green, 0.6); c.setXYZ(i, was.r, was.g, was.b); } return g.scale(k * 1.15, k * 1.15, k); })); this.greens.forEach((f, i) => { f.geometry = this.leaves![i]; });
     // Headlights fall on the road ahead at night, and two red lamps show behind.
-    const flat = new THREE.PlaneGeometry(9, 4.6); flat.translate(6.6, 0, 0.12); this.beams = this.many(flat, pool(), MOST * 2); this.beams.renderOrder = 4;
-    const red = new Shape(); red.lamp = 1.6; for (const y of [-0.6, 0.6]) red.quad([-2.3, y - 0.18, 0.6], [-2.3, y + 0.18, 0.6], [-2.3, y + 0.18, 0.9], [-2.3, y - 0.18, 0.9], '#ff2a1a'); this.tails = this.many(red.mesh().geometry, new THREE.MeshBasicMaterial({ color: '#ff3a26', side: THREE.DoubleSide }), MOST * 2);
+    const flat = new THREE.PlaneGeometry(9, 4.6); flat.translate(6.6, 0, 0.12); this.beams = this.many(flat, pool(), LAMPLIT); this.beams.renderOrder = 4;
+    const red = new Shape(); red.lamp = 1.6; for (const y of [-0.6, 0.6]) red.quad([-2.3, y - 0.18, 0.6], [-2.3, y + 0.18, 0.6], [-2.3, y + 0.18, 0.9], [-2.3, y - 0.18, 0.9], '#ff2a1a'); this.tails = this.many(red.mesh().geometry, new THREE.MeshBasicMaterial({ color: '#ff3a26', side: THREE.DoubleSide }), LAMPLIT);
     this.night.push(this.beams, this.tails); this.setMood(this.mood);
   }
   /** Places vehicles. An empty list hides them all. */
   cars(list: Car[]) {
-    if (!list.length && !this.busy) return; this.busy = list.length > 0; const at = new THREE.Matrix4(), turn = new THREE.Matrix4(), size = new THREE.Vector3(), dark = shine.value > 0.4; for (const f of this.fleet) f.count = 0; let n = 0;
-    for (const c of list) { const f = this.fleet[c.model]; if (!f || f.count >= MOST) continue; at.makeTranslation(c.x, c.y, c.z + 0.15).multiply(turn.makeRotationZ(c.turn)).scale(size.set(c.size, c.size, c.size)); f.setMatrixAt(f.count++, at); if (dark && n < MOST * 2) { this.beams?.setMatrixAt(n, at); this.tails?.setMatrixAt(n++, at); } }
-    for (const f of this.fleet) f.instanceMatrix.needsUpdate = true; for (const f of [this.beams, this.tails]) if (f) { f.count = n; f.instanceMatrix.needsUpdate = true; }
+    if (!list.length && !this.busy) return; this.busy = list.length > 0; const at = new THREE.Matrix4(), lamp = new THREE.Matrix4(), turn = new THREE.Matrix4(), size = new THREE.Vector3(), dark = shine.value > 0.4, all = [...this.light, ...this.full]; for (const f of all) f.count = 0; let n = 0;
+    for (const c of list) {
+      const m = lookOf(c.v, c.seed), f = (c.far ? undefined : this.full[m]) ?? this.light[m]; if (!f || f.count >= MOST) continue; at.makeTranslation(c.x, c.y, c.z + 0.15).multiply(turn.makeRotationZ(c.turn)).scale(size.set(c.size, c.size, c.size)); f.setMatrixAt(f.count++, at);
+      if (dark && n < LAMPLIT) { const [half, side] = this.build[m], slim = side / 0.95; this.beams?.setMatrixAt(n, lamp.copy(at).multiply(turn.makeTranslation(half - 2.2, 0, 0))); this.tails?.setMatrixAt(n++, lamp.copy(at).multiply(turn.makeTranslation(2.27 - half, 0, 0)).scale(size.set(1, slim, 1))); }
+    }
+    for (const f of all) { f.visible = f.count > 0; if (f.count) f.instanceMatrix.needsUpdate = true; } for (const f of [this.beams, this.tails]) if (f) { f.count = n; f.instanceMatrix.needsUpdate = true; }
   }
   private arrows: THREE.InstancedMesh | null = null;
   /** Arrows on the road that show which way traffic flows. */

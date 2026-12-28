@@ -503,10 +503,10 @@ export class MapView {
       const a = this.map.project(net.proj.from(cutLine(p.line, Math.max(0, along - 1.5))[2])); if (a.x < -30 || a.y < -30 || a.x > w + 30 || a.y > h + 30) return;
       const b = this.map.project(net.proj.from(cutLine(p.line, Math.min(len, along + 1.5))[2])), ang = Math.atan2((b.y - a.y) / squash, b.x - a.x) + (l.back ? Math.PI : 0), x = (a.x + b.x) / 2, y = (a.y + b.y) / 2 - rise(p, cutLine(p.line, along)[2]) * k * Math.sin(lean);
       if (full) {
-        const [q, r] = [cutLine(p.line, Math.max(0, along - 1.5))[2], cutLine(p.line, Math.min(len, along + 1.5))[2]], turn = Math.atan2(r[1] - q[1], r[0] - q[0]) + (l.back ? Math.PI : 0), n = Math.max(1, Math.round(p.dir ? p.lanes : p.lanes / 2)), off = (p.dir ? ((i % n) - (n - 1) / 2) * 3 : 1.6 + (i % n) * 3) * Math.min(1.3, size);
-        cars.push({ model: m.v === 0 ? (i % 9 === 0 ? 3 : i % 3) : 3 + m.v, x: (q[0] + r[0]) / 2 + Math.sin(turn) * off, y: (q[1] + r[1]) / 2 - Math.cos(turn) * off, z: rise(p, cutLine(p.line, along)[2]), turn, size }); return;
+        const [q, r] = [cutLine(p.line, Math.max(0, along - 1.5))[2], cutLine(p.line, Math.min(len, along + 1.5))[2]], turn = Math.atan2(r[1] - q[1], r[0] - q[0]) + (l.back ? Math.PI : 0), n = Math.max(1, Math.round(p.dir ? p.lanes : p.lanes / 2)), off = this.inLane(p, i % n, n);
+        cars.push({ v: m.v, seed: i, far: this.mood.quality === 'low' || size * k < 3 || Math.hypot(q[0] - eye[0], q[1] - eye[1]) > 320, x: (q[0] + r[0]) / 2 + Math.sin(turn) * off, y: (q[1] + r[1]) / 2 - Math.cos(turn) * off, z: rise(p, cutLine(p.line, along)[2]), turn, size }); return;
       }
-      const lanes = Math.max(1, Math.round(p.dir ? p.lanes : p.lanes / 2)), side = p.dir ? ((i % lanes) - (lanes - 1) / 2) * 3 : 1.6 + (i % lanes) * 3, z = Math.max(1, 1.9 / k) * k * d;
+      const lanes = Math.max(1, Math.round(p.dir ? p.lanes : p.lanes / 2)), side = this.inLane(p, i % lanes, lanes), z = Math.max(1, 1.9 / k) * k * d;
       g.setTransform(d, 0, 0, d, 0, 0); g.translate(x - Math.sin(ang) * side * k, y + Math.cos(ang) * side * k * squash); g.scale(1, squash); g.rotate(ang); g.scale(z / d, z / d); this.vehicle(m.v, i);
     });
     this.kit?.layer.cars(cars);
@@ -528,6 +528,8 @@ export class MapView {
     if (deep) return deep.flow(out); this.kit?.layer.flow([]); const g = this.g, squash = Math.cos((this.map.getPitch() * Math.PI) / 180), spin = (this.map.getBearing() * Math.PI) / 180;
     for (const a of out) { const q = this.map.project(net.proj.from([a.x, a.y])); if (q.x < -10 || q.y < -10 || q.x > w + 10 || q.y > h + 10) continue; g.setTransform(d, 0, 0, d, 0, 0); g.translate(q.x, q.y); g.scale(1, squash); g.rotate(-a.turn - spin); const f = (a.size / size) * 4.4; g.scale(f, f); g.beginPath(); g.moveTo(-5.5, -0.32); g.lineTo(3, -0.32); g.lineTo(3, -1.15); g.lineTo(5.5, 0); g.lineTo(3, 1.15); g.lineTo(3, 0.32); g.lineTo(-5.5, 0.32); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = ['', '#1c6b40', '#8f5a00', '#7f1712'][a.level]; g.lineWidth = 0.75; g.stroke(); g.fillStyle = '#fff'; g.fill(); }
   }
+  /** Metres right of the middle line for a vehicle in lane `i` of `n`, always inside the road as it is drawn. */
+  private inLane(p: Piece, i: number, n: number) { const half = Math.max(1.5, this.half(p) - 0.4), t = (i + 0.5) / n; return p.dir ? (t * 2 - 1) * half : t * half; }
   /** Height of a road above the ground at a place, for new and existing bridges. */
   private above(p: Piece, q: Pt) { if (p.way < 0) { const a = this.adds.find((k) => k.e.id === -p.way); return a && raised(a.e.kind) ? heightOf(a.e.kind, lineLength(a.line), this.ends(a.e))(project(a.line, q).along) : 0; } return this.solid && this.map.getZoom() >= 15 ? liftAt(this.lifted.get(p.key), q) : 0; }
   private rain(w: number, h: number, d: number) {

@@ -14,3 +14,7 @@ Read this after every `git fetch`. The cloud session writes here, on `main`. The
 - The owner asked for more buildings from the 3070. The list is in `docs/PC-PHASES.md`, "After the cars".
 - The site's look has changed to white, architectural buildings with real outlines. Pull `main` and look at it before you choose colours.
 - Every street in Metro Manila is in the site now, and traffic is live. For speed checks, also use the map `#a=near:121.0355,14.6019` (San Juan).
+
+
+## 28 December 2026: vehicles merged
+The 33 vehicles and the look check are on `main`. 31 are in traffic (not the bicycle or the train cars yet). `car_*.glb` are gone. Please merge `main` into `pc-art` before the next work.
