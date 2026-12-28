@@ -60,7 +60,7 @@ summary { display:flex; align-items:center; min-height:42px; cursor:pointer; fon
 .sandbox:has(.dock[hidden]) .panel { max-height:calc(100% - 96px) }
 
 /* On the map */
-.key,.clock { position:absolute; z-index:2; right:calc(var(--edge) + 60px); padding:7px 12px; border-radius:11px; background:var(--card); box-shadow:var(--lift); font-size:.86rem; font-weight:700 } .clock { top:calc(76px + env(safe-area-inset-top)); font-variant-numeric:tabular-nums } .key { top:calc(118px + env(safe-area-inset-top)); display:grid; gap:4px } .key span { display:flex; align-items:center; gap:8px } .key i { width:24px }
+.key,.clock { position:absolute; z-index:2; right:calc(var(--edge) + 60px); padding:7px 12px; border-radius:11px; background:var(--card); box-shadow:var(--lift); font-size:.86rem; font-weight:700 } .clock { top:calc(76px + env(safe-area-inset-top)); font-variant-numeric:tabular-nums } .key { top:calc(162px + env(safe-area-inset-top)); display:grid; gap:4px } .key span { display:flex; align-items:center; gap:8px } .key i { width:24px }
 .pin { display:grid; place-items:center; width:34px; height:34px; border:2.5px solid #fff; border-radius:50%; background:var(--blue); color:#fff; box-shadow:0 2px 6px #0006; pointer-events:none } .pin svg { width:18px; height:18px } .soft-pin { width:28px; height:28px; border-color:var(--ink); background:var(--sign); color:var(--ink) }
 .toast { position:absolute; z-index:5; left:50%; bottom:122px; width:max-content; max-width:min(88%,520px); padding:11px 16px; border-radius:12px; background:var(--ink); color:#fff; font-size:.94rem; font-weight:600; transform:translateX(-50%); animation:rise .25s ease-out } @keyframes rise { from { opacity:0; translate:0 10px } }
 .marquee { position:absolute; z-index:2; border:2px dashed var(--bad); background:#d02b2b26; pointer-events:none }
@@ -109,3 +109,8 @@ kbd { padding:1px 7px; border:1px solid #ffffff55; border-bottom-width:3px; bord
 
 /* Click a road to change it */
 .roadmenu { position:absolute; z-index:4; display:grid; gap:7px; width:292px; padding:12px; border-radius:var(--round); background:var(--card); box-shadow:var(--lift); animation:rise .15s ease-out } .roadmenu .head { display:flex; align-items:center; justify-content:space-between; gap:8px } .roadmenu .head b { font-size:1.08rem; font-weight:900; line-height:1.15 } .roadmenu .round { flex:none; width:38px; min-height:38px; border:0; background:none } .roadmenu>button:not(.main) { display:flex; align-items:center; gap:11px; border:0; padding:7px 9px; text-align:left } .roadmenu .step { padding:0 0 0 9px; font-weight:700 } .roadmenu .step button { min-height:38px; width:38px } .roadmenu .step .main { width:auto; padding:4px 12px; font-size:.95rem } .roadmenu .step output { min-width:44px; font-size:.95rem }
+
+/* Time on the map */
+.clock { display:grid; gap:6px } .pace { display:flex; gap:2px; padding:2px; border-radius:9px; background:var(--wash) } .pace button { min-height:30px; padding:2px 9px; border:0; border-radius:7px; background:none; font-size:.8rem } .pace button[aria-pressed=true] { background:var(--ink); color:#fff }
+@media (max-width:760px) { .key { top:154px } .pace button { padding:2px 7px; font-size:.74rem } }
+.pace button[aria-pressed=true]:hover,.dock .kind button[aria-pressed=true]:hover { background:#2b3b4b!important }

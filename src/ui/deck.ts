@@ -15,7 +15,7 @@ export interface Span { lift: Lift; half: number; colour: string; walk: boolean;
 export interface Block { id: number; ring: Pt[]; high: number; seed: number }
 export type Hour = 'day' | 'sunset' | 'night'; export type Quality = 'low' | 'medium' | 'high';
 /** `hide` lists the extras someone has switched off. */
-export type Extra = 'changes' | 'trees' | 'lights' | 'shadows' | 'names';
+export type Extra = 'trees' | 'lights' | 'shadows' | 'names';
 export interface Mood { hour: Hour; quality: Quality; rain: boolean; hide: Extra[]; /** Looking straight down, with roofs in the colours seen from the air. */ top?: boolean; /** Dark ground, so arrows are drawn white. */ dark?: boolean }
 const STEP = 5;
 type V = [number, number, number];
@@ -99,9 +99,9 @@ function tree(palm: boolean) {
   const ball = new THREE.IcosahedronGeometry(0.62, 1), p = ball.getAttribute('position'), v = (i: number): V => { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.16 * Math.sin(x * 7 + y * 5) * Math.cos(z * 6); return [x * k, y * k, 0.68 + z * k * 0.62]; };
   for (let i = 0; i < p.count; i += 3) { const a = v(i), b = v(i + 1), c = v(i + 2); s.quad(a, b, c, c, (a[2] + b[2] + c[2]) / 3 > 0.75 ? '#7dbb62' : '#5c9a4c'); } return s.mesh().geometry;
 }
-/** Across a road there are six strips: three for each direction. Free roads get a thin line, slow ones a broken band, jammed ones a full band. */
-const STRIPS = [-1, -0.6, -0.36, 0, 0.36, 0.6, 1], LEVELS = ['', '#2f9e5b', '#f08c00', '#d02b2b'];
-const marked = (level: number, strip: number, slice: number) => level === 3 || (level === 2 && slice % 3 < 2) || (level === 1 && (strip === 1 || strip === 4));
+/** Across a road there are six strips: three for each direction. Free roads get a thin band, slow ones a wider one, and jammed ones the full width. */
+const STRIPS = [-1, -0.6, -0.36, 0, 0.36, 0.6, 1], LEVELS = ['', '#43ad72', '#f0a71f', '#d8392e'];
+const marked = (level: number, strip: number) => level === 3 || (level === 2 && strip !== 0 && strip !== 5) || (level === 1 && (strip === 1 || strip === 4));
 interface Built { deck: Deck; group: THREE.Group; grow: (k: number) => void }
 
 function make(d: Deck): Built {
@@ -119,7 +119,7 @@ function make(d: Deck): Built {
   const halves = [new Shape(), new Shape()], legs = new Shape(), arch = new Shape(), mid = Math.floor(n / 2);
   const slab = (s: Shape, i: number) => {
     const j = i + 1, open = bare(spots[i].s) || bare(spots[j].s), w = open ? 0 : 0.9;
-    for (let k = 0; k < 6; k++) { const v = d.oneway ? Math.max(...d.level) : d.level[k < 3 ? 0 : 1], on = marked(v, k, i); s.lamp = on ? -1 : 0; s.quad(at(i, half * STRIPS[k]), at(j, half * STRIPS[k]), at(j, half * STRIPS[k + 1]), at(i, half * STRIPS[k + 1]), on ? LEVELS[v] : d.colour); } s.lamp = 0;
+    for (let k = 0; k < 6; k++) { const v = d.oneway ? Math.max(...d.level) : d.level[k < 3 ? 0 : 1], on = marked(v, k); s.lamp = on ? -1 : 0; s.quad(at(i, half * STRIPS[k]), at(j, half * STRIPS[k]), at(j, half * STRIPS[k + 1]), at(i, half * STRIPS[k + 1]), on ? LEVELS[v] : d.colour); } s.lamp = 0;
     for (const q of [-half, half]) { s.quad(at(i, q, w), at(j, q, w), at(j, q, -1.3), at(i, q, -1.3), '#b8b3aa'); if (!open) { s.quad(at(i, q, 0.9), at(j, q, 0.9), at(j, q * 0.95, 0.9), at(i, q * 0.95, 0.9), '#dedad3'); s.quad(at(i, q * 0.95, 0.9), at(j, q * 0.95, 0.9), at(j, q * 0.95, 0), at(i, q * 0.95, 0), '#cfcac1'); } }
     if (d.kind !== 'path' && d.lanes > 1 && i % 2 === 0) s.quad(at(i, -0.15, 0.06), at(j, -0.15, 0.06), at(j, 0.15, 0.06), at(i, 0.15, 0.06), '#8a7a5c');
   };
@@ -226,7 +226,7 @@ export class DeckLayer implements gl.CustomLayerInterface {
     const cast = this.shade.material as THREE.ShadowMaterial; cast.opacity = s.shade * wet * (m.rain ? 0.5 : 1); cast.color.set(m.hour === 'night' ? '#05081c' : m.hour === 'sunset' ? '#3b2350' : '#1c2a44'); this.shade.visible = soft;
     shine.value = Math.max(s.glow, m.rain ? 0.35 : 0) * 1.5; const size = m.quality === 'high' ? 4096 : 2048; if (this.sun.shadow.mapSize.x !== size) { this.sun.shadow.mapSize.set(size, size); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     if (this.pen && this.pen.shadowMap.enabled !== soft) { this.pen.shadowMap.enabled = soft; this.sun.castShadow = soft; PLAIN.needsUpdate = PANES.needsUpdate = true; }
-    (this.arrows?.material as THREE.MeshBasicMaterial | undefined)?.color.set(m.hour === 'night' || m.top || m.dark ? '#ffffff' : '#33475b');
+    
     for (const g of this.night) { g.visible = shine.value > 0; const k = ((g as THREE.Mesh).material as THREE.MeshBasicMaterial); if (k.blending === THREE.AdditiveBlending) k.opacity = m.hour === 'night' ? 0.8 : 0.25; } this.touch();
   }
   private touch() { this.stale = true; this.map?.triggerRepaint(); }
@@ -257,7 +257,7 @@ export class DeckLayer implements gl.CustomLayerInterface {
   private arrows: THREE.InstancedMesh | null = null;
   /** Arrows on the road that show which way traffic flows. */
   flow(list: { x: number; y: number; z: number; turn: number; size: number }[]) {
-    if (!this.arrows) { if (!list.length) return; const s = new Shape(); for (const y of [-1, 1]) s.quad([0.9, 0, 0], [0.1, 0, 0], [-0.9, y, 0], [-0.1, y, 0], '#ffffff'); this.arrows = this.many(s.mesh().geometry, new THREE.MeshBasicMaterial({ color: '#33475b', side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false }), 900); this.setMood(this.mood); this.arrows.renderOrder = 5; }
+    if (!this.arrows) { if (!list.length) return; const s = new Shape(); for (const [e, z, c] of [[0.2, 0, '#22313f'], [0, 0.05, '#ffffff']] as const) { s.quad([-5.5 - e, -0.3 - e, z], [3.2, -0.3 - e, z], [3.2, 0.3 + e, z], [-5.5 - e, 0.3 + e, z], c); s.quad([3 - e, -1.05 - e * 1.6, z], [5.5 + e * 2, 0, z], [3 - e, 1.05 + e * 1.6, z], [3 - e, 1.05 + e * 1.6, z], c); } this.arrows = this.many(s.mesh().geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false }), 900); this.setMood(this.mood); this.arrows.renderOrder = 5; }
     const at = new THREE.Matrix4(), turn = new THREE.Matrix4(), size = new THREE.Vector3(), f = this.arrows; f.count = 0; for (const a of list.slice(0, 900)) { at.makeTranslation(a.x, a.y, a.z + 0.3).multiply(turn.makeRotationZ(a.turn)).scale(size.set(a.size, a.size, 1)); f.setMatrixAt(f.count++, at); } f.instanceMatrix.needsUpdate = true;
   }
   private streets: THREE.InstancedMesh[] = [];
@@ -304,7 +304,7 @@ export class DeckLayer implements gl.CustomLayerInterface {
     const c = t.mesh.geometry.getAttribute('color') as THREE.BufferAttribute, g = t.mesh.geometry.getAttribute('glow') as THREE.BufferAttribute, base = new THREE.Color(), mark = new THREE.Color();
     for (const s of t.spans) {
       const [first, n] = t.top.get(s.lift.piece.key)!, pair = this.paints.get(s.lift.piece.key) ?? [0, 0]; base.set(s.colour);
-      for (let i = 0; i < n; i++) for (let j = 0; j < 6; j++) { const v = s.lift.piece.dir ? Math.max(...pair) : pair[j < 3 ? 0 : 1], on = marked(v, j, i); if (on) mark.set(LEVELS[v]); const k = on ? mark : base; for (let q = 0; q < 6; q++) { const at = first + (i * 6 + j) * 6 + q; c.setXYZ(at, k.r, k.g, k.b); g.setX(at, on ? -1 : 0); } }
+      for (let i = 0; i < n; i++) for (let j = 0; j < 6; j++) { const v = s.lift.piece.dir ? Math.max(...pair) : pair[j < 3 ? 0 : 1], on = marked(v, j); if (on) mark.set(LEVELS[v]); const k = on ? mark : base; for (let q = 0; q < 6; q++) { const at = first + (i * 6 + j) * 6 + q; c.setXYZ(at, k.r, k.g, k.b); g.setX(at, on ? -1 : 0); } }
     }
     c.needsUpdate = g.needsUpdate = true;
   }

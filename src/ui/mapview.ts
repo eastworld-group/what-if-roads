@@ -149,7 +149,7 @@ export class MapView {
   private names() {
     const m = this.map, night = this.solid && this.mood.hour === 'night', dark = night || this.air; if (!m.getLayer('dusk')) return; for (const id of ['road-names', 'water-names', 'spots', 'districts', 'cities']) m.setLayoutProperty(id, 'visibility', this.mood.hide.includes('names') ? 'none' : 'visible');
     const [tone, much] = night ? ['#1a2145', 0.76] : this.mood.hour === 'sunset' ? ['#f0915a', 0.2] : ['#5f7188', 0]; m.setPaintProperty('dusk', 'background-color', tone); m.setPaintProperty('dusk', 'background-opacity', Math.min(0.85, much + (this.mood.rain ? 0.14 : 0))); m.setLayoutProperty('dusk', 'visibility', this.solid && (much > 0 || this.mood.rain) ? 'visible' : 'none');
-    m.setPaintProperty('t1', 'line-opacity', night ? 0.85 : this.air ? 0.8 : 0.5); m.setPaintProperty('veil', 'background-opacity', this.solid ? 0.36 : 0.6);
+     m.setPaintProperty('veil', 'background-opacity', this.solid ? 0.36 : 0.6);
     for (const id of ['road-names', 'water-names', 'spots', 'districts', 'cities']) for (const [k, v] of [['text-color', id === 'spots' ? '#c9d4ff' : '#eef1ff'], ['text-halo-color', night ? 'rgba(20,24,56,.9)' : 'rgba(38,42,44,.8)']] as const) {
       const key = `night ${id} ${k}`, now = m.getPaintProperty(id, k); if (dark) { if (!this.lit.has(key)) { this.lit.add(key); this.first.set(key, now); } m.setPaintProperty(id, k, v); } else if (this.lit.delete(key)) m.setPaintProperty(id, k, this.first.get(key) as any);
     }
@@ -214,7 +214,7 @@ export class MapView {
   private apart(on: boolean) {
     this.map.setLayoutProperty('oneway', 'visibility', on ? 'none' : 'visible'); const m = this.map, [s, w, n, e] = this.data.bbox, area: any = { type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] }, far: any = ['any', ['<', ['zoom'], 15], ['!', ['within', area]], ...(this.data.detail === 'major' ? [['<', ['get', 'rank'], 3]] : [])];
     for (const id of ['bridge-case', 'bridge']) { if (!this.first.has(`filter ${id}`)) this.first.set(`filter ${id}`, m.getFilter(id)); const own = this.first.get(`filter ${id}`) as any; m.setFilter(id, on ? ['all', own, far] : own); }
-    for (const i of [1, 2, 3]) m.setFilter(`t${i}`, ['all', ['==', ['get', 'level'], i], ...(on ? [['any', ['<', ['zoom'], 15], ['!', ['get', 'up']]]] : [])] as any);
+    for (const [id, i] of [['t1', 1], ['t2', 2], ['t3', 3], ['t3-edge', 3]] as const) m.setFilter(id, ['all', ['==', ['get', 'level'], i], ...(on ? [['any', ['<', ['zoom'], 15], ['!', ['get', 'up']]]] : [])] as any);
   }
   private tone(rank: number) { return this.air ? (rank >= 4.6 ? '#7c7f83' : '#8b8d8e') : this.look.roads === 'plain' ? (rank >= 6.6 ? '#8797ad' : rank >= 5.6 ? '#a7b4c5' : rank >= 4.6 ? '#c6d0da' : '#e6eaee') : DECK_FILL[Math.max(3, Math.min(7, Math.floor(rank + 0.5)))] ?? '#f9b29c'; }
   private town3: Map<string, { list: Block[]; at: Pt }> | null = null; private goneKey = '';
@@ -300,7 +300,7 @@ export class MapView {
   /** Colours the existing bridges by traffic. */
   private jams() {
     if (!this.kit || !this.solid) return; const sc = this.scene, out = new Map<string, [number, number]>();
-    if (sc) { const L = sc.links.length, bin = Math.min(sc.bins - 1, Math.floor(this.time / 300)); for (let i = 0; i < L; i++) { const p = this.sceneNet!.pieces[sc.links[i].piece], v = sc.level[bin * L + i]; if (p.bridge && !p.isNew && v > (this.quietly ? 1 : 0)) { const was = out.get(p.key) ?? [0, 0], k = +sc.links[i].back; was[k] = Math.max(was[k], v); out.set(p.key, was); } } }
+    if (sc) { const L = sc.links.length, bin = Math.min(sc.bins - 1, Math.floor(this.time / 300)); for (let i = 0; i < L; i++) { const p = this.sceneNet!.pieces[sc.links[i].piece], v = sc.level[bin * L + i]; if (p.bridge && !p.isNew && v > (this.lens_ === 'changes' ? 2 : 0)) { const was = out.get(p.key) ?? [0, 0], k = +sc.links[i].back; was[k] = Math.max(was[k], v); out.set(p.key, was); } } }
     this.kit.layer.traffic(out);
   }
   private houses() {
@@ -364,15 +364,17 @@ export class MapView {
     // Evening and night colours sit above the map and below the traffic, so traffic stays easy to read.
     m.addLayer({ id: 'dusk', type: 'background', layout: { visibility: 'none' }, paint: { 'background-color': '#1a2145', 'background-opacity': 0 } }, FIRST_LABEL);
     const line = (id: string, source: string, filter: any, paint: any, layout: any = {}) => m.addLayer({ id, type: 'line', source, ...(filter ? { filter } : {}), layout: { 'line-cap': 'round', 'line-join': 'round', ...layout }, paint } as any, FIRST_LABEL);
-    const off: any = ['interpolate', ['linear'], ['zoom'], 11, 0, 13, ['*', ['get', 'side'], 1.8], 16, ['*', ['get', 'side'], 5]];
     // Slow is dashed and jammed is thick, so colour is never the only sign.
     // Which roads get more cars (solid, thicker for more) and which get fewer (dashed) than before a change.
     const grow = (a: number, b: number, c: number): any => ['interpolate', ['linear'], ['zoom'], 10, ['*', ['get', 'much'], a], 14, ['*', ['get', 'much'], b], 18, ['*', ['get', 'much'], c]], beside: any = ['interpolate', ['linear'], ['zoom'], 11, 0, 14, ['*', ['get', 'side'], 2.4], 18, ['*', ['get', 'side'], 7]];
     line('fewer', 'changes', ['==', ['get', 'more'], false], { 'line-color': '#0b8f7a', 'line-width': grow(2.6, 5, 10), 'line-offset': beside, 'line-opacity': 0.85, 'line-dasharray': [1.4, 1.1] }, { 'line-cap': 'butt' });
     line('more', 'changes', ['==', ['get', 'more'], true], { 'line-color': '#7a3be0', 'line-width': grow(4, 8, 17), 'line-offset': beside, 'line-opacity': 0.72 });
-    line('t1', 'traffic', ['==', ['get', 'level'], 1], { 'line-color': '#2f9e5b', 'line-width': z(1, 2.4, 5), 'line-offset': off, 'line-opacity': 0.5 });
-    line('t2', 'traffic', ['==', ['get', 'level'], 2], { 'line-color': '#f08c00', 'line-width': z(2, 4.5, 8), 'line-offset': off, 'line-dasharray': [2.2, 1.2] }, { 'line-cap': 'butt' });
-    line('t3', 'traffic', ['==', ['get', 'level'], 3], { 'line-color': '#d02b2b', 'line-width': z(3, 7, 12), 'line-offset': off });
+    // Traffic on each side of the road: thicker means worse, and slow roads also show their speed, so colour is never the only sign.
+    const lane: any = ['interpolate', ['linear'], ['zoom'], 11, ['*', ['get', 'side'], 1.6], 14, ['*', ['get', 'side'], 3], 16, ['*', ['get', 'side'], 5.5], 18, ['*', ['get', 'side'], 13]];
+    line('t1', 'traffic', ['==', ['get', 'level'], 1], { 'line-color': '#43ad72', 'line-width': z(1.7, 3.6, 9), 'line-offset': lane });
+    line('t2', 'traffic', ['==', ['get', 'level'], 2], { 'line-color': '#f0a71f', 'line-width': z(2.5, 5, 13), 'line-offset': lane });
+    line('t3-edge', 'traffic', ['==', ['get', 'level'], 3], { 'line-color': '#7f1712', 'line-width': z(4.4, 8, 18), 'line-offset': lane });
+    line('t3', 'traffic', ['==', ['get', 'level'], 3], { 'line-color': '#d8392e', 'line-width': z(3, 6, 15), 'line-offset': lane });
     // New roads use the map's own road colours and widths, and slot in between its layers, so junctions open up like real ones.
     // A soft blue glow and a name in blue are the only signs that a road is new.
     for (const s of ['edits', 'sketch']) {
@@ -389,6 +391,7 @@ export class MapView {
       add('path-case', 'veil', [part('all'), path], { 'line-color': '#444', 'line-width': z(4.5, 7, 13) }); add('path-bed', 'veil', [part('all'), path], { 'line-color': '#fff', 'line-width': z(3, 5, 10) }, 'round'); add('path', 'veil', [part('all'), path], { 'line-color': '#fa8072', 'line-width': z(1.4, 2.2, 4), 'line-dasharray': [2, 1.4] });
       if (s === 'edits') m.addLayer({ id: `${s}-name`, type: 'symbol', source: s, filter: ['==', ['get', 'part'], 'all'], layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 11, 17, 14], 'text-max-angle': 60, 'text-allow-overlap': true }, paint: { 'text-color': '#0a3fb8', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
     }
+    m.addLayer({ id: 'speeds', type: 'symbol', source: 'traffic', minzoom: 12.5, filter: ['has', 'kmh'], layout: { 'symbol-placement': 'line-center', 'text-field': ['concat', ['to-string', ['get', 'kmh']], ' km/h'], 'text-font': ['Noto Sans Medium'], 'text-size': 12.5, 'text-rotation-alignment': 'viewport', 'text-pitch-alignment': 'viewport', 'text-padding': 26, 'symbol-sort-key': ['get', 'kmh'], 'text-offset': [0, -1.1] }, paint: { 'text-color': ['case', ['==', ['get', 'level'], 3], '#a81d14', '#8a5200'], 'text-halo-color': '#fff', 'text-halo-width': 2.4 } });
     line('closed', 'edits', ['==', ['get', 'as'], 'closed'], { 'line-color': '#b3261e', 'line-width': z(3, 7, 13), 'line-dasharray': [0.6, 0.7] }, { 'line-cap': 'butt' });
     line('picked', 'picked', null, { 'line-color': BLUE, 'line-opacity': 0.5, 'line-width': z(7, 14, 26) });
     m.addLayer({ id: 'arrows', type: 'symbol', source: 'edits', minzoom: 12.5, filter: ['all', ['has', 'dir'], ['!=', ['get', 'part'], 'end'], ['!=', ['get', 'part'], 'mid']], layout: { 'symbol-placement': 'line', 'symbol-spacing': 60, 'text-field': '→', 'text-font': ['Noto Sans Medium'], 'text-size': 18, 'text-keep-upright': false, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#fff', 'text-halo-color': BLUE, 'text-halo-width': 1.5 } });
@@ -455,14 +458,13 @@ export class MapView {
     return best;
   }
   /** Whether traffic is shown quietly while someone builds: only slow and jammed roads are coloured, and the map keeps its colours. */
-  private quietly = false;
   setScene(scene: Scene | null, net: Network | null, quietly = false) {
-    this.quietly = quietly; this.scene = scene; this.sceneNet = net; this.shown = '';
-    this.ready.then(() => { this.map.setLayoutProperty('veil', 'visibility', scene && !quietly ? 'visible' : 'none'); this.map.setLayoutProperty('t1', 'visibility', quietly ? 'none' : 'visible'); if (!scene) this.put('traffic', []); this.redraw(); });
+    this.scene = scene; this.sceneNet = net; this.shown = '';
+    this.ready.then(() => { this.map.setLayoutProperty('veil', 'visibility', scene && !quietly ? 'visible' : 'none'); if (!scene) this.put('traffic', []); this.redraw(); });
   }
   /** Marks the roads that carry clearly more or fewer cars than `base`. Small differences are left out, because they are mostly chance. Returns how many of each. */
   changes(base: { scene: Scene; net: Network } | null): { more: number; fewer: number } {
-    const sc = this.scene, net = this.sceneNet, seen = { more: 0, fewer: 0 }; if (!base || !sc || !net || this.mood.hide.includes('changes')) { this.put('changes', []); return seen; }
+    const sc = this.scene, net = this.sceneNet, seen = { more: 0, fewer: 0 }; if (!base || !sc || !net) { this.put('changes', []); return seen; }
     const add = (m: Map<string, { cars: number; len: number }>, n: Network, s: Scene) => s.links.forEach((l, i) => { const p = n.pieces[l.piece], k = `${p.key}|${l.back}`, len = this.lens.get(p) ?? lineLength(p.line), was = m.get(k); if (was) { was.cars += s.cars[i] * len; was.len += len; } else m.set(k, { cars: s.cars[i] * len, len }); });
     const before = new Map<string, { cars: number; len: number }>(); add(before, base.net, base.scene); const mean = (k: string) => { const v = before.get(k); return v && v.len ? v.cars / v.len : 0; }, out: Feature[] = [], done = new Set<string>();
     sc.links.forEach((l, i) => { const p = net.pieces[l.piece], k = `${p.key}|${l.back}`, was = mean(k), diff = sc.cars[i] - was; done.add(k); if (p.uturn || Math.abs(diff) < Math.max(90, was * 0.15)) return; const more = diff > 0; seen[more ? 'more' : 'fewer']++; out.push(this.line(p, { more, much: Math.min(1, 0.35 + Math.abs(diff) / 1400), side: p.dir ? 0 : 1 }, l.back)); });
@@ -470,18 +472,24 @@ export class MapView {
     base.scene.links.forEach((l, i) => { const p = base.net.pieces[l.piece], k = `${p.key}|${l.back}`; if (done.has(k) || base.scene.cars[i] < 90) return; seen.fewer++; out.push(this.line(p, { more: false, much: Math.min(1, 0.35 + base.scene.cars[i] / 1400), side: p.dir ? 0 : 1 }, l.back)); });
     this.put('changes', out); return seen;
   }
+  /** What the coloured roads mean: the traffic itself, or what changed since before. */
+  private lens_: 'traffic' | 'changes' = 'traffic';
+  lensOn(v: 'traffic' | 'changes') { this.lens_ = v; this.shown = ''; this.traffic(); this.jams(); }
   private traffic() {
     const sc = this.scene; if (!sc) return;
-    const L = sc.links.length, bin = Math.min(sc.bins - 1, Math.floor(this.time / 300)), key = `${bin}`; if (key === this.shown) return; this.shown = key;
+    const L = sc.links.length, bin = Math.min(sc.bins - 1, Math.floor(this.time / 300)), key = `${bin},${this.map.getZoom() < 13 ? 0 : this.map.getZoom() < 15 ? 1 : 2},${this.lens_}`; if (key === this.shown) return; this.shown = key;
     const out: Feature[] = [];
-    for (let i = 0; i < L; i++) { const level = sc.level[bin * L + i]; if (!level) continue; const l = sc.links[i], p = this.sceneNet!.pieces[l.piece]; out.push(this.line(p, { level, side: p.dir ? 0 : 1, up: p.bridge && !p.isNew }, l.back)); }
-    this.put('traffic', out);
+    // Free-flowing side streets stay plain, so the map stays calm.
+    const least = this.map.getZoom() < 13 ? 4 : this.map.getZoom() < 15 ? 3 : 2;
+    for (let i = 0; i < L; i++) { const level = sc.level[bin * L + i] || (sc.cars[i] ? 1 : 0); if (!level) continue; const l = sc.links[i], p = this.sceneNet!.pieces[l.piece]; if (level === 1 && classInfo(p.cls).rank < least) continue; const kmh = sc.speed[bin * L + i]; out.push(this.line(p, { level, side: p.dir ? 0 : 1, up: p.bridge && !p.isNew, ...(level > 1 && (this.lens.get(p) ?? lineLength(p.line)) > 45 ? { kmh } : {}) }, l.back)); }
+    this.put('traffic', this.lens_ === 'changes' ? out.filter((f) => f.properties.level === 3) : out);
   }
   private vehicles() {
     const c = this.over, r = this.map.getContainer(), d = Math.min(2, devicePixelRatio || 1), w = r.clientWidth, h = r.clientHeight, g = this.g;
     if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); const sc = this.scene; this.arrows(w, h, d); if (this.mood.rain && this.solid) this.rain(w, h, d); if (!sc) { this.kit?.layer.cars([]); return; }
-    const net = this.sceneNet!, k = this.metre, near = k > 0.95, lean = (this.map.getPitch() * Math.PI) / 180, squash = Math.cos(lean), kit = this.solid && this.map.getZoom() >= NEAR ? this.kit : null;
+    const net = this.sceneNet!, k = this.metre, near = k > 0.95 || (this.solid && k > 0.5); if (!near) { this.kit?.layer.cars([]); return; }
+    const lean = (this.map.getPitch() * Math.PI) / 180, squash = Math.cos(lean), kit = this.solid && this.map.getZoom() >= NEAR ? this.kit : null;
     const mine = new Map(kit ? this.adds.filter((q) => raised(q.e.kind)).map((q) => [q.e.id, { line: q.line, up: heightOf(q.e.kind, lineLength(q.line), this.ends(q.e)) }]) : []);
     const high = !!kit && this.map.getZoom() >= 15, rise = (p: Piece, q: Pt) => { const up = p.way < 0 ? mine.get(-p.way) : undefined; return up ? up.up(project(up.line, q).along) : high ? liftAt(this.lifted.get(p.key), q) : 0; };
     const full = !!kit && this.map.getZoom() >= 14.9, cars: Car[] = [], size = Math.min(3, Math.max(1.25, 2.4 / k));
@@ -498,25 +506,27 @@ export class MapView {
         const [q, r] = [cutLine(p.line, Math.max(0, along - 1.5))[2], cutLine(p.line, Math.min(len, along + 1.5))[2]], turn = Math.atan2(r[1] - q[1], r[0] - q[0]) + (l.back ? Math.PI : 0), n = Math.max(1, Math.round(p.dir ? p.lanes : p.lanes / 2)), off = (p.dir ? ((i % n) - (n - 1) / 2) * 3 : 1.6 + (i % n) * 3) * Math.min(1.3, size);
         cars.push({ model: m.v === 0 ? (i % 9 === 0 ? 3 : i % 3) : 3 + m.v, x: (q[0] + r[0]) / 2 + Math.sin(turn) * off, y: (q[1] + r[1]) / 2 - Math.cos(turn) * off, z: rise(p, cutLine(p.line, along)[2]), turn, size }); return;
       }
-      if (!near) { g.setTransform(d, 0, 0, d, 0, 0); g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fillStyle = m.v === 1 ? '#c98a00' : '#1f2d3a'; g.fill(); g.lineWidth = 0.8; g.strokeStyle = '#fff'; g.stroke(); return; }
       const lanes = Math.max(1, Math.round(p.dir ? p.lanes : p.lanes / 2)), side = p.dir ? ((i % lanes) - (lanes - 1) / 2) * 3 : 1.6 + (i % lanes) * 3, z = Math.max(1, 1.9 / k) * k * d;
       g.setTransform(d, 0, 0, d, 0, 0); g.translate(x - Math.sin(ang) * side * k, y + Math.cos(ang) * side * k * squash); g.scale(1, squash); g.rotate(ang); g.scale(z / d, z / d); this.vehicle(m.v, i);
     });
     this.kit?.layer.cars(cars);
   }
-  /** Arrows that move with the traffic: fast where it flows, almost still in a jam. Before a test, one-way streets show still arrows in 3D. */
+  /** A few long arrows that glide with the traffic: fast where it flows, almost still in a jam. They shrink away at the end of a road and are left out on tight bends. Before a test, one-way streets show still arrows in 3D. */
+  /** How far arrows have glided, in screen pixels. Kept apart from the clock, so they stay calm at any speed. */
+  drift = 0;
   private arrows(w: number, h: number, d: number) {
     const zoom = this.map.getZoom(), sc = this.scene, k = this.metre, deep = this.solid && this.kit && zoom >= 14.9 ? this.kit.layer : null; if (!this.net || zoom < 11.2 || (!sc && !deep)) { this.kit?.layer.flow([]); return; }
-    const c = this.map.getCenter(), net = sc ? this.sceneNet! : this.net, mid = net.proj.to([c.lng, c.lat]), reach = (w / k) * 0.75, gap = Math.max(26, (sc ? 82 : 150) / k), rank = zoom < 12.6 ? 5 : zoom < 14.5 ? 4 : zoom < 15.5 ? 3 : zoom < 16.6 ? 2 : 0, out: { x: number; y: number; z: number; turn: number; size: number }[] = [], size = Math.max(1.1, Math.min(6, 7.5 / k));
+    const c = this.map.getCenter(), net = sc ? this.sceneNet! : this.net, mid = net.proj.to([c.lng, c.lat]), reach = (w / k) * 0.75, gap = Math.max(90, 330 / k), rank = zoom < 13 ? 5 : zoom < 15 ? 4 : zoom < 16.4 ? 3 : 2, out: { x: number; y: number; z: number; turn: number; size: number; level: number }[] = [], size = Math.max(1, Math.min(6, 4.8 / k)), long = 11 * (deep ? size : 4.4 / k);
+    const lane = (zoom < 14 ? 1.6 + Math.max(0, zoom - 11) * 0.467 : zoom < 16 ? 3 + (zoom - 14) * 1.25 : 5.5 + Math.min(2, zoom - 16) * 3.75) / k; // the middle of the coloured band
     const add = (p: Piece, back: boolean, level: number) => {
-      if (p.closed || p.tunnel || p.uturn || classInfo(p.cls).rank < rank || out.length > 800) return; const a = p.line[0], b = p.line[p.line.length - 1], len = this.lens.get(p) ?? lineLength(p.line); if (len < 22 || Math.min(Math.hypot(a[0] - mid[0], a[1] - mid[1]), Math.hypot(b[0] - mid[0], b[1] - mid[1])) > reach + 60) return;
+      if (p.closed || p.tunnel || p.uturn || classInfo(p.cls).rank < rank || out.length > 800) return; const a = p.line[0], b = p.line[p.line.length - 1], len = this.lens.get(p) ?? lineLength(p.line); if (len < long * 0.6 || Math.min(Math.hypot(a[0] - mid[0], a[1] - mid[1]), Math.hypot(b[0] - mid[0], b[1] - mid[1])) > reach + 60) return;
       if (len < gap) { const n = Math.sin(a[0] * 12.9898 + a[1] * 78.233) * 43758.5453; if (n - Math.floor(n) > len / gap) return; } // many short pieces in a row would crowd the road
-      const pace = [0, 1.5, 0.45, 0.06][level] / k, run = sc ? this.time * pace : 0, n = Math.max(1, Math.round(len / gap)), step = len / n, shift = ((run % step) + step) % step, side = p.dir ? 0 : Math.max(1.2, this.half(p) / 2);
-      for (let i = 0; i < n; i++) { const s = (i * step + (sc ? shift : step / 2)) % len, along = back ? len - s : s, q = cutLine(p.line, Math.max(0, along - 1.5))[2], r = cutLine(p.line, Math.min(len, along + 1.5))[2], turn = Math.atan2(r[1] - q[1], r[0] - q[0]) + (back ? Math.PI : 0), x = (q[0] + r[0]) / 2, y = (q[1] + r[1]) / 2, off = this.solid ? side : Math.max(side, p.dir ? 0 : 3.5 / k); out.push({ x: x + Math.sin(turn) * off, y: y - Math.cos(turn) * off, z: this.above(p, [x, y]), turn, size }); }
+      const run = sc ? (this.drift * [0, 1, 0.4, 0.08][level]) / k : 0, n = Math.max(1, Math.round(len / gap)), step = len / n, shift = ((run % step) + step) % step, side = p.dir ? 0 : lane;
+      for (let i = 0; i < n; i++) { const s = (i * step + (sc ? shift : step / 2)) % len, along = back ? len - s : s, fit = Math.min(1, (Math.min(s, len - s) * 2) / long); if (fit < 0.25) continue; const half = (long * fit) / 2, q = cutLine(p.line, Math.max(0, along - half))[2], r = cutLine(p.line, Math.min(len, along + half))[2], m = cutLine(p.line, along)[2]; if (Math.hypot((q[0] + r[0]) / 2 - m[0], (q[1] + r[1]) / 2 - m[1]) > Math.max(1.5, 2.5 / k)) continue; const turn = Math.atan2(r[1] - q[1], r[0] - q[0]) + (back ? Math.PI : 0), x = (q[0] + r[0]) / 2, y = (q[1] + r[1]) / 2, off = side; out.push({ x: x + Math.sin(turn) * off, y: y - Math.cos(turn) * off, z: this.above(p, [x, y]), turn, size: size * fit, level }); }
     };
     if (sc) { const L = sc.links.length, bin = Math.min(sc.bins - 1, Math.floor(this.time / 300)); for (let i = 0; i < L; i++) { const v = sc.level[bin * L + i]; if (v) add(net.pieces[sc.links[i].piece], sc.links[i].back, v); } } else for (const p of net.pieces) if (p.dir && p.mask) add(p, p.dir < 0, 1);
-    if (deep) return deep.flow(out); this.kit?.layer.flow([]); const g = this.g, squash = Math.cos((this.map.getPitch() * Math.PI) / 180), dark = this.photo || (this.solid && (this.mood.hour === 'night' || this.top)), spin = (this.map.getBearing() * Math.PI) / 180;
-    for (const a of out) { const q = this.map.project(net.proj.from([a.x, a.y])); if (q.x < -10 || q.y < -10 || q.x > w + 10 || q.y > h + 10) continue; g.setTransform(d, 0, 0, d, 0, 0); g.translate(q.x, q.y); g.scale(1, squash); g.rotate(-a.turn - spin); g.lineCap = 'round'; g.lineJoin = 'round'; for (const [c2, l] of [[dark ? '#0d1530' : '#ffffff', 4.6], [dark ? '#ffffff' : '#16222e', 2]] as const) { g.strokeStyle = c2; g.lineWidth = l; g.beginPath(); g.moveTo(-3, -3.8); g.lineTo(1.6, 0); g.lineTo(-3, 3.8); g.stroke(); } }
+    if (deep) return deep.flow(out); this.kit?.layer.flow([]); const g = this.g, squash = Math.cos((this.map.getPitch() * Math.PI) / 180), spin = (this.map.getBearing() * Math.PI) / 180;
+    for (const a of out) { const q = this.map.project(net.proj.from([a.x, a.y])); if (q.x < -10 || q.y < -10 || q.x > w + 10 || q.y > h + 10) continue; g.setTransform(d, 0, 0, d, 0, 0); g.translate(q.x, q.y); g.scale(1, squash); g.rotate(-a.turn - spin); const f = (a.size / size) * 4.4; g.scale(f, f); g.beginPath(); g.moveTo(-5.5, -0.32); g.lineTo(3, -0.32); g.lineTo(3, -1.15); g.lineTo(5.5, 0); g.lineTo(3, 1.15); g.lineTo(3, 0.32); g.lineTo(-5.5, 0.32); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = ['', '#1c6b40', '#8f5a00', '#7f1712'][a.level]; g.lineWidth = 0.75; g.stroke(); g.fillStyle = '#fff'; g.fill(); }
   }
   /** Height of a road above the ground at a place, for new and existing bridges. */
   private above(p: Piece, q: Pt) { if (p.way < 0) { const a = this.adds.find((k) => k.e.id === -p.way); return a && raised(a.e.kind) ? heightOf(a.e.kind, lineLength(a.line), this.ends(a.e))(project(a.line, q).along) : 0; } return this.solid && this.map.getZoom() >= 15 ? liftAt(this.lifted.get(p.key), q) : 0; }

@@ -95,7 +95,7 @@ async function open(id: string, edits: Edit[] = [], mapDate?: string | null, not
 }
 
 /** Things in the 3D view that anyone can switch off. */
-const EXTRAS: [Extra, string][] = [['changes', 'More or fewer cars'], ['trees', 'Trees'], ['lights', 'Street lights'], ['shadows', 'Shadows'], ['names', 'Names']];
+const EXTRAS: [Extra, string][] = [['trees', 'Trees'], ['lights', 'Street lights'], ['shadows', 'Shadows'], ['names', 'Names']];
 /** The city starts at the visitor's own time of day. */
 const hourNow = (): Mood['hour'] => { const t = new Date().getHours(); return t >= 6 && t < 17 ? 'day' : t >= 17 && t < 19 ? 'sunset' : 'night'; };
 /** A safe first choice of 3D detail for this computer. */
@@ -155,7 +155,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       row('Time', [['Day', look.hour === 'day', air({ hour: 'day' })], ['Sunset', look.hour === 'sunset', air({ hour: 'sunset' })], ['Night', look.hour === 'night', air({ hour: 'night' })]]),
       row('Weather', [['Clear', !look.rain, air({ rain: false })], ['Rain', look.rain, air({ rain: true })]]),
       row('3D detail', [['Low', level === 'low', air({ quality: 'low' })], ['Medium', level === 'medium', air({ quality: 'medium' })], ['High', level === 'high', air({ quality: 'high' })]]),
-      h('div', { class: 'looks-row' }, h('b', {}, 'Show'), h('div', { class: 'row' }, ...EXTRAS.map(([e, n], i) => button(n, () => { look.hide = look.hide.includes(e) ? look.hide.filter((x) => x !== e) : [...look.hide, e]; keep(); view.setMood(mood()); if (!result) flow(); looks(); card.querySelectorAll<HTMLElement>('.extra')[i]?.focus(); }, { class: 'chip extra', 'aria-pressed': !look.hide.includes(e) })))),
+      h('div', { class: 'looks-row' }, h('b', {}, 'Show'), h('div', { class: 'row' }, ...EXTRAS.map(([e, n], i) => button(n, () => { look.hide = look.hide.includes(e) ? look.hide.filter((x) => x !== e) : [...look.hide, e]; keep(); view.setMood(mood()); looks(); card.querySelectorAll<HTMLElement>('.extra')[i]?.focus(); }, { class: 'chip extra', 'aria-pressed': !look.hide.includes(e) })))),
       row('Buildings', [['Simple', look.buildings === 'simple', wear({ buildings: 'simple' })], ['Detailed', look.buildings === 'detailed', wear({ buildings: 'detailed' })], ['Hidden', look.buildings === 'none', wear({ buildings: 'none' })]]),
       row('Style', [['Clean', look.roads === 'plain', wear({ roads: 'plain' })], ['Colours', look.roads === 'map', wear({ roads: 'map' })], ['Lane lines', look.roads === 'lanes', wear({ roads: 'lanes' })]]),
       h('div', { class: 'looks-row' }, h('b', {}, 'Kinds of road'), h('div', { class: `kinds ${look.roads === 'plain' ? 'clean' : ''}` }, ...[['k7', 'Expressway'], ['k5', 'Main road'], ['k3', 'Street'], ['kb', 'Bridge or flyover'], ['kt', 'Tunnel'], ['kp', 'Walking path']].map(([c, n]) => h('span', {}, h('i', { class: c }), n)))));
@@ -434,8 +434,9 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   /** Shows the newest traffic on the map while someone plays: today's, or the idea's as drivers get used to it. */
   function flow() {
     if (result) return; if (!edits.length) { if (today?.scene) view.setScene(today.scene, baseNet, true); else view.setScene(null, null); } else if (live?.scene) view.setScene(live.scene, net, true);
-    const moved = view.changes(edits.length && live?.scene && today?.scene ? { scene: today.scene, net: baseNet } : null);
-    key.hidden = !view.scene; if (view.scene) legend(true, moved.more + moved.fewer > 0); if (view.scene && !frame) run();
+    view.lensOn(edits.length ? lens : 'traffic'); const moved = view.changes(edits.length && lens === 'changes' && live?.scene && today?.scene ? { scene: today.scene, net: baseNet } : null);
+    if (view.scene && view.time < 900) view.time = 900; // the first minutes are nearly empty
+    key.hidden = clockText.hidden = !view.scene; if (view.scene) legend( moved.more + moved.fewer > 0); if (view.scene && !frame) run();
   }
   const meterBox = h('div', { class: 'meter', role: 'status' }), inMinutes = (n: number) => `${n.toFixed(1)} min`;
   /** The live card: trip times now, how the idea is doing, and whether drivers have settled yet. */
@@ -448,7 +449,8 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     if (after === undefined) return void meterBox.replaceChildren(h('span', { class: 'dot busy' }), h('b', {}, 'Drivers are finding new routes…'));
     const pc = ((after - before) / before) * 100, top = Math.max(before, ...track, after), low = Math.min(before, ...track, after), y = (v: number) => 30 - ((v - low) / Math.max(0.2, top - low)) * 26, list = [before, ...track].slice(-24);
     const line = h('div', { class: 'spark', 'aria-hidden': 'true' }); line.innerHTML = `<svg viewBox="0 0 120 34" preserveAspectRatio="none"><path d="M0 ${y(before)}H120" stroke="#aab4bd" stroke-dasharray="3 3" fill="none" vector-effect="non-scaling-stroke"/><path d="${list.map((v, i) => `${i ? 'L' : 'M'}${(i / Math.max(1, list.length - 1)) * 120} ${y(v)}`).join('')}" stroke="${pc > 0 ? '#b3261e' : '#137a43'}" stroke-width="2.5" fill="none" vector-effect="non-scaling-stroke"/></svg>`;
-    meterBox.replaceChildren(h('div', { class: 'now' }, h('b', { class: Math.abs(pc) < 1 ? '' : pc > 0 ? 'up' : 'down' }, `${pc > 0 ? '+' : pc < 0 ? '−' : ''}${Math.abs(pc).toFixed(0)}%`), h('span', {}, `${inMinutes(before)} to ${inMinutes(after)}`, h('br'), h('span', { class: 'soft' }, done ? headline(done).title.split(':')[0] : live && live.round < 4 ? `Day ${live.round} after the change. Drivers are surprised.` : `Day ${live?.round ?? 1}. Drivers are finding new routes.`))), line,
+    const views = h('div', { class: 'seg' }, ...([['Traffic', 'traffic'], ['What changed', 'changes']] as const).map(([n, v]) => button(n, () => { lens = v; flow(); meter(); }, { 'aria-pressed': lens === v })));
+    meterBox.replaceChildren(h('div', { class: 'now' }, h('b', { class: Math.abs(pc) < 1 ? '' : pc > 0 ? 'up' : 'down' }, `${pc > 0 ? '+' : pc < 0 ? '−' : ''}${Math.abs(pc).toFixed(0)}%`), h('span', {}, `${inMinutes(before)} to ${inMinutes(after)}`, h('br'), h('span', { class: 'soft' }, done ? headline(done).title.split(':')[0] : live && live.round < 4 ? `Day ${live.round} after the change. Drivers are surprised.` : `Day ${live?.round ?? 1}. Drivers are finding new routes.`))), line, views,
       done ? button('See the full result', test, { class: 'main' }) : h('progress', { max: 1, value: parts.reduce((a, b) => a + b, 0) / DAYS, 'aria-label': 'Checking three test days' }));
   }
   function reveal() { end(); const again = days; result = summarise(again); press(); view.time = 900; play('after'); if (result.report.verdict === 'better') { party(); noise.once('success'); } else if (result.report.verdict === 'worse' || result.report.verdict === 'blocked') noise.once('jeepney_horn', 0.35); }
@@ -461,18 +463,23 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; const p = h('div', { class: 'party', 'aria-hidden': 'true' }, ...Array.from({ length: 70 }, (_, i) => h('i', { style: `left:${(i * 61.8) % 100}%;background:${['#ffd11a', '#0b57ff', '#e4483d', '#2f9e5b', '#fff'][i % 5]};animation-duration:${2.2 + ((i * 37) % 20) / 10}s;animation-delay:${((i * 53) % 90) / 100}s;--spin:${360 + ((i * 97) % 720)}deg` })));
     slot.append(p); setTimeout(() => p.remove(), 5600);
   }
-  const clock = () => { clockText.textContent = `${Math.floor(view.time / 60)} min into the busy hour`; };
-  const legend = (short: boolean, moved = false) => key.replaceChildren(...(moved ? ([['More cars than before', '#7a3be0', 'solid', 7], ['Fewer cars than before', '#0b8f7a', 'dashed', 5]] as const).map(([n, c, st, w]) => h('span', {}, h('i', { style: `border-top:${w}px ${st} ${c}` }), n)) : []), ...([['Moving', '#2f9e5b', 'solid', 3], ['Slow', '#f08c00', 'dashed', 4], ['Jammed', '#d02b2b', 'solid', 7]] as const).slice(short ? 1 : 0).map(([n, c, st, w]) => h('span', {}, h('i', { style: `border-top:${w}px ${st} ${c}` }), n)));
+  const clock = () => { const t = `${Math.floor(view.time / 60)} min into the busy hour`; if (paceText.textContent !== t) paceText.textContent = t; };
+  let lens: 'traffic' | 'changes' = 'traffic';
+  const legend = (moved = false) => key.replaceChildren(...((moved ? [['More cars than before', '#7a3be0', 'solid', 7], ['Fewer cars than before', '#0b8f7a', 'dashed', 5], ['Jammed', '#d8392e', 'solid', 9]] : [['Moving', '#43ad72', 'solid', 4], ['Slow', '#f0a71f', 'solid', 6], ['Jammed', '#d8392e', 'solid', 9]]) as [string, string, string, number][]).map(([n, c, st, w]) => h('span', {}, h('i', { style: `border-top:${w}px ${st} ${c}` }), n)));
   function play(which: 'before' | 'after') {
-    view.changes(null);
+    view.changes(null); view.lensOn('traffic');
     side = which; view.setScene(result![which], which === 'before' ? baseNet : net); view.setNet(which === 'before' ? baseNet : net, new Set(), which === 'before' ? [] : edits);
-    key.hidden = clockText.hidden = false; legend(false);
+    key.hidden = clockText.hidden = false; legend();
     panel(); clock(); run();
   }
+  /** How fast time passes on the map, in seconds of traffic for each second you watch. */
+  const PACES: [string, number][] = [['Real time', 1], ['10× faster', 10], ['1 min per second', 60]]; let pace = 10; try { const p = +(localStorage.getItem('pace') ?? 10); if (PACES.some((q) => q[1] === p)) pace = p; } catch { /* storage is off */ }
+  const paceText = h('span', {}), paceBox = h('div', { class: 'pace', role: 'group', 'aria-label': 'Speed of time' }); clockText.append(paceText, paceBox);
+  const paces = () => paceBox.replaceChildren(...PACES.map(([n, v]) => button(n, () => { pace = v; try { localStorage.setItem('pace', String(v)); } catch { /* storage is off */ } paces(); }, { 'aria-pressed': pace === v }))); paces();
   /** Moves the clock and the cars, all the time. */
   function run() {
     cancelAnimationFrame(frame); let was = performance.now();
-    const go = (now: number) => { if (!host.isConnected) return; if (playing) { view.time += Math.min(100, now - was) * 0.03; if (view.time > 5400) view.time = 300; const s = box.querySelector<HTMLInputElement>('input[type=range]'); if (s) s.value = String(view.time); if (view.scene) { view.redraw(); if (result) clock(); } } was = now; frame = requestAnimationFrame(go); };
+    const go = (now: number) => { if (!host.isConnected) return; if (playing) { const dt = Math.min(100, now - was); view.time += (dt / 1000) * pace; view.drift += (dt / 1000) * (pace === 1 ? 14 : pace === 10 ? 26 : 42); if (view.time > 4500) view.time = 900; const s = box.querySelector<HTMLInputElement>('input[type=range]'); if (s) s.value = String(view.time); if (view.scene) { view.redraw(); clock(); } } was = now; frame = requestAnimationFrame(go); };
     frame = requestAnimationFrame(go);
   }
   /** The result in one line, the same on the page and in a video. */
