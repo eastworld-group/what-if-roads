@@ -1,0 +1,7 @@
+mckinley 0.68 7000 weight 3.5 
+ 4: gap 0.006 mean 16.68 stuck 0 squeezed 2 2s
+ 8: gap 0.010 mean 16.66 stuck 0 squeezed 0 4s
+ 12: gap 0.004 mean 16.73 stuck 0 squeezed 1 5s
+ 16: gap 0.005 mean 16.70 stuck 0 squeezed 1 7s
+ 20: gap 0.003 mean 16.64 stuck 0 squeezed 2 8s
+ 24: gap 0.003 mean 16.62 stuck 0 squeezed 1 9s

@@ -1,0 +1,7 @@
+metro-manila 0.68 24000 weight 15.3 
+ 4: gap 0.241 mean 55.29 stuck 3513 squeezed 4661 51s
+ 8: gap 0.185 mean 52.55 stuck 2887 squeezed 3287 66s
+ 12: gap 0.169 mean 50.68 stuck 2610 squeezed 2657 84s
+ 16: gap 0.158 mean 48.66 stuck 2068 squeezed 1643 99s
+ 20: gap 0.130 mean 47.62 stuck 1893 squeezed 1325 113s
+ 24: gap 0.104 mean 47.00 stuck 1741 squeezed 1124 124s

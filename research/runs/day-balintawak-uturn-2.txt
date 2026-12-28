@@ -1,0 +1,2 @@
+Close the EDSA U-turns near Walter Mart: 2.6% change in travel time, 39.5 min before
+rounds 48, gap before 0.073, gap after 0.077 (0.05 or less is settled), blocked 0, unfinished 0.065, took 73.9s

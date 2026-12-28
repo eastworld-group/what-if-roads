@@ -1,0 +1,7 @@
+makati 0.68 7000 weight 8.1 
+ 4: gap 0.220 mean 27.52 stuck 23 squeezed 735 12s
+ 8: gap 0.175 mean 24.49 stuck 0 squeezed 284 17s
+ 12: gap 0.141 mean 23.22 stuck 0 squeezed 118 21s
+ 16: gap 0.119 mean 22.57 stuck 0 squeezed 162 26s
+ 20: gap 0.092 mean 21.96 stuck 0 squeezed 146 30s
+ 24: gap 0.085 mean 21.76 stuck 0 squeezed 136 35s

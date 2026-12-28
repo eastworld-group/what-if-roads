@@ -1,0 +1,7 @@
+bgc-c5 0.68 7000 weight 4.0 
+ 4: gap 0.080 mean 20.33 stuck 0 squeezed 142 8s
+ 8: gap 0.093 mean 19.68 stuck 0 squeezed 92 12s
+ 12: gap 0.100 mean 17.95 stuck 0 squeezed 53 16s
+ 16: gap 0.058 mean 17.46 stuck 0 squeezed 16 19s
+ 20: gap 0.056 mean 17.09 stuck 0 squeezed 36 23s
+ 24: gap 0.029 mean 16.95 stuck 0 squeezed 46 26s

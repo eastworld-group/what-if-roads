@@ -11,7 +11,7 @@ Answers to `docs/PC-TASKS.md`. Work is on the branch `pc-art`.
 | 5. Speed and look check | Done: speed for Makati, and twelve pictures (section 7) |
 | 6. MMDA traffic counts | Cancelled by the owner |
 
-**Progress:** speed results (section 5), all 33 vehicles (section 6), the look check (section 7), 40 buildings and roof pieces (section 8) and the sharing pictures (section 9) are done. Next: the long simulator checks, which are running.
+**Progress:** sections 5 to 11 are done: speed, 33 vehicles, look check, 40 buildings and roof pieces, sharing pictures, long simulator checks, street details and shading. Next: speed on the newest site, then the rest of Phase A.
 
 ## 1. Set up (28 December 2026)
 Windows 10, RTX 3070 with 8 GB, graphics driver 560.94. This PC has no winget, so everything came from the makers' own sites, and each download's fingerprint (or signature) was checked. Nothing needed administrator rights.
@@ -29,15 +29,15 @@ All made by us, from simple shapes in our own scripts. No outside models, brands
 
 | File in `public/models/` | Triangles (limit) | Size | Long x high x wide |
 |---|---|---|---|
-| `tree_round.glb` | 264 (400) | 8.1 KB | 4.74 x 6.46 x 4.14 m |
-| `tree_palm.glb` | 228 (400) | 18.6 KB | 5.43 x 7.86 x 5.49 m |
+| `tree_round.glb` | 272 (400) | 8.6 KB | 4.74 x 6.46 x 4.14 m |
+| `tree_palm.glb` | 294 (400) | 21.2 KB | 5.43 x 7.86 x 5.49 m |
 | `streetlight.glb` | 172 (400) | 10.7 KB | 2.87 x 8.72 x 0.48 m |
-| `traffic_light.glb` | 328 (400) | 20.4 KB | 0.86 x 6.47 x 5.20 m |
-| `crane.glb` | 398 (400) | 28.3 KB | 36.20 x 34.45 x 4.80 m |
+| `traffic_light.glb` | 328 (400) | 20.4 KB | 0.86 x 6.47 x 5.2 m |
+| `crane.glb` | 398 (400) | 28.3 KB | 36.2 x 34.45 x 4.8 m |
 
 `node art/check.mjs` tests every file against the rules (one mesh, one material, vertex colours, no textures, size, height 0, centred). All ten pass, and so does the official glTF validator with no errors or warnings.
 
-To rebuild: `blender --background --factory-startup --python art/build.py -- vehicles`, then the same with `city`.
+To rebuild: `blender --background --factory-startup --python art/make.py -- city`.
 
 ### For the cloud session: how to use them
 - **Not seen inside the site yet.** They were only viewed in Blender, because the site's code has to change first.
@@ -216,3 +216,70 @@ For the cloud session:
 - The roads are green because no test had been run. The pictures show what changes, not whether it helps.
 - In `share.jpg` almost every window is lit at sunset, so the towers look speckled. Fewer lit windows would look calmer, as noted for night in section 7.
 - Four hidden browsers at once kept the processor at 100%, and the whole set took 323 seconds. The script now uses two.
+
+## 10. Long simulator checks (28 December 2026)
+Simulator from `main` at `5fee777`, evening rush (busy 0.68). Nothing was tuned. Full output is in `research/runs/`. To run again: delete that folder, then `node research/runs.mjs`.
+
+**Every ready-made idea on three different test days.** Change in travel time: a plus means trips got longer. Less than 1% counts as no real change. "Settled" means the gap is 0.05 or less both before and after.
+
+| Idea | Day 0 | Day 1 | Day 2 | In short | Days settled | Trips not finished, worst day |
+|---|---|---|---|---|---|---|
+| Everything in Makati one-way | +21.8% | +16.1% | +18.4% | longer every day | 0 of 3 | 0% |
+| McKinley Road one-way to Ayala | +17.3% | +19.1% | +8.7% | longer every day | 3 of 3 | 0% |
+| McKinley Road one-way to BGC | +3.8% | +4.6% | +3.7% | longer every day | 3 of 3 | 0% |
+| Lawton Avenue to the C-5 bridge | -0.4% | +2.7% | +0.5% | longer or no change | 3 of 3 | 0% |
+| Finish NLEX Segment 8.2 down to C-5 | +1.3% | -1.5% | +16.4% | **changes direction** | 0 of 3 | 11% |
+| A second bridge beside Ortigas Bridge | -1.4% | +1.6% | -0.7% | **changes direction** | 3 of 3 | 0% |
+| Bypass behind QualiMed for SM Nuvali | -3.9% | +1.5% | +0.4% | **changes direction** | 3 of 3 | 13% |
+| Walk and bike to Circuit Makati | +0.8% | +2.9% | +0.8% | longer or no change | 0 of 3 | 17% |
+| The missing bridge to UST Santa Rosa | -4.0% | 0.0% | -2.0% | shorter or no change | 3 of 3 | 13% |
+| Close the EDSA U-turns near Walter Mart | +5.5% | +3.1% | +2.6% | longer every day | 1 of 3 | 7% |
+| Move the EDSA U-turns closer to Balintawak | +10.8% | +9.1% | 0.0% | longer or no change | 1 of 3 | 6% |
+| A tunnel from Balintawak to QC Circle | -6.8% | -3.8% | -6.3% | shorter every day | 0 of 3 | 6% |
+
+**Does each map settle?** The gap after 4, 12 and 24 rounds, today's roads, no idea added.
+
+| Map | 4 | 12 | 24 | Settled | Trips not finished | One test day takes |
+|---|---|---|---|---|---|---|
+| metro-manila | 0.241 | 0.169 | 0.104 | no | 7% | not timed, it has no ready-made idea |
+| makati | 0.220 | 0.141 | 0.085 | no | 0% | 82 to 88 s |
+| mckinley | 0.006 | 0.004 | 0.003 | yes | 0% | 4 to 11 s |
+| balintawak-circle | 0.415 | 0.350 | 0.163 | no | 3% | 55 to 74 s |
+| ortigas-c5 | 0.036 | 0.041 | 0.039 | yes | 0% | 8 to 14 s |
+| c5-north | 0.222 | 0.235 | 0.160 | no | 6% | 105 to 107 s |
+| bgc-c5 | 0.080 | 0.100 | 0.029 | yes | 0% | 23 to 46 s |
+| makati-circuit | 0.151 | 0.301 | 0.186 | no | 14% | 57 to 66 s |
+| nuvali | 0.049 | 0.059 | 0.027 | yes | 7% | 10 to 19 s |
+
+What this means:
+- **One test day is not enough for small changes.** Ideas marked "changes direction" look good on one day and bad on another, so nobody can say from this whether they help. The table in `HANDOVER.md` uses day 0 only, and day 0 alone would call the Ortigas bridge and the QualiMed bypass good ideas. The site runs up to three days and shows the range, which is right; for these it should say "no clear difference".
+- **5 of 9 maps are still above 0.05 after 24 rounds:** metro-manila, makati, balintawak-circle, c5-north, makati-circuit. The site's own test runs up to 48 rounds and does better on some of these.
+- **Many trips never finish** on some maps at evening rush. A travel time that leaves those trips out can look better than it is.
+- `tools/gap.ts` does not pass the evening's direction of travel (`RUSH.out`), so it uses 65% of local trips going to work instead of the site's 25%. The second table is therefore close to, but not the same as, the site's evening rush. The cloud session may want to fix that, and the old 0.45 in `CLAUDE.md`.
+- Times are for one day on this PC's processor, with three runs at once at low priority. A run on its own is probably faster; that was not timed. The graphics card is not used.
+- The comparison with SUMO or UXsim was skipped, because neither is installed.
+
+## 11. Street details, and shading for the older models (28 December 2026)
+Eight street details in the architectural style, from `art/street.py`. Picture: `art/street.jpg`. Our own generic designs, all signs blank.
+
+| File | What it is | Triangles | Size | Long x high x wide |
+|---|---|---|---|---|
+| `s_bus_stop.glb` | Bus stop with bench and blank signs | 190 | 13.3 KB | 2.2 x 3 x 7.2 m |
+| `s_footbridge.glb` | Roofed footbridge with stairs on both sides | 592 | 38.3 KB | 12.53 x 8.55 x 26.6 m |
+| `s_traffic_light.glb` | Traffic light on an arm | 404 | 22.0 KB | 0.66 x 6.47 x 5.45 m |
+| `s_road_sign.glb` | Road sign, blank | 66 | 5.5 KB | 0.32 x 3.5 x 2.4 m |
+| `s_railing.glb` | Railing, 2 m long, can be repeated | 104 | 8.2 KB | 0.06 x 1.08 x 2.05 m |
+| `s_planter.glb` | Planter box | 388 | 11.6 KB | 1.1 x 1.17 x 2.8 m |
+| `s_bench.glb` | Bench | 132 | 9.4 KB | 0.72 x 0.92 x 1.8 m |
+| `s_bollard.glb` | Bollard | 102 | 4.7 KB | 0.18 x 0.9 x 0.18 m |
+
+All 119 of our model files pass `node art/check.mjs` (street details at most 600 triangles; the 40 KB limit is our own choice) and the official glTF validator.
+
+- The front faces +X, towards the road, so the long side runs along Z in the file. Foot at height 0.
+- `s_footbridge` crosses a road that runs along X. The clear height under it is about 5 m, and it spans about 23 m between the outer pillars, with one pillar in the middle.
+- `s_traffic_light` stands and points exactly like `traffic_light`, so it can replace it.
+- Not seen inside the site yet, only in Blender.
+
+**Older street models:** the two trees, streetlight, traffic light and crane now have baked soft shading and quieter colours, under the same file names. Before (top) and after (bottom): `art/shading.jpg`. Differences from the request: `tree_round` got 8 more triangles and `tree_palm` 66, to close holes under the leaves, and thin bars are shaded only a quarter as strongly, because their ends sit inside other parts and would turn the whole bar dark.
+
+`art/build.py` and `art/vehicles.py` were removed: `make.py` and `fleet.py` replace them.

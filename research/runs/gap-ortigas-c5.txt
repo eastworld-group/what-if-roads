@@ -1,0 +1,7 @@
+ortigas-c5 0.68 7000 weight 2.8 
+ 4: gap 0.036 mean 17.18 stuck 0 squeezed 276 3s
+ 8: gap 0.040 mean 16.96 stuck 0 squeezed 278 5s
+ 12: gap 0.041 mean 17.81 stuck 0 squeezed 384 7s
+ 16: gap 0.036 mean 16.93 stuck 0 squeezed 338 8s
+ 20: gap 0.026 mean 15.45 stuck 0 squeezed 167 10s
+ 24: gap 0.039 mean 16.35 stuck 0 squeezed 351 12s

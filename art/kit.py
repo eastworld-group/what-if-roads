@@ -1,4 +1,4 @@
-"""Small modelling kit used by vehicles.py and city.py. Runs inside Blender.
+"""Small modelling kit used by the other scripts here. Runs inside Blender.
 
 Everything is built in metres, facing +X, with Z up and +Y on the left.
 Blender's glTF export turns that into +X forward and Y up.

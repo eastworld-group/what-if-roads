@@ -1,0 +1,2 @@
+A tunnel from Balintawak to QC Circle: -3.8% change in travel time, 31.1 min before
+rounds 48, gap before 0.047, gap after 0.056 (0.05 or less is settled), blocked 0, unfinished 0.001, took 61.4s

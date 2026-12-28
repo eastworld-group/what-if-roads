@@ -1,0 +1,2 @@
+McKinley Road one-way to Ayala: 17.3% change in travel time, 17.0 min before
+rounds 4, gap before 0.020, gap after 0.041 (0.05 or less is settled), blocked 0, unfinished 0.000, took 4.7s
