@@ -11,7 +11,7 @@ const room = (m: ReturnType<typeof grid>, name: string, edits: Edit[] = []) => {
 
 describe('jeepneys, lights and number coding', () => {
   test('stopping jeepneys take room, and loading bays give it back', () => {
-    const plain = grid(), busy = { ...plain, jeeps: new Map([[2, 12]]) }, bays: Edit[] = [{ id: 1, type: 'bays', target: 'road:Row 1' }];
+    const plain = grid(), busy = { ...plain, jeeps: new Map([['2', 12]]) }, bays: Edit[] = [{ id: 1, type: 'bays', target: 'road:Row 1' }];
     expect(room(busy, 'Row 1')).toBeLessThan(room(plain, 'Row 1')); expect(room(busy, 'Row 1', bays)).toBe(room(plain, 'Row 1')); expect(room(busy, 'Row 2')).toBe(room(plain, 'Row 2'));
     expect(buildNetwork(plain, bays).warnings.join()).toContain('No jeepney route');
   });

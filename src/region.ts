@@ -14,7 +14,7 @@ export const spotName = (id: string) => { const b = spotBox(id)!; return `Every 
 interface Index { names: string[]; kinds: string[]; have: string[]; water: Pt[][]; release: string }
 /** id, name, kind, one-way, speed, bridge and tunnel, layer, who may drive, who may walk, points as steps, lanes when OpenStreetMap has them */
 type Row = [number, number, number, number, number, number, number, number, number, number[], number?];
-interface Square { n: number[]; r: Row[]; s: number[]; b: [number, number, number][]; z: [number, number, number, number][]; w: [number, Pt[]][]; v: [number, Pt[]][] }
+interface Square { n: number[]; r: Row[]; s: number[]; b: [number, number, number, number?][]; z: [number, number, number, number][]; w: [number, Pt[]][]; v: [number, Pt[]][] }
 let index: Promise<Index> | null = null; const squares = new Map<string, Promise<Square>>();
 const read = async (name: string) => { const r = await fetch(`./streets/${name}.json`); if (!r.ok) throw new Error(`${name}: ${r.status}`); return r.json(); };
 const keep = <T>(p: Promise<T>, lost: () => void) => { p.catch(lost); return p; };
@@ -31,7 +31,7 @@ export function join(id: string, ix: Index, parts: Square[]): MapData {
   roads.sort((a, b) => a.id - b.id); // the same map however the squares arrived, so tests repeat exactly
   const once = (list: [number, Pt[]][][]) => [...new Map(list.flat()).values()], near = (l: Pt[]) => { let a = 999, b = 999, c = -999, d = -999; for (const [x, y] of l) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return a <= e && c >= w && b <= n && d >= s; };
   return { version: 1, id, name: spotName(id), bbox: [s, w, n, e], detail: 'full', attribution: '© OpenStreetMap contributors, Overture Maps Foundation', osmTimestamp: ix.release, nodes, signals: [...new Set(parts.flatMap((q) => q.s))].flatMap((k) => (local.has(k) ? [local.get(k)!] : [])),
-    roads, restrictions: parts.flatMap((q) => q.b).filter(([f, v, t]) => seen.has(f) && seen.has(t) && local.has(v)).map(([from, via, to]) => ({ from, via: local.get(via)!, to, rule: 'no_turn' })), buildings: [],
+    roads, restrictions: parts.flatMap((q) => q.b).filter(([f, v, t]) => seen.has(f) && seen.has(t) && local.has(v)).map(([from, via, to, only]) => ({ from, via: local.get(via)!, to, rule: only ? 'only_turn' : 'no_turn' })), buildings: [],
     water: [...ix.water, ...once(parts.map((q) => q.w))].filter(near), rivers: once(parts.map((q) => q.v)).filter(near), zones: parts.flatMap((q) => q.z).filter((z) => on([z[0], z[1]])) };
 }
 export async function loadSpot(id: string): Promise<MapData> {

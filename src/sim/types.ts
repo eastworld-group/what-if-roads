@@ -14,7 +14,7 @@ export interface MapData {
   /** Centre lines of rivers and canals. */
   rivers?: Pt[][];
   /** How many jeepney routes use each road, by its OpenStreetMap number. */
-  jeeps?: Map<number, number>;
+  jeeps?: Map<string, number>;
 }
 /** Building outlines are stored as small steps; turn them back into points. */
 export function openMap(raw: any): MapData {

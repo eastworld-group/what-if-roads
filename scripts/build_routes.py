@@ -11,7 +11,8 @@ for f in glob.glob(DATA + '/data/*.json'):
 for f in glob.glob(DATA + '/streets/**/*.json', recursive=True):
     m = json.load(open(f, encoding='utf-8'))
     if isinstance(m, dict) and 'r' in m: ours |= {r[0] // 1000 for r in m['r']}
-routes, ways = [], {}
+own = {int(k): v for k, v in json.load(open(os.path.join(HERE, 'ways.json'))).items()} # roads whose number is not their own, see apply_osm.py
+ours |= set(own.values()); routes, ways = [], {}
 for e in sorted(d['elements'], key=lambda x: x['id']):
     t = e['tags']; jeep = t['route'] == 'share_taxi' or t.get('bus') == 'share_taxi' or 'PUJ' in t.get('network', '')
     on = {m['ref'] for m in e['members'] if m['type'] == 'way' and not m.get('role', '').startswith('platform')} & ours
@@ -19,5 +20,6 @@ for e in sorted(d['elements'], key=lambda x: x['id']):
     name = t.get('name') or f"{t.get('from', '')}–{t.get('to', '')}"
     for w in on: ways.setdefault(w, []).append(len(routes))
     routes.append([name[:70], 0 if jeep else 1])
-json.dump({'source': 'OpenStreetMap contributors (ODbL)', 'time': d['osm3s']['timestamp_osm_base'], 'routes': routes, 'ways': {str(k): v for k, v in sorted(ways.items())}}, open(DATA + '/data/routes.json', 'w'), separators=(',', ':'), ensure_ascii=False)
+used = {f'o{k}': ways[v] for k, v in own.items() if v in ways}
+json.dump({'source': 'OpenStreetMap contributors (ODbL)', 'time': d['osm3s']['timestamp_osm_base'], 'routes': routes, 'ways': {str(k): v for k, v in sorted(ways.items())} | used}, open(DATA + '/data/routes.json', 'w'), separators=(',', ':'), ensure_ascii=False)
 print(len(ours), 'ways of ours;', len(routes), 'routes,', sum(r[1] == 0 for r in routes), 'jeepney;', len(ways), 'ways used;', os.path.getsize(DATA + '/data/routes.json'))

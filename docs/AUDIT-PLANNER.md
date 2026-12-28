@@ -53,7 +53,7 @@ The C-5 test above was made before items 5 to 7.
 5. **Real cost.** The game has made-up prices. A real price range needs an open source.
 6. **Flooding.** An underpass in a flood-prone street is a bad idea, and the sandbox does not say so.
 7. **More cars later.** New roads attract more traffic after a few years. The test only looks at today.
-8. **Two maps still jam too much:** Balintawak and C-5 North do not settle, and EDSA there carries 4,000 to 5,200 vehicles an hour against 6,000 published.
+8. **Two maps are still rough:** Balintawak now carries its real EDSA traffic but does not fully settle. C-5 North does not settle, and EDSA there carries about 4,200 vehicles an hour against 6,000 published.
 9. **Turning space and merging length** for trucks and buses are not checked.
 
 ## Open-source material looked at

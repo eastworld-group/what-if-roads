@@ -41,7 +41,7 @@ export function basePieces(map: MapData, proj: Projection): Piece[] {
         key: `${r.id}:${s}`, way: r.id, a: ids[0], b: ids[ids.length - 1], line, name: r.name, cls: r.class, dir: r.oneway,
         lanes: Math.max(1, lanes), speed: r.speed ?? info.speed, mask,
         walk: r.foot !== 'no' && !r.class.startsWith('motorway') && !(r.access === 'private' && !r.foot),
-        bridge: r.bridge, tunnel: r.tunnel, layer: r.layer, signals, isNew: false, uturn: false, closed: false, guess: r.lanes === null, jeeps: (map.jeeps?.get(Math.floor(r.id / 1000)) ?? 0) / (r.oneway ? 1 : 2),
+        bridge: r.bridge, tunnel: r.tunnel, layer: r.layer, signals, isNew: false, uturn: false, closed: false, guess: r.lanes === null, jeeps: (map.jeeps?.get(`o${r.id}`) ?? map.jeeps?.get(`${Math.floor(r.id / 1000)}`) ?? 0) / (r.oneway ? 1 : 2),
       });
       s = i;
     }

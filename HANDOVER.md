@@ -28,13 +28,14 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **View:** Map (plain), Top (white blocks from above, the owner's choice) and 3D, always in sight. The brown colours seen from the air are under the eye button, only in Top.
 - **Edge of the map:** drivers can turn back beyond it (`TURN_BEYOND`), so closing one U-turn no longer traps half the map. Trips that can no longer be made are left out of both times, and the live card says so.
 - **One side only:** a road, bridge, tunnel or skyway drawn along one side of a divided road stays on that side and runs one-way with its traffic (`sameSide` in `src/turns.ts`).
-- **Road check:** `npm run check -- makati evening` compares roads with numbers printed in the news (`tools/known.json`). Busy parts, vehicles an hour each way after 30 rounds, with the published low end: EDSA in Makati 6,219 (6,000), EDSA on the BGC map 5,481, C-5 4,906 (5,013), Commonwealth 7,802 and 10,566 on two maps (8,568), Quezon Avenue 5,663 (6,562), Taft 2,932 (2,821). Still low: EDSA on the Balintawak map 5,243 and on the C-5 North map 4,011.
+- **Road check:** `npm run check -- makati evening` compares roads with numbers printed in the news (`tools/known.json`). Busy parts, vehicles an hour each way after 30 rounds, with the published low end: EDSA in Makati 6,597 (6,000), EDSA at Balintawak 7,837, EDSA on the BGC map 5,264, C-5 4,832 (5,013), Commonwealth 7,558 and 10,976 on two maps (8,568), Quezon Avenue 5,310 (6,562), Taft 2,124 (2,821). Still low: EDSA on the C-5 North map, 4,224.
+- **Checked against OpenStreetMap** (`scripts/apply_osm.py`, data of 28 December 2026): about 10,000 main road pieces carried the number of a highway route instead of their own, so real routes and turn bans never reached them. They now have their real number in `scripts/ways.json` (saved ideas keep the old ones). This also added about 440 turn bans on the ready-made maps and 414 on the street maps, and made about 180 and 197 two-way pieces one-way. Running it again changes nothing. About 1,300 pieces at the edges of the Metro Manila map are still unknown. Google Maps is not used for data: its terms forbid it and it does not mix with OpenStreetMap's licence.
 - **Great roads** (`GREAT`, `GREAT_USE`, `STAY` in `src/sim/assumptions.ts`): the map files C-5, Commonwealth and Quezon Avenue under an ordinary class, so they used to enter a map less than half full. They now come in nearly full, and part of the passing traffic stays on its road to the other side. Expressways keep the usual share. The two numbers were chosen against the published counts above.
 - **What fixed the big roads:** junction pieces a few metres long used to hold only a few cars and froze everything behind them (`LEAST_ROOM`). Drivers avoid small streets more (`SMALL_STREET`), roads enter the map fuller (`EDGE_USE`), and arrivals cannot be far above what the same road carries further on (`ahead` in `src/sim/demand.ts`). Average speeds are now 13 to 24 km/h by map, a bit faster than the published 15 to 19. More rush-hour cars bring speeds closer but settle worse, so that was not done.
 - **Ramps:** click your own skyway or bridge, or a real raised road, then "Down ramp here" or "On-ramp here". Raised roads are clicked where they appear on screen (`aloft` in `src/ui/mapview.ts`). A ramp must end on a road.
 - **Going underground** (`src/ui/dive.ts`, `pit` in `src/ui/deck.ts`): tunnels and underpasses, new ones and the real ones OpenStreetMap marks as below the street, have an open way down with walls and a dark mouth. Cars drive down and disappear. The hole is cut with the stencil buffer. Depth (5.6 m) and slope are only for looks. A new tunnel must be under before the first street it passes, and buildings standing on its two ramps must be cleared.
 - **Trains** (`src/ui/rails.ts`, `public/data/rails.json`, made by `scripts/build_rails.py`): real tracks from OpenStreetMap, raised or underground where it says so. Trains run on LRT-1, LRT-2 and MRT-3, evenly spaced and only for looks. MRT-7 has tracks but no trains until it opens (last reported target: second quarter of 2027). They can be switched off under the eye button.
-- **Jeepneys that stop:** 735 real routes, 335 of them jeepneys, from OpenStreetMap (`public/data/routes.json`, `scripts/build_routes.py`, `src/routes.ts`). Only routes that volunteers have mapped are there. Stopping jeepneys take part of the kerb lane (`kerbLoss`, from the US Highway Capacity Manual's bus-blockage rule). Ten jeepneys an hour for each route is a guess.
+- **Jeepneys that stop:** 752 real routes, 344 of them jeepneys, from OpenStreetMap (`public/data/routes.json`, `scripts/build_routes.py`, `src/routes.ts`). Only routes that volunteers have mapped are there. Stopping jeepneys take part of the kerb lane (`kerbLoss`, from the US Highway Capacity Manual's bus-blockage rule). Ten jeepneys an hour for each route is a guess.
 - **City game** (`src/game.ts`, the game part of `src/main.ts`): 2027 to 2031, a budget, people's support, four goals and a final mark. Traffic grows 3% a year. It can be played on `PLAYABLE` maps only, where an A+ was reached with `npm run play`. **Roads only:** the owner does not want towers, homes or shops that grow. Prices and support are made up. The game is kept in this browser.
 - **First steps:** a small guide for newcomers, gone once they have tested an idea.
 - **People** on the pavements (`pavements`, `strollers` in `src/ui/mapview.ts`), only for looks, not on Low detail.
@@ -68,22 +69,22 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - 70 automatic checks pass.
 
 ## Results so far
-All from 28 December 2026, after great roads were made to carry nearly their real traffic. Evening rush, one test day. Earlier numbers no longer apply.
+All from 28 December 2026, after the road data was corrected against the newest OpenStreetMap. Evening rush, one test day. Earlier numbers no longer apply.
 
 | Idea | Trips | Settled (0.05 or less before and after) |
 |---|---|---|
-| All Makati one-way | 17.0% longer | yes |
-| McKinley one-way to Ayala | 15.0% longer | yes |
-| McKinley one-way to BGC | 11.1% longer | yes |
-| Lawton to C-5 bridge | 3.7% longer, close to chance | yes |
+| All Makati one-way | 22.1% longer | yes |
+| McKinley one-way to Ayala | 22.8% longer | yes, 0.049 |
+| McKinley one-way to BGC | 3.6% longer, close to chance | yes |
+| Lawton to C-5 bridge | 6.9% longer | yes, 0.047 |
 | Second Ortigas bridge | no difference | yes |
-| Bypass behind QualiMed | 2.6% longer, no real difference | almost, 0.054 before |
-| Bridge to UST Santa Rosa | 9.0% longer, needs three days before anyone trusts it | yes |
-| Bike and foot bridge to Circuit | 0.4% shorter, no real difference for cars; 13% of trips unfinished. People within 15 minutes on foot of the mall: about 32,100 before, 46,300 after | no, 0.145 |
-| Tunnel from Balintawak to QC Circle | 6.8% shorter | no, 0.105 |
-| Close both EDSA U-turns | 1.9% longer, no real difference | no, 0.091 |
-| Move the EDSA U-turns | 1.0% shorter, no real difference | no, 0.091 |
-| Finish NLEX Segment 8.2 | 4.3% longer; 10% of trips unfinished. It was 5.5% shorter before, so do not trust either | no, 0.074 |
+| Bypass behind QualiMed | 1.9% shorter, no real difference | almost, 0.059 before |
+| Bridge to UST Santa Rosa | no difference (it was 9% longer before the data was corrected) | almost, 0.060 before |
+| Bike and foot bridge to Circuit | 0.3% longer, no real difference for cars; 12% of trips unfinished. People within 15 minutes on foot of the mall: about 32,100 before, 46,300 after | no, 0.155 |
+| Tunnel from Balintawak to QC Circle | 4.1% shorter | no, 0.074 |
+| Close both EDSA U-turns | 4.0% longer | no, 0.079 |
+| Move the EDSA U-turns | 2.1% longer, no real difference | no, 0.099 |
+| Finish NLEX Segment 8.2 | 1.0% longer, no real difference | no, 0.132 |
 
 **Rules for everyone, Makati** (before the great roads were changed, so run again before quoting): lifting number coding +19% to +22%, odd-even coding -22% to -26%, loading bays no real difference.
 
