@@ -24,6 +24,7 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Roads:** zoomed in, streets are drawn at their real width in metres (`pave` in `src/ui/mapview.ts`). Roads side by side share the room between them, and new raised roads are cut to the edge of the road they join. Moving arrows show which way traffic flows.
 - **Drawing:** click the start and the end, then drag the road to bend it. A guide on the map shows Build it (Enter) and Cancel (Esc).
 - **Detail:** Low, Medium and High. Medium is the default, weak computers start on Low, and a slow replay steps down by itself unless the visitor chose a level. Trees, street lights, shadows and names can be switched off under the eye button.
+- **Top view:** the Top button looks straight down in colours seen from the air. It is drawn from our own 3D city and uses no satellite photos, because of the owner's rule.
 - **Style:** an architect's model: white buildings with their real outlines, flat roofs, quiet map colours. The owner does not want a cute look.
 - **Look:** a first screen over live 3D Makati, a floating panel, a tool dock along the bottom, and Overpass lettering.
 - **Results:** Before and After replay, a verdict from three test days, share links, a short video made in the browser, and sounds (off until turned on).

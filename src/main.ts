@@ -133,12 +133,12 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const redo = iconButton('redo', 'Redo', () => { const p = future.pop(); if (p) { past.push(edits); edits = p; changed(); } });
   const reset = iconButton('trash', 'Reset: remove all changes', () => { if (edits.length || stops.length) { if (edits.length) past.push(edits); future = []; edits = []; stop(); changed(); toast('All changes removed. Undo brings them back.'); } });
   /** How the map looks is remembered for the next visit. `tilt` stays unset until someone chooses, so new bridges may open in 3D by themselves. */
-  const look: Look & { tilt?: boolean; hour: Mood['hour']; rain: boolean; hide: Extra[]; sound?: boolean; quality?: Mood['quality'] } = { buildings: 'simple', roads: 'plain', hour: hourNow(), rain: false, hide: [] }; try { const s = JSON.parse(localStorage.getItem('look') ?? '{}'); if (['simple', 'detailed', 'none'].includes(s.buildings)) look.buildings = s.buildings; if (['plain', 'map', 'lanes'].includes(s.roads)) look.roads = s.roads; if (typeof s.tilt === 'boolean') look.tilt = s.tilt; if (['day', 'sunset', 'night'].includes(s.hour)) look.hour = s.hour; if (['low', 'medium', 'high'].includes(s.quality)) look.quality = s.quality; look.rain = s.rain === true; look.sound = s.sound === true; if (Array.isArray(s.hide)) look.hide = EXTRAS.map((e) => e[0]).filter((e) => s.hide.includes(e)); } catch { /* storage is off */ }
+  const look: Look & { tilt?: boolean; top?: boolean; hour: Mood['hour']; rain: boolean; hide: Extra[]; sound?: boolean; quality?: Mood['quality'] } = { buildings: 'simple', roads: 'plain', hour: hourNow(), rain: false, hide: [] }; try { const s = JSON.parse(localStorage.getItem('look') ?? '{}'); if (['simple', 'detailed', 'none'].includes(s.buildings)) look.buildings = s.buildings; if (['plain', 'map', 'lanes'].includes(s.roads)) look.roads = s.roads; if (typeof s.tilt === 'boolean') look.tilt = s.tilt; if (['day', 'sunset', 'night'].includes(s.hour)) look.hour = s.hour; if (['low', 'medium', 'high'].includes(s.quality)) look.quality = s.quality; look.rain = s.rain === true; look.top = s.top === true; look.sound = s.sound === true; if (Array.isArray(s.hide)) look.hide = EXTRAS.map((e) => e[0]).filter((e) => s.hide.includes(e)); } catch { /* storage is off */ }
   const keep = () => { try { localStorage.setItem('look', JSON.stringify(look)); } catch { /* storage is off */ } };
   /** Medium suits most computers. Weak ones start on Low, and anyone can choose. */
   let level: Mood['quality'] = look.quality ?? startQuality(); const mood = (): Mood => ({ hour: look.hour, rain: look.rain, quality: level, hide: look.hide });
-  const tilt = (on: boolean) => { look.tilt = on; keep(); void view.tilt(on); press(); };
-  const solid = button('3D', () => tilt(!view.solid), { class: 'round', 'aria-label': '3D view', title: '3D view', 'aria-pressed': false }), press = () => { solid.setAttribute('aria-pressed', String(view.solid)); left.hidden = right.hidden = !view.solid; hear(); looks(); };
+  const tilt = (on: boolean, top = false) => { look.tilt = on; look.top = top; keep(); void view.tilt(on, undefined, top); press(); };
+  const above = button('Top', () => tilt(!view.top, !view.top), { class: 'round', 'aria-label': 'Top view from the air', title: 'Top view from the air', 'aria-pressed': false }), solid = button('3D', () => tilt(!view.solid || view.top), { class: 'round', 'aria-label': '3D view', title: '3D view', 'aria-pressed': false }), press = () => { solid.setAttribute('aria-pressed', String(view.solid && !view.top)); above.setAttribute('aria-pressed', String(view.top)); left.hidden = right.hidden = !view.solid; hear(); looks(); };
   /** Browsers only allow sound after a click, so it starts with the first one. */
   const noise = new Sound(), hear = () => { noise.level('traffic', result ? 0.5 : 0.16); noise.level('rain', look.rain && view.solid ? 0.45 : 0); }, ear = iconButton(look.sound ? 'sound' : 'mute', 'Sound', () => { look.sound = !noise.on; keep(); tune(); }), tune = () => { noise.toggle(!!look.sound); ear.replaceChildren(glyph(look.sound ? 'sound' : 'mute')); ear.setAttribute('aria-pressed', String(!!look.sound)); hear(); };
   ear.setAttribute('aria-pressed', String(!!look.sound)); if (look.sound) addEventListener('pointerdown', () => tune(), { once: true });
@@ -148,7 +148,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     if (card.hidden) return; const row = (name: string, items: [string, boolean, () => void][]) => h('div', { class: 'looks-row' }, h('b', {}, name), h('div', { class: 'seg' }, ...items.map(([n, on, go], i) => button(n, () => { go(); looks(); card.querySelectorAll<HTMLElement>(`[data-row="${name}"]`)[i]?.focus(); }, { 'aria-pressed': on, 'data-row': name }))));
     const wear = (part: Partial<Look>) => () => { Object.assign(look, part); keep(); void view.dress(look); };
     const air = (part: Partial<typeof look>) => () => { Object.assign(look, part); if (part.quality) level = part.quality; keep(); view.setMood(mood()); hear(); if (!view.solid) tilt(true); };
-    card.replaceChildren(row('Map', [['Flat', !view.solid, () => tilt(false)], ['3D', view.solid, () => tilt(true)]]),
+    card.replaceChildren(row('Map', [['Flat', !view.solid, () => tilt(false)], ['3D', view.solid && !view.top, () => tilt(true)], ['Top', view.top, () => tilt(true, true)]]),
       row('Time', [['Day', look.hour === 'day', air({ hour: 'day' })], ['Sunset', look.hour === 'sunset', air({ hour: 'sunset' })], ['Night', look.hour === 'night', air({ hour: 'night' })]]),
       row('Weather', [['Clear', !look.rain, air({ rain: false })], ['Rain', look.rain, air({ rain: true })]]),
       row('3D detail', [['Low', level === 'low', air({ quality: 'low' })], ['Medium', level === 'medium', air({ quality: 'medium' })], ['High', level === 'high', air({ quality: 'high' })]]),
@@ -157,7 +157,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       row('Style', [['Clean', look.roads === 'plain', wear({ roads: 'plain' })], ['Colours', look.roads === 'map', wear({ roads: 'map' })], ['Lane lines', look.roads === 'lanes', wear({ roads: 'lanes' })]]),
       h('div', { class: 'looks-row' }, h('b', {}, 'Kinds of road'), h('div', { class: `kinds ${look.roads === 'plain' ? 'clean' : ''}` }, ...[['k7', 'Expressway'], ['k5', 'Main road'], ['k3', 'Street'], ['kb', 'Bridge or flyover'], ['kt', 'Tunnel'], ['kp', 'Walking path']].map(([c, n]) => h('span', {}, h('i', { class: c }), n)))));
   };
-  const area = h('div', { class: 'map', role: 'region', 'aria-label': `Map of ${map.name}` }, host, h('div', { class: 'side' }, undo, redo, reset, solid, left, right, eye, ear), card, key, clockText, bubble, guide);
+  const area = h('div', { class: 'map', role: 'region', 'aria-label': `Map of ${map.name}` }, host, h('div', { class: 'side' }, undo, redo, reset, solid, above, left, right, eye, ear), card, key, clockText, bubble, guide);
   /** Every tool along the bottom, as in a city-building game, with the big button at the end. */
   let shelf = 0; const kindRow = h('div', { class: 'kind', role: 'group', 'aria-label': 'Tools' }), toolRow = h('div', { class: 'tools' }), testIt = button('Test it', () => test(), { class: 'main' }), rush = h('select', { 'aria-label': 'How busy the roads are', onchange: () => { busy = +(rush as HTMLSelectElement).value; prepare(); meter(); } }, ...([['0.3', 'Light traffic'], ['0.45', 'Busy hour'], ['0.6', 'Very busy']] as const).map(([v, n]) => h('option', { value: v, selected: v === '0.45' }, n))) as HTMLSelectElement;
   const dock = h('nav', { class: 'dock', 'aria-label': 'Building tools' }, kindRow, toolRow, h('div', { class: 'go' }, testIt, rush));
@@ -247,7 +247,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const commitAll = (list: Edit[]) => { past.push(edits); future = []; edits = [...edits, ...list].slice(-200); stop(); changed(); };
   const commit = (e: Edit) => { past.push(edits); future = []; edits = [...edits, e]; const again = tool && (isKind(tool) || tool === 'clear') ? tool : null; stop(); tool = again; changed();
     if (e.type === 'add') noise.build(3600); else noise.once('click');
-    if (e.type === 'add') { const at = e.pts.map((d) => net.proj.to(d.p)); if (HIGH.has(e.kind) && (look.tilt ?? true)) { void view.tilt(true, at).then(() => view.construct(e)); press(); } else { view.focus(at); view.construct(e); } } };
+    if (e.type === 'add') { const at = e.pts.map((d) => net.proj.to(d.p)); if (HIGH.has(e.kind) && (look.tilt ?? true)) { void view.tilt(true, at, view.top).then(() => view.construct(e)); press(); } else { view.focus(at); view.construct(e); } } };
   const HIGH = new Set<Kind>(['bridge', 'skyway', 'ramp', 'path']);
   let more = false;
   const points = (withTip = false): DrawPt[] => { const all = withTip && ghost && tip ? [...legs, ghost] : legs, ends = withTip && ghost && tip ? [...stops, tip] : stops; return ends.length ? [ends[0], ...all.flatMap((l, i) => [...l.pts.slice(1, -1).map((p) => ({ p: net.proj.from(p) })), ends[i + 1]])] : []; };
@@ -489,9 +489,9 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   }
   view.setMood(mood()); view.onSlow = () => { if (level === 'low' || look.quality) return; level = level === 'high' ? 'medium' : 'low'; view.setMood(mood()); looks(); toast(`3D detail is now ${level === 'low' ? 'Low' : 'Medium'}, so the replay stays smooth. Change it under the eye button.`); };
   changed(); setTimeout(() => { if (host.isConnected) { prepare(); meter(); } }, 400);
-  void view.dress(look); if (look.tilt && !edits.length) { void view.tilt(true); press(); }
+  void view.dress(look); if (look.tilt && !edits.length) { void view.tilt(true, undefined, !!look.top); press(); }
  const spots = () => { const pts = net.pieces.filter((p) => p.isNew || p.closed).flatMap((p) => p.line); if (pts.length) return pts; const at = edits.flatMap((e) => ('at' in e ? [net.proj.to(e.at.p)] : [])); if (at.length) return at; const keys = new Set(turned()); return net.pieces.filter((p) => keys.has(p.key) || edits.some((e) => 'target' in e && (e.target === p.key || (!!p.name && e.target === `road:${p.name}`)))).flatMap((p) => p.line); }, focus = () => view.focus(spots());
-  const arrive = () => { if (!(look.tilt ?? edits.some((e) => e.type === 'add' && HIGH.has(e.kind)))) return focus(); void view.tilt(true, spots()); press(); };
+  const arrive = () => { if (!(look.tilt ?? edits.some((e) => e.type === 'add' && HIGH.has(e.kind)))) return focus(); void view.tilt(true, spots(), !!look.top); press(); };
   if (edits.length) { arrive(); prepare(); }
   if (greet && !edits.length) {
     greet = false; slot.classList.add('greeting'); const was = look.tilt; void view.tilt(true).then(() => view.tour()); press();

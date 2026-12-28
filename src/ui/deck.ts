@@ -16,7 +16,7 @@ export interface Block { id: number; ring: Pt[]; high: number; seed: number }
 export type Hour = 'day' | 'sunset' | 'night'; export type Quality = 'low' | 'medium' | 'high';
 /** `hide` lists the extras someone has switched off. */
 export type Extra = 'trees' | 'lights' | 'shadows' | 'names';
-export interface Mood { hour: Hour; quality: Quality; rain: boolean; hide: Extra[] }
+export interface Mood { hour: Hour; quality: Quality; rain: boolean; hide: Extra[]; /** Looking straight down, with roofs in the colours seen from the air. */ top?: boolean }
 const STEP = 5;
 type V = [number, number, number];
 /** Sun, sky and ground colours for each time of day. `glow` is how strongly lamps and windows shine. */
@@ -176,13 +176,15 @@ function tile(list: Span[], x: number, y: number, rich: boolean): Tile {
   const mesh = s.mesh(); mesh.position.set(x, y, 0); return { mesh, top, spans: list, x, y };
 }
 /** Big buildings of one part of the map: walls with windows, and a flat roof with a low edge. */
+/** Roof colours seen from the air: painted steel, tiles and concrete. */
+const ROOFTOP = ['#a8694f', '#b9bcbd', '#8c979f', '#c4bcab', '#78887c', '#8f5644', '#d5d1c7', '#6d8799', '#a39a8a', '#b07d62'];
 const FACE = ['#f6f5f2', '#eeedea', '#e6e6e4', '#f2f0eb', '#e2e4e6', '#ebe8e2', '#dcdfe2'];
-function walls(list: Block[], x: number, y: number) {
+function walls(list: Block[], x: number, y: number, top: boolean) {
   const at: number[] = [], tint: number[] = [], pane: number[] = [], nor: number[] = [], k = new THREE.Color(), put = (p: V, n: V, c: THREE.Color, w: V) => { at.push(...p); nor.push(...n); tint.push(c.r, c.g, c.b); pane.push(...w); };
   // Taller buildings get a smaller top floor for lifts and tanks, as real ones have.
   const all = list.flatMap((b) => { if (b.high < 18) return [b]; const n = b.ring.length, cx = b.ring.reduce((t, p) => t + p[0], 0) / n, cy = b.ring.reduce((t, p) => t + p[1], 0) / n, k = 0.38 + b.seed * 0.16; return [b, { ...b, high: b.high + 3.2, ring: b.ring.map(([p, q]): Pt => [cx + (p - cx) * k, cy + (q - cy) * k]), base: b.high }]; }) as (Block & { base?: number })[];
   for (const { ring, high, seed, base = 0 } of all) {
-    const r = ring.map(([a, b]) => new THREE.Vector2(a - x, b - y)); if (THREE.ShapeUtils.isClockWise(r)) r.reverse(); k.set(FACE[Math.floor(seed * FACE.length)]); const roof = k.clone().lerp(BLANK, 0.25); let run = 0;
+    const r = ring.map(([a, b]) => new THREE.Vector2(a - x, b - y)); if (THREE.ShapeUtils.isClockWise(r)) r.reverse(); k.set(FACE[Math.floor(seed * FACE.length)]); const roof = top ? new THREE.Color(['#c9c6be', '#b4b5b3', '#d8d5cc', '#9fa5a8', '#bfb6a5', '#8f9a94'][Math.floor(seed * 97) % 6]) : k.clone().lerp(BLANK, 0.25); let run = 0;
     for (let i = 0; i < r.length; i++) {
       const a = r[i], b = r[(i + 1) % r.length], w = a.distanceTo(b); if (w < 0.05) continue; const n: V = [(b.y - a.y) / w, -(b.x - a.x) / w, 0], u = run, v = run + w; run = Math.ceil((run + w) / 3.4) * 3.4;
       for (const [p, z, d] of [[a, base, u], [b, base, v], [b, high, v], [a, base, u], [b, high, v], [a, high, u]] as [THREE.Vector2, number, number][]) put([p.x, p.y, z], n, k, [d, base ? -1 : z + 0.01, seed]);
@@ -224,7 +226,7 @@ export class DeckLayer implements gl.CustomLayerInterface {
     const cast = this.shade.material as THREE.ShadowMaterial; cast.opacity = s.shade * wet * (m.rain ? 0.5 : 1); cast.color.set(m.hour === 'night' ? '#05081c' : m.hour === 'sunset' ? '#3b2350' : '#1c2a44'); this.shade.visible = soft;
     shine.value = Math.max(s.glow, m.rain ? 0.35 : 0) * 1.5; const size = m.quality === 'high' ? 4096 : 2048; if (this.sun.shadow.mapSize.x !== size) { this.sun.shadow.mapSize.set(size, size); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     if (this.pen && this.pen.shadowMap.enabled !== soft) { this.pen.shadowMap.enabled = soft; this.sun.castShadow = soft; PLAIN.needsUpdate = PANES.needsUpdate = true; }
-    (this.arrows?.material as THREE.MeshBasicMaterial | undefined)?.color.set(m.hour === 'night' ? '#ffffff' : '#33475b');
+    (this.arrows?.material as THREE.MeshBasicMaterial | undefined)?.color.set(m.hour === 'night' || m.top ? '#ffffff' : '#33475b');
     for (const g of this.night) { g.visible = shine.value > 0; const k = ((g as THREE.Mesh).material as THREE.MeshBasicMaterial); if (k.blending === THREE.AdditiveBlending) k.opacity = m.hour === 'night' ? 0.8 : 0.25; } this.touch();
   }
   private touch() { this.stale = true; this.map?.triggerRepaint(); }
@@ -262,9 +264,9 @@ export class DeckLayer implements gl.CustomLayerInterface {
   /** Shows small houses; `list` holds the nearest ones. */
   homes(list: Home[]) {
     if (!this.streets.length) { if (!list.length) return; this.streets = ROOFS.map((_, i) => { const f = this.many(house(i).geometry, PLAIN, SHOWN); f.castShadow = f.receiveShadow = true; return f; }); }
-    const at = new THREE.Matrix4(), turn = new THREE.Matrix4(), size = new THREE.Vector3(); for (const f of this.streets) f.count = 0;
-    for (const h of list) { const f = this.streets[(h.id * 7) % 10 < 5 ? 0 : (h.id * 7) % 10 < 8 ? 1 : 2]; if (f.count >= SHOWN) continue; at.makeTranslation(h.x, h.y, 0).multiply(turn.makeRotationZ(h.turn)).scale(size.set(h.long, h.wide, h.high ?? 5.2 + ((h.id * 13) % 7) * 0.45)); f.setMatrixAt(f.count++, at); }
-    for (const f of this.streets) f.instanceMatrix.needsUpdate = true; this.touch();
+    const at = new THREE.Matrix4(), turn = new THREE.Matrix4(), size = new THREE.Vector3(), shade = new THREE.Color(); for (const f of this.streets) f.count = 0;
+    for (const h of list) { const f = this.streets[(h.id * 7) % 10 < 5 ? 0 : (h.id * 7) % 10 < 8 ? 1 : 2]; if (f.count >= SHOWN) continue; at.makeTranslation(h.x, h.y, 0).multiply(turn.makeRotationZ(h.turn)).scale(size.set(h.long, h.wide, h.high ?? 5.2 + ((h.id * 13) % 7) * 0.45)); f.setColorAt(f.count, shade.set(this.mood.top ? ROOFTOP[(h.id * 31) % ROOFTOP.length] : '#ffffff')); f.setMatrixAt(f.count++, at); }
+    for (const f of this.streets) { f.instanceMatrix.needsUpdate = true; if (f.instanceColor) f.instanceColor.needsUpdate = true; } this.touch();
   }
   private greens: THREE.InstancedMesh[] = []; private leaves: THREE.BufferGeometry[] | null = null; private posts: THREE.InstancedMesh[] = [];
   trees(list: Plant[]) {
@@ -286,7 +288,7 @@ export class DeckLayer implements gl.CustomLayerInterface {
   /** Big buildings, one mesh for each part of the map. A part is only rebuilt when its buildings change. */
   blocks(parts: Map<string, { list: Block[]; at: Pt }>) {
     for (const [k, m] of this.solid) if (!parts.has(k)) { this.world.remove(m); m.geometry.dispose(); this.solid.delete(k); }
-    for (const [k, { list, at }] of parts) if (!this.solid.has(k)) { const m = walls(list, at[0], at[1]); this.solid.set(k, m); this.world.add(m); } this.touch();
+    for (const [k, { list, at }] of parts) if (!this.solid.has(k)) { const m = walls(list, at[0], at[1], !!this.mood.top); this.solid.set(k, m); this.world.add(m); } this.touch();
   }
   private tiles = new Map<string, Tile>(); private paints = new Map<string, [number, number]>(); private paintKey = '';
   /** Existing bridges near `centre`. Far ones are made when someone moves there. */
