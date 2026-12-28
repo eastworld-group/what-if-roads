@@ -15,7 +15,7 @@ export interface Span { lift: Lift; half: number; colour: string; walk: boolean;
 export interface Block { id: number; ring: Pt[]; high: number; seed: number }
 export type Hour = 'day' | 'sunset' | 'night'; export type Quality = 'low' | 'medium' | 'high';
 /** `hide` lists the extras someone has switched off. */
-export type Extra = 'trees' | 'lights' | 'shadows' | 'names';
+export type Extra = 'changes' | 'trees' | 'lights' | 'shadows' | 'names';
 export interface Mood { hour: Hour; quality: Quality; rain: boolean; hide: Extra[]; /** Looking straight down, with roofs in the colours seen from the air. */ top?: boolean; /** Dark ground, so arrows are drawn white. */ dark?: boolean }
 const STEP = 5;
 type V = [number, number, number];

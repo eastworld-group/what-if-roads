@@ -352,7 +352,7 @@ export class MapView {
 
   private layers() {
     const m = this.map, src = (id: string) => m.addSource(id, { type: 'geojson', data: collect([]) }), z = (a: number, b: number, c: number): any => ['interpolate', ['exponential', 1.4], ['zoom'], 11, a, 15, b, 18, c];
-    ['near', 'traffic', 'edits', 'picked', 'sketch', 'alerts', 'doomed', 'cleared', 'blocks'].forEach(src);
+    ['near', 'changes', 'traffic', 'edits', 'picked', 'sketch', 'alerts', 'doomed', 'cleared', 'blocks'].forEach(src);
     m.addLayer({ id: 'blocks', type: 'fill', source: 'blocks', minzoom: 14, paint: { 'fill-color': '#ddd4c9', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0.45, 15.2, 1] } }, 'tunnel-case');
     m.addLayer({ id: 'cleared', type: 'fill', source: 'cleared', paint: { 'fill-color': '#e9e2d3', 'fill-outline-color': '#e9e2d3' } }, 'tunnel-case');
     m.addLayer({ id: 'cleared-edge', type: 'line', source: 'cleared', minzoom: 14.5, paint: { 'line-color': '#b9a98c', 'line-width': 1, 'line-dasharray': [2, 2] } }, 'tunnel-case');
@@ -366,6 +366,10 @@ export class MapView {
     const line = (id: string, source: string, filter: any, paint: any, layout: any = {}) => m.addLayer({ id, type: 'line', source, ...(filter ? { filter } : {}), layout: { 'line-cap': 'round', 'line-join': 'round', ...layout }, paint } as any, FIRST_LABEL);
     const off: any = ['interpolate', ['linear'], ['zoom'], 11, 0, 13, ['*', ['get', 'side'], 1.8], 16, ['*', ['get', 'side'], 5]];
     // Slow is dashed and jammed is thick, so colour is never the only sign.
+    // Which roads get more cars (solid, thicker for more) and which get fewer (dashed) than before a change.
+    const grow = (a: number, b: number, c: number): any => ['interpolate', ['linear'], ['zoom'], 10, ['*', ['get', 'much'], a], 14, ['*', ['get', 'much'], b], 18, ['*', ['get', 'much'], c]], beside: any = ['interpolate', ['linear'], ['zoom'], 11, 0, 14, ['*', ['get', 'side'], 2.4], 18, ['*', ['get', 'side'], 7]];
+    line('fewer', 'changes', ['==', ['get', 'more'], false], { 'line-color': '#0b8f7a', 'line-width': grow(2.6, 5, 10), 'line-offset': beside, 'line-opacity': 0.85, 'line-dasharray': [1.4, 1.1] }, { 'line-cap': 'butt' });
+    line('more', 'changes', ['==', ['get', 'more'], true], { 'line-color': '#7a3be0', 'line-width': grow(4, 8, 17), 'line-offset': beside, 'line-opacity': 0.72 });
     line('t1', 'traffic', ['==', ['get', 'level'], 1], { 'line-color': '#2f9e5b', 'line-width': z(1, 2.4, 5), 'line-offset': off, 'line-opacity': 0.5 });
     line('t2', 'traffic', ['==', ['get', 'level'], 2], { 'line-color': '#f08c00', 'line-width': z(2, 4.5, 8), 'line-offset': off, 'line-dasharray': [2.2, 1.2] }, { 'line-cap': 'butt' });
     line('t3', 'traffic', ['==', ['get', 'level'], 3], { 'line-color': '#d02b2b', 'line-width': z(3, 7, 12), 'line-offset': off });
@@ -456,6 +460,16 @@ export class MapView {
     this.quietly = quietly; this.scene = scene; this.sceneNet = net; this.shown = '';
     this.ready.then(() => { this.map.setLayoutProperty('veil', 'visibility', scene && !quietly ? 'visible' : 'none'); this.map.setLayoutProperty('t1', 'visibility', quietly ? 'none' : 'visible'); if (!scene) this.put('traffic', []); this.redraw(); });
   }
+  /** Marks the roads that carry clearly more or fewer cars than `base`. Small differences are left out, because they are mostly chance. Returns how many of each. */
+  changes(base: { scene: Scene; net: Network } | null): { more: number; fewer: number } {
+    const sc = this.scene, net = this.sceneNet, seen = { more: 0, fewer: 0 }; if (!base || !sc || !net || this.mood.hide.includes('changes')) { this.put('changes', []); return seen; }
+    const add = (m: Map<string, { cars: number; len: number }>, n: Network, s: Scene) => s.links.forEach((l, i) => { const p = n.pieces[l.piece], k = `${p.key}|${l.back}`, len = this.lens.get(p) ?? lineLength(p.line), was = m.get(k); if (was) { was.cars += s.cars[i] * len; was.len += len; } else m.set(k, { cars: s.cars[i] * len, len }); });
+    const before = new Map<string, { cars: number; len: number }>(); add(before, base.net, base.scene); const mean = (k: string) => { const v = before.get(k); return v && v.len ? v.cars / v.len : 0; }, out: Feature[] = [], done = new Set<string>();
+    sc.links.forEach((l, i) => { const p = net.pieces[l.piece], k = `${p.key}|${l.back}`, was = mean(k), diff = sc.cars[i] - was; done.add(k); if (p.uturn || Math.abs(diff) < Math.max(90, was * 0.15)) return; const more = diff > 0; seen[more ? 'more' : 'fewer']++; out.push(this.line(p, { more, much: Math.min(1, 0.35 + Math.abs(diff) / 1400), side: p.dir ? 0 : 1 }, l.back)); });
+    // Directions that no longer exist, such as the other side of a road that is now one-way.
+    base.scene.links.forEach((l, i) => { const p = base.net.pieces[l.piece], k = `${p.key}|${l.back}`; if (done.has(k) || base.scene.cars[i] < 90) return; seen.fewer++; out.push(this.line(p, { more: false, much: Math.min(1, 0.35 + base.scene.cars[i] / 1400), side: p.dir ? 0 : 1 }, l.back)); });
+    this.put('changes', out); return seen;
+  }
   private traffic() {
     const sc = this.scene; if (!sc) return;
     const L = sc.links.length, bin = Math.min(sc.bins - 1, Math.floor(this.time / 300)), key = `${bin}`; if (key === this.shown) return; this.shown = key;
@@ -492,10 +506,11 @@ export class MapView {
   }
   /** Arrows that move with the traffic: fast where it flows, almost still in a jam. Before a test, one-way streets show still arrows in 3D. */
   private arrows(w: number, h: number, d: number) {
-    const zoom = this.map.getZoom(), sc = this.scene, k = this.metre, deep = this.solid && this.kit && zoom >= 14.9 ? this.kit.layer : null; if (!this.net || zoom < 13.2 || (!sc && !deep)) { this.kit?.layer.flow([]); return; }
-    const c = this.map.getCenter(), net = sc ? this.sceneNet! : this.net, mid = net.proj.to([c.lng, c.lat]), reach = (w / k) * 0.75, gap = Math.max(26, (sc ? 82 : 150) / k), rank = zoom < 14.5 ? 4 : zoom < 15.5 ? 3 : zoom < 16.6 ? 2 : 0, out: { x: number; y: number; z: number; turn: number; size: number }[] = [], size = Math.max(1.1, Math.min(6, 7.5 / k));
+    const zoom = this.map.getZoom(), sc = this.scene, k = this.metre, deep = this.solid && this.kit && zoom >= 14.9 ? this.kit.layer : null; if (!this.net || zoom < 11.2 || (!sc && !deep)) { this.kit?.layer.flow([]); return; }
+    const c = this.map.getCenter(), net = sc ? this.sceneNet! : this.net, mid = net.proj.to([c.lng, c.lat]), reach = (w / k) * 0.75, gap = Math.max(26, (sc ? 82 : 150) / k), rank = zoom < 12.6 ? 5 : zoom < 14.5 ? 4 : zoom < 15.5 ? 3 : zoom < 16.6 ? 2 : 0, out: { x: number; y: number; z: number; turn: number; size: number }[] = [], size = Math.max(1.1, Math.min(6, 7.5 / k));
     const add = (p: Piece, back: boolean, level: number) => {
       if (p.closed || p.tunnel || p.uturn || classInfo(p.cls).rank < rank || out.length > 800) return; const a = p.line[0], b = p.line[p.line.length - 1], len = this.lens.get(p) ?? lineLength(p.line); if (len < 22 || Math.min(Math.hypot(a[0] - mid[0], a[1] - mid[1]), Math.hypot(b[0] - mid[0], b[1] - mid[1])) > reach + 60) return;
+      if (len < gap) { const n = Math.sin(a[0] * 12.9898 + a[1] * 78.233) * 43758.5453; if (n - Math.floor(n) > len / gap) return; } // many short pieces in a row would crowd the road
       const pace = [0, 1.5, 0.45, 0.06][level] / k, run = sc ? this.time * pace : 0, n = Math.max(1, Math.round(len / gap)), step = len / n, shift = ((run % step) + step) % step, side = p.dir ? 0 : Math.max(1.2, this.half(p) / 2);
       for (let i = 0; i < n; i++) { const s = (i * step + (sc ? shift : step / 2)) % len, along = back ? len - s : s, q = cutLine(p.line, Math.max(0, along - 1.5))[2], r = cutLine(p.line, Math.min(len, along + 1.5))[2], turn = Math.atan2(r[1] - q[1], r[0] - q[0]) + (back ? Math.PI : 0), x = (q[0] + r[0]) / 2, y = (q[1] + r[1]) / 2, off = this.solid ? side : Math.max(side, p.dir ? 0 : 3.5 / k); out.push({ x: x + Math.sin(turn) * off, y: y - Math.cos(turn) * off, z: this.above(p, [x, y]), turn, size }); }
     };
