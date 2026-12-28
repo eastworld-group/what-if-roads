@@ -84,9 +84,9 @@ One test day is not enough for a verdict. The site always runs three.
 2. **Settling:** 5 of the 12 ideas do not fully settle at rush hour, nor does the Metro Manila map.
 3. **Waiting:** large maps can take most of a minute to settle on a slow computer. An early "about N min so far" now shows first.
 4. **Weak computers:** without a graphics card 3D is too slow (about 6 frames a second). Start those in Flat.
-5. **Phones:** the first layout problems are fixed; drawing roads by touch still needs a real test.
-6. **From the PC's look check:** street names lie across towers, stations block EDSA like walls, and night is too evenly lit.
-7. **Code licence:** still to be chosen by the owner.
+5. **From the PC's look check:** street names lie across towers, stations block EDSA like walls, and night is too evenly lit.
+6. **Code licence:** still to be chosen by the owner.
+7. **Phones, last:** the owner wants the desktop website first. Basic layout is fixed; drawing roads by touch still needs a real test.
 
 ## Next steps
 1. **Realism (Phase 3):** real lane counts from open data (no requests to MMDA or any LGU), all of EDSA one-way with U-turn slots, jeepney and bus routes if an open licence allows, a faster Metro Manila map.
