@@ -11,7 +11,7 @@ Answers to `docs/PC-TASKS.md`. Work is on the branch `pc-art`.
 | 5. Speed and look check | Done: speed for Makati, and twelve pictures (section 7) |
 | 6. MMDA traffic counts | Cancelled by the owner |
 
-**Progress:** speed results (section 5), all 33 vehicles (section 6) and the look check (section 7) are done. Next: buildings.
+**Progress:** speed results (section 5), all 33 vehicles (section 6), the look check (section 7), 40 buildings and roof pieces (section 8) and the sharing pictures (section 9) are done. Next: the long simulator checks, which are running.
 
 ## 1. Set up (28 December 2026)
 Windows 10, RTX 3070 with 8 GB, graphics driver 560.94. This PC has no winget, so everything came from the makers' own sites, and each download's fingerprint (or signature) was checked. Nothing needed administrator rights.
@@ -79,39 +79,39 @@ What this means:
 
 | File | Triangles | Size | Long x high x wide | Far version |
 |---|---|---|---|---|
-| `ambulance.glb` | 1,748 | 78.5 KB | 5.46 x 2.54 x 2.18 m | 112 triangles, 7.5 KB |
-| `bicycle.glb` | 844 | 44.1 KB | 1.72 x 1.77 x 0.6 m | 158 triangles, 11.6 KB |
+| `ambulance.glb` | 1,748 | 78.5 KB | 5.46 x 2.54 x 2.18 m | 121 triangles, 8.0 KB |
+| `bicycle.glb` | 960 | 52.0 KB | 1.72 x 1.77 x 0.6 m | 158 triangles, 11.5 KB |
 | `bus.glb` | 1,954 | 78.5 KB | 11.98 x 3.29 x 2.88 m | 198 triangles, 10.8 KB |
 | `bus_double.glb` | 2,174 | 84.9 KB | 10.88 x 4.19 x 2.88 m | 198 triangles, 10.1 KB |
 | `bus_provincial.glb` | 1,740 | 70.8 KB | 11.98 x 3.67 x 2.84 m | 188 triangles, 10.3 KB |
-| `cement_mixer.glb` | 2,100 | 90.8 KB | 8.64 x 3.54 x 2.89 m | 194 triangles, 11.6 KB |
-| `container_truck.glb` | 2,418 | 112.9 KB | 16.19 x 3.93 x 2.92 m | 194 triangles, 11.7 KB |
-| `delivery_rider.glb` | 1,180 | 62.2 KB | 1.97 x 1.71 x 0.66 m | 152 triangles, 10.4 KB |
-| `delivery_van.glb` | 1,788 | 79.2 KB | 5.36 x 2.3 x 2.14 m | 76 triangles, 5.3 KB |
-| `dump_truck.glb` | 2,500 | 106.4 KB | 7.52 x 2.84 x 2.89 m | 190 triangles, 11.6 KB |
-| `etrike.glb` | 1,340 | 68.0 KB | 3.13 x 1.86 x 1.48 m | 166 triangles, 11.4 KB |
-| `fire_truck.glb` | 2,244 | 95.1 KB | 8.24 x 3.21 x 2.89 m | 196 triangles, 11.0 KB |
-| `garbage_truck.glb` | 1,582 | 78.6 KB | 7.94 x 3.09 x 2.84 m | 164 triangles, 9.5 KB |
-| `hatchback.glb` | 1,932 | 82.3 KB | 3.57 x 1.5 x 1.86 m | 76 triangles, 5.4 KB |
-| `jeepney.glb` | 1,317 | 67.7 KB | 6.62 x 2.36 x 2.4 m | 176 triangles, 11.5 KB |
-| `jeepney_modern.glb` | 1,662 | 67.3 KB | 6.88 x 2.85 x 2.4 m | 164 triangles, 9.1 KB |
-| `minivan.glb` | 1,857 | 80.0 KB | 4.32 x 1.69 x 1.93 m | 76 triangles, 5.4 KB |
-| `motorcycle.glb` | 1,228 | 64.2 KB | 1.91 x 1.71 x 0.72 m | 142 triangles, 9.7 KB |
-| `patrol_car.glb` | 1,980 | 84.2 KB | 4.52 x 1.58 x 1.99 m | 112 triangles, 7.5 KB |
-| `pickup.glb` | 1,862 | 81.2 KB | 5.26 x 1.8 x 2.05 m | 116 triangles, 8.1 KB |
-| `scooter.glb` | 1,032 | 54.1 KB | 1.72 x 1.67 x 0.64 m | 164 triangles, 11.0 KB |
-| `sedan_compact.glb` | 1,754 | 73.7 KB | 4.24 x 1.47 x 1.9 m | 76 triangles, 5.3 KB |
-| `sedan_midsize.glb` | 1,900 | 77.8 KB | 4.78 x 1.45 x 2.02 m | 76 triangles, 5.3 KB |
-| `suv_compact.glb` | 1,830 | 79.4 KB | 4.17 x 1.68 x 1.98 m | 76 triangles, 5.4 KB |
-| `suv_large.glb` | 1,719 | 77.2 KB | 4.86 x 1.86 x 2.1 m | 76 triangles, 5.4 KB |
-| `tanker.glb` | 2,204 | 94.0 KB | 8.69 x 3.04 x 2.89 m | 180 triangles, 10.7 KB |
-| `taxi.glb` | 1,796 | 75.3 KB | 4.24 x 1.6 x 1.9 m | 86 triangles, 6.0 KB |
+| `cement_mixer.glb` | 2,131 | 93.4 KB | 8.64 x 3.54 x 2.89 m | 194 triangles, 11.6 KB |
+| `container_truck.glb` | 2,418 | 112.9 KB | 16.19 x 3.93 x 2.92 m | 194 triangles, 11.6 KB |
+| `delivery_rider.glb` | 1,184 | 62.4 KB | 1.97 x 1.71 x 0.66 m | 177 triangles, 11.6 KB |
+| `delivery_van.glb` | 1,788 | 79.2 KB | 5.36 x 2.3 x 2.14 m | 95 triangles, 6.4 KB |
+| `dump_truck.glb` | 2,500 | 106.6 KB | 7.52 x 2.84 x 2.89 m | 190 triangles, 11.5 KB |
+| `etrike.glb` | 1,368 | 69.9 KB | 3.13 x 1.86 x 1.48 m | 171 triangles, 11.6 KB |
+| `fire_truck.glb` | 2,260 | 96.3 KB | 8.24 x 3.21 x 2.89 m | 196 triangles, 11.0 KB |
+| `garbage_truck.glb` | 1,608 | 80.5 KB | 7.94 x 3.09 x 2.84 m | 194 triangles, 11.0 KB |
+| `hatchback.glb` | 1,942 | 83.5 KB | 3.57 x 1.5 x 1.86 m | 107 triangles, 7.0 KB |
+| `jeepney.glb` | 1,333 | 68.6 KB | 6.62 x 2.36 x 2.4 m | 176 triangles, 11.5 KB |
+| `jeepney_modern.glb` | 1,662 | 67.3 KB | 6.88 x 2.85 x 2.4 m | 184 triangles, 10.1 KB |
+| `minivan.glb` | 1,863 | 80.4 KB | 4.32 x 1.69 x 1.93 m | 107 triangles, 7.0 KB |
+| `motorcycle.glb` | 1,236 | 64.7 KB | 1.91 x 1.71 x 0.72 m | 177 triangles, 11.5 KB |
+| `patrol_car.glb` | 1,984 | 84.5 KB | 4.52 x 1.58 x 1.99 m | 143 triangles, 9.2 KB |
+| `pickup.glb` | 1,868 | 81.6 KB | 5.26 x 1.8 x 2.05 m | 138 triangles, 9.2 KB |
+| `scooter.glb` | 1,032 | 54.0 KB | 1.72 x 1.67 x 0.64 m | 175 triangles, 11.6 KB |
+| `sedan_compact.glb` | 1,758 | 74.0 KB | 4.24 x 1.47 x 1.9 m | 109 triangles, 7.1 KB |
+| `sedan_midsize.glb` | 1,900 | 77.8 KB | 4.78 x 1.45 x 2.02 m | 100 triangles, 6.6 KB |
+| `suv_compact.glb` | 1,844 | 80.3 KB | 4.17 x 1.68 x 1.98 m | 107 triangles, 7.1 KB |
+| `suv_large.glb` | 1,727 | 77.8 KB | 4.86 x 1.86 x 2.1 m | 100 triangles, 6.7 KB |
+| `tanker.glb` | 2,232 | 96.3 KB | 8.69 x 3.04 x 2.89 m | 195 triangles, 11.5 KB |
+| `taxi.glb` | 1,802 | 75.7 KB | 4.24 x 1.6 x 1.9 m | 114 triangles, 7.5 KB |
 | `train_car.glb` | 2,474 | 102.4 KB | 20.24 x 3.73 x 2.6 m | 190 triangles, 10.8 KB |
 | `train_end.glb` | 2,416 | 100.0 KB | 20.11 x 3.73 x 2.6 m | 192 triangles, 10.7 KB |
-| `tricycle.glb` | 1,658 | 90.6 KB | 1.91 x 1.8 x 1.88 m | 180 triangles, 12.0 KB |
-| `truck.glb` | 1,115 | 55.8 KB | 7.23 x 3.11 x 2.59 m | 116 triangles, 7.0 KB |
-| `uv_express.glb` | 1,849 | 79.2 KB | 5.21 x 2.16 x 2.09 m | 86 triangles, 6.1 KB |
-| `van.glb` | 1,769 | 77.2 KB | 4.91 x 1.92 x 2.05 m | 76 triangles, 5.4 KB |
+| `tricycle.glb` | 1,660 | 90.8 KB | 1.91 x 1.8 x 1.88 m | 180 triangles, 12.0 KB |
+| `truck.glb` | 1,131 | 56.9 KB | 7.23 x 3.11 x 2.59 m | 136 triangles, 8.0 KB |
+| `uv_express.glb` | 1,849 | 79.2 KB | 5.21 x 2.16 x 2.09 m | 100 triangles, 6.8 KB |
+| `van.glb` | 1,769 | 77.2 KB | 4.91 x 1.92 x 2.05 m | 93 triangles, 6.2 KB |
 
 All 66 files pass `node art/check.mjs` (at most 2,500 triangles and 120 KB; far versions 200 and 12 KB) and the official glTF validator, with no errors or warnings. Mirrors are included in the width.
 
@@ -122,6 +122,8 @@ Notes:
 - The colour is part of the file. To vary car colours, tint the white ones.
 - On white far versions the headlights hardly show.
 - The new bus was seen inside the site, on EDSA, and sits correctly on the road. The others were only seen in Blender.
+
+**Update, same day: small holes closed.** The site draws only the front of each face, and some faces showed their back, so there were holes (on average 0.79% of what you see, and 10.8% in the far motorcycle). A new test looks at every model from 24 directions, and `make.py` now closes what it finds within the size limits. Left: 0.35% on average. The worst are `bicycle_far` (5.5%) and `tricycle_far` (4.3%), which had no room for more triangles; drawing the far versions from both sides (`side: THREE.DoubleSide`) would close them. File names and sizes in metres are unchanged, so merging is enough.
 
 To rebuild: `blender --background --factory-startup --python art/make.py -- fleet`, or add names after `fleet` for only those.
 
@@ -145,3 +147,72 @@ Twelve pictures in `docs/look/`, 1920 x 1080, taken on the RTX 3070 with the pag
 | Ortigas | EDSA is clear. The Ortigas station blocks sit on the road, as above. | A tower in front has much denser windows than the others. |
 
 **Best single fix:** draw buildings that are train stations over a road as a raised roof on pillars, or leave them out. The raised rail station in the building list can take their place.
+
+## 8. Buildings and roof pieces (28 December 2026)
+32 buildings and 8 roof pieces in the architectural white style. Picture of all of them: `art/buildings.jpg`. All are our own typical shapes from `art/buildings.py`. No real building is copied, and signs, clocks and billboards are blank.
+
+| File | What it is | Triangles | Size | Long x high x wide |
+|---|---|---|---|---|
+| `b_church.glb` | Church with bell tower | 367 | 24.3 KB | 41.5 x 27.8 x 26.3 m |
+| `b_chapel.glb` | Chapel | 164 | 11.8 KB | 18.1 x 11.4 x 9.4 m |
+| `b_mosque.glb` | Mosque | 932 | 40.4 KB | 25.6 x 24.1 x 31.2 m |
+| `b_school.glb` | School | 818 | 53.3 KB | 18.7 x 13.1 x 57 m |
+| `b_university.glb` | University | 1,148 | 74.7 KB | 29 x 17.4 x 80 m |
+| `b_hospital.glb` | Hospital | 1,242 | 76.5 KB | 46 x 35.2 x 64 m |
+| `b_city_hall.glb` | City hall | 958 | 62.9 KB | 34 x 43 x 64 m |
+| `b_market.glb` | Public market | 514 | 35.7 KB | 43 x 12.7 x 53 m |
+| `b_mall.glb` | Mall | 542 | 30.8 KB | 92 x 24 x 140 m |
+| `b_supermarket.glb` | Supermarket | 248 | 17.4 KB | 42.5 x 10.6 x 50 m |
+| `b_petrol.glb` | Petrol station | 264 | 18.8 KB | 30.93 x 7.5 x 26.2 m |
+| `b_court.glb` | Covered court | 542 | 35.6 KB | 34 x 10.2 x 23 m |
+| `b_arena.glb` | Arena | 796 | 35.0 KB | 106.4 x 29 x 84 m |
+| `b_parking.glb` | Parking building | 762 | 47.6 KB | 32 x 19 x 60 m |
+| `b_warehouse.glb` | Warehouse | 312 | 20.8 KB | 36.6 x 13.1 x 72.6 m |
+| `b_factory.glb` | Factory | 502 | 29.1 KB | 58.7 x 30 x 60.05 m |
+| `b_bus_terminal.glb` | Bus terminal | 1,030 | 69.5 KB | 44 x 14 x 68 m |
+| `b_station.glb` | Raised rail station | 678 | 39.8 KB | 104 x 16.8 x 26 m |
+| `b_fire_station.glb` | Fire station | 364 | 22.5 KB | 25 x 17 x 33 m |
+| `b_water_tower.glb` | Water tower | 610 | 34.1 KB | 12.2 x 29.41 x 12.2 m |
+| `b_phone_mast.glb` | Phone mast | 1,132 | 72.2 KB | 8.83 x 45.03 x 4.85 m |
+| `b_billboard.glb` | Billboard, blank | 484 | 32.1 KB | 6 x 21 x 18 m |
+| `b_substation.glb` | Power substation | 1,220 | 79.7 KB | 28.1 x 9.5 x 36.1 m |
+| `b_townhouses.glb` | Row of townhouses | 658 | 43.2 KB | 15.6 x 8.8 x 30.12 m |
+| `b_house.glb` | House with garden | 512 | 35.1 KB | 18 x 8.8 x 15 m |
+| `b_walkup.glb` | Walk-up apartments | 682 | 43.9 KB | 13.6 x 12.2 x 24 m |
+| `b_shophouse.glb` | Shophouse | 312 | 20.5 KB | 16.4 x 15.4 x 6.6 m |
+| `b_sari_sari.glb` | Sari-sari store | 226 | 16.4 KB | 5.6 x 3.25 x 5.2 m |
+| `b_condo_mid.glb` | Mid-rise condo | 1,220 | 77.1 KB | 23 x 45.3 x 30 m |
+| `b_condo_high.glb` | High-rise condo | 1,266 | 79.1 KB | 38 x 117.85 x 44 m |
+| `b_office_glass.glb` | Glass office tower | 1,164 | 79.5 KB | 40.5 x 131.4 x 35 m |
+| `b_office_stepped.glb` | Stepped office tower | 1,274 | 74.4 KB | 45.6 x 122 x 48 m |
+| `r_water_tank.glb` | Water tank | 152 | 8.1 KB | 2.2 x 3.65 x 2.2 m |
+| `r_aircon.glb` | Air conditioning units | 200 | 11.3 KB | 1.62 x 1.62 x 5.6 m |
+| `r_lift_room.glb` | Lift room | 66 | 5.3 KB | 6 x 4 x 6.06 m |
+| `r_solar.glb` | Solar panels | 198 | 14.6 KB | 6 x 1.07 x 6 m |
+| `r_helipad.glb` | Helipad | 170 | 9.2 KB | 16 x 1.36 x 16 m |
+| `r_garden.glb` | Roof garden | 182 | 14.6 KB | 8.04 x 3.19 x 10 m |
+| `r_dish.glb` | Satellite dish | 200 | 9.6 KB | 1.31 x 2.29 x 1.95 m |
+| `r_laundry.glb` | Laundry lines | 168 | 12.5 KB | 1.6 x 2 x 4.9 m |
+
+All pass `node art/check.mjs` (buildings at most 1,500 triangles and 80 KB, roof pieces 200 and 15 KB) and the official glTF validator.
+
+Notes for the cloud session:
+- Same axes as the vehicles: the front faces +X, real size, foot at height 0, so only `rotateX(Math.PI / 2)` is needed.
+- **Not seen inside the site yet,** only in Blender.
+- These are typical buildings, not the real ones. Please don't present one as the real building at that spot.
+- `b_station` is raised on pillars with its tracks and stairs, for the stations over EDSA in section 7. Its tracks run along X. Its length and height are typical, so it must be fitted to the real rail line.
+- Small holes remain in `r_laundry` (1.5% of what you see) and `r_aircon` (1.0%). The average is 0.11%.
+
+To rebuild: `blender --background --factory-startup --python art/make.py -- buildings`.
+
+## 9. Pictures for sharing (28 December 2026)
+Taken from the built site on High with the RTX 3070, from `main` at `67bd64c`. Page buttons and place names are hidden. To take them again: `npm run build`, then `node art/share.cjs`, or add names after it for only some.
+
+- `public/share.jpg`: Makati at sunset, 1200 x 630, 237 KB.
+- `public/ideas/<idea id>.jpg`: one for each of the 12 ready-made ideas, by day, 480 x 270, 26 to 40 KB. Each was opened with the site's own share link, so it shows the idea as visitors see it.
+
+For the cloud session:
+- The site does not use these files yet. `share.jpg` needs an `og:image` line in `index.html`, and the idea cards need to show their picture.
+- The roads are green because no test had been run. The pictures show what changes, not whether it helps.
+- In `share.jpg` almost every window is lit at sunset, so the towers look speckled. Fewer lit windows would look calmer, as noted for night in section 7.
+- Four hidden browsers at once kept the processor at 100%, and the whole set took 323 seconds. The script now uses two.
