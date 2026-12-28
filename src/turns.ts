@@ -12,7 +12,16 @@ export function corners(net: Network) { const at = new Map<number, Piece[]>(); f
 /** Every left or right turn off the given roads, or only those into roads `ok` accepts. Philippine traffic keeps right. */
 export function turnsOff(net: Network, from: Piece[], side: 'left' | 'right', ok: (p: Piece) => boolean = () => true): [string, string][] {
   const at = corners(net), list = new Map<string, [string, string]>(), mine = new Set(from);
-  for (const p of from) if (usable(p)) for (const n of [p.a, p.b]) { if (!arrives(p, n)) continue; for (const q of at.get(n) ?? []) { if (q === p || mine.has(q) || !leaves(q, n) || !ok(q)) continue; const d = angleDiff(into(p, n), out(q, n)); if (side === 'right' ? d < -0.6 && d > -2.7 : d > 0.6 && d < 2.7) list.set(`${p.key} ${q.key}`, [p.key, q.key]); } }
+  const turned = (d: number) => (side === 'right' ? d < -0.6 && d > -2.7 : d > 0.6 && d < 2.7);
+  for (const p of from) if (usable(p)) for (const n of [p.a, p.b]) {
+    if (!arrives(p, n)) continue;
+    for (const q of at.get(n) ?? []) {
+      if (q === p || mine.has(q) || !leaves(q, n)) continue; const add = () => list.set(`${p.key} ${q.key}`, [p.key, q.key]);
+      if (ok(q)) { if (turned(angleDiff(into(p, n), out(q, n)))) add(); continue; }
+      // Many big junctions turn by a short unnamed slip road, so look at the road it leads to.
+      if (q.name || lineLength(q.line) > 200) continue; const o = q.a === n ? q.b : q.a; if ((at.get(o) ?? []).some((r) => r !== q && ok(r) && leaves(r, o) && turned(angleDiff(into(p, n), out(r, o))))) add();
+    }
+  }
   return [...list.values()];
 }
 

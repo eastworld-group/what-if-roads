@@ -23,7 +23,7 @@ const DECK_FILL: Record<number, string> = { 7: '#e892a2', 5: '#fcd6a4', 4: '#f7f
 type Add = Extract<Edit, { type: 'add' }>;
 /** How the map looks. It never changes a test result. */
 export interface Look { buildings: 'simple' | 'detailed' | 'none'; roads: 'plain' | 'map' | 'lanes' }
-export interface Pin { p: Pt; icon: string; label: string }
+export interface Pin { p: Pt; icon: string; label: string; /** A quieter dot, for something already on the map. */ soft?: boolean }
 type Feature = { type: 'Feature'; properties: Record<string, unknown>; geometry: { type: 'LineString' | 'Point' | 'Polygon'; coordinates: any } };
 const collect = (features: Feature[]) => ({ type: 'FeatureCollection' as const, features }) as any;
 
@@ -346,12 +346,14 @@ export class MapView {
   doomed(shapes: Pt[][]) { this.fill('doomed', shapes); }
   cleared(ids: number[], shapes: Pt[][]) { if (!this.data.buildings.length) { this.lost = shapes; this.vanish(); this.near(); this.fill('cleared', shapes); return; } if (ids.length === this.gone.length && ids.every((k, i) => k === this.gone[i])) return; this.gone = ids; this.sweep(); this.fill('cleared', shapes); }
   private fill(id: string, shapes: Pt[][]) { this.put(id, shapes.map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...s, s[0]].map(this.net.proj.from)] } }))); }
+  /** Pixels for each metre. */
+  get scale() { return this.metre; }
   get zoom() { return this.map.getZoom(); }
   zoomTo(p: Pt) { this.map.easeTo({ center: this.net.proj.from(p), zoom: 14.6, duration: 500 }); }
   alerts(pts: Pt[]) { this.put('alerts', pts.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: this.net.proj.from(p) } }))); }
   setPins(list: Pin[]) {
     this.pins.forEach((p) => p.remove());
-    this.pins = list.map((q) => { const e = document.createElement('div'); e.className = 'pin'; e.innerHTML = q.icon; e.setAttribute('role', 'img'); e.setAttribute('aria-label', q.label); return new gl.Marker({ element: e }).setLngLat(q.p).addTo(this.map); });
+    this.pins = list.map((q) => { const e = document.createElement('div'); e.className = q.soft ? 'pin soft-pin' : 'pin'; e.innerHTML = q.icon; e.setAttribute('role', 'img'); e.setAttribute('aria-label', q.label); return new gl.Marker({ element: e }).setLngLat(q.p).addTo(this.map); });
   }
   focus(pts: Pt[], bottom = 40) {
     if (!pts.length) return; const b = new gl.LngLatBounds(); pts.forEach((p) => b.extend(this.net.proj.from(p))); this.map.fitBounds(b, { padding: { top: 90, left: 50, right: 50, bottom }, maxZoom: 16.6, pitch: this.solid ? TILT : 0, duration: 900 });

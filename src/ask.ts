@@ -2,6 +2,7 @@ import { ALL_VEHICLES, type Edit, type Pt } from './sim/types';
 import { alongRoad, type Network, type Piece } from './sim/network';
 import { lineLength } from './sim/geo';
 import { PLACES, covered } from './places';
+import { openings, turnsOff } from './turns';
 
 /** What was understood. `missed` says, in plain words, what was not. Everything runs in the browser: there is no AI service behind this. */
 export interface Answer { edits: Edit[]; missed: string[] }
@@ -46,6 +47,19 @@ export function ask(words: string, net: Network, firstId: number): Answer {
   const byName = (n: string) => net.pieces.filter((p) => p.name === n && p.mask > 0 && !p.isNew);
   for (const raw of parts.slice(0, 40)) {
     let t = ` ${plain(raw).replace(/one[\s-]*way|1[\s-]way|onewy|isang daan/g, 'oneway').replace(/two[\s-]*way|2[\s-]way/g, 'twoway')} `; const said = `“${raw.length > 60 ? `${raw.slice(0, 57)}…` : raw}”`;
+    // Turns: "no right turn from Ayala Avenue into Makati Avenue", "no U-turns on EDSA".
+    const roadsIn = (part: string) => { let rest = ` ${part} `; const got: { name: string; at: number }[] = []; for (const [n, name] of list) { const i = has(rest, n); if (i >= 0) { got.push({ name, at: i }); rest = rest.slice(0, i) + '#'.repeat(n.length) + rest.slice(i + n.length); } } return got.sort((a, b) => a.at - b.at).map((g) => g.name); };
+    if (/\bu[\s-]?turns?\b/.test(t) && /\b(no|ban|remove|close|block|bawal|isara|stop)\b/.test(t)) {
+      const on = roadsIn(t), all = openings(net).filter((o) => on.includes(o.road)); if (!on.length) missed.push(`${said}: say which road, for example “no U-turns on EDSA”.`); else if (!all.length) missed.push(`${said}: no U-turn openings are mapped on ${on[0]} here.`);
+      for (const o of all.slice(0, 60)) edits.push({ id: id++, type: 'close', target: o.piece.key }); continue;
+    }
+    const side = t.match(/\b(left|right|kaliwa|kanan)\b/), noTurn = side && /\b(turns?|turning|liko|kumaliwa|kumanan)\b|\b(bawal|no) (kaliwa|kanan)\b/.test(t) && /\b(no|ban|bans|bawal|without|remove|stop|prohibit)\b/.test(t);
+    if (noTurn) {
+      const [head, ...tail] = t.split(/\b(?:into|onto|to|papuntang?)\b/), a = roadsIn(head), b = roadsIn(tail.join(' ')), which = /left|kaliwa/.test(side![0]) ? 'left' : 'right';
+      if (!a.length) { missed.push(`${said}: say which road drivers come from, for example “no right turn from Ayala Avenue into Makati Avenue”.`); continue; }
+      const pairs = turnsOff(net, byName(a[0]), which, b.length ? (p) => p.name === b[0] : undefined); if (!pairs.length) missed.push(`${said}: there is no ${which} turn there to ban.`); else if (pairs.length > 60) missed.push(`${said}: that is ${pairs.length} turns, so only the first 60 are banned.`);
+      for (const [from, to] of pairs.slice(0, 60)) edits.push({ id: id++, type: 'ban', from, to }); continue;
+    }
     // A destination, as in "one-way to Ayala", is where traffic heads. It is not a road to change.
     let heading: Pt | null = null, turn: [number, number] | null = null;
     const compass = t.match(/\b(north|south|east|west)(?:[\s-]*(east|west))?(?:bound|wards?)?\b/); if (compass && /oneway/.test(t) && /\b(to|towards?|going|heading|bound|papuntang?|pa)\b|bound|ward/.test(t)) { const v: Record<string, Pt> = { north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0] }, a = v[compass[1]], b = compass[2] ? v[compass[2]] : [0, 0]; turn = [a[0] + b[0], a[1] + b[1]]; t = t.replace(/\b(to|towards?|going|heading)?\s*(the )?(north|south|east|west)([\s-]*(east|west))?(bound|wards?)?\b/, ' '); }
@@ -77,7 +91,7 @@ export function ask(words: string, net: Network, firstId: number): Answer {
     else if (wide >= 1 && wide <= 12) does.push((target) => ({ id: id++, type: 'lanes', target, lanes: wide }));
     if (vehicles) { const only = /\b(only|lang|lamang|exclusive)\b/.test(rest), ban = /\b(no|ban|bans|banned|bawal|without|remove|keep|limit|close[ds]?|block|prohibit|stop)\b/.test(rest); if (only || ban) { const m = only ? vehicles : ALL_VEHICLES & ~vehicles; if (m) does.push((target) => ({ id: id++, type: 'limit', target, mask: m })); } }
     else if (/\b(close[ds]?|block(ed)?|shut|isara|car[\s-]?free|no vehicles|pedestrian|remove)\b/.test(rest)) does.push((target) => (target.startsWith('in:') ? null : { id: id++, type: 'close', target }));
-    if (!does.length) { missed.push(/\b(bridge|tunnel|skyway|flyover|ramp|u-?turn|connect|traffic light|new road|build)\b/.test(rest) ? `${said}: to place something new, pick its tool under Build and drag it on the map.` : `${said}: say what to change, such as one-way, close, no trucks, 2 lanes or 30 km/h.`); if (targets.length) before = targets; continue; }
+    if (!does.length) { missed.push(/\b(bridge|tunnel|skyway|flyover|ramp|u-?turn|connect|traffic light|new road|build)\b/.test(rest) ? `${said}: to place something new, pick its tool under Build and drag it on the map.` : `${said}: say what to change, such as one-way, close, no trucks, no right turn, 2 lanes or 30 km/h.`); if (targets.length) before = targets; continue; }
     if (!targets.length) { const who = raw.match(/\b(?:[A-Z0-9][\w.'’ñÑ-]*\s+){0,5}(?:Avenue|Ave|Street|St|Road|Rd|Boulevard|Blvd|Drive|Highway|Expressway)\b/)?.[0]; missed.push(`${said}: ${who ? `${who.replace(/^(Make|Close|Block|Set|Ban)\s+/, '')} is not on this map` : 'no road or city here has that name'}. Check the spelling, or pick another area at the top.`); continue; }
     before = targets; for (const target of targets) for (const go of does) { const e = go(target); if (e) edits.push(e); else missed.push(`${said}: name the roads to close or widen, not a whole city.`); }
   }
@@ -87,5 +101,5 @@ export function ask(words: string, net: Network, firstId: number): Answer {
 /** Text to give to any AI, so it can plan and answer in sentences this page understands. Nothing is sent anywhere by the page itself. */
 export function brief(net: Network, area: string, wish: string): string {
   const roads = [...lengths(net)].sort((a, b) => b[1] - a[1]).slice(0, 120).map(([n]) => n);
-  return `I am using What If Roads, a sandbox for testing road changes in the Philippines. My map is: ${area}.\nWhat I want: ${wish || '(ask me what I want to fix)'}\n\nAnswer only with instructions, one per line, no other text. Use only these forms:\nMake <road> one-way to <north, south, east, west, or a place>\nMake everything in <city> one-way\nClose <road>\nNo trucks on <road> (also cars, jeepneys, buses, tricycles, motorcycles)\nOnly buses on <road>\nSet <road> to <number> lanes\nSet <road> to <number> km/h\n\nRoads on my map: ${roads.join(', ')}.\nCities: ${PLACES.map((p) => p.name).join(', ')}.`;
+  return `I am using What If Roads, a sandbox for testing road changes in the Philippines. My map is: ${area}.\nWhat I want: ${wish || '(ask me what I want to fix)'}\n\nAnswer only with instructions, one per line, no other text. Use only these forms:\nMake <road> one-way to <north, south, east, west, or a place>\nMake everything in <city> one-way\nClose <road>\nNo trucks on <road> (also cars, jeepneys, buses, tricycles, motorcycles)\nOnly buses on <road>\nSet <road> to <number> lanes\nSet <road> to <number> km/h\nNo right turn from <road> into <road> (also left)\nNo U-turns on <road>\n\nRoads on my map: ${roads.join(', ')}.\nCities: ${PLACES.map((p) => p.name).join(', ')}.`;
 }

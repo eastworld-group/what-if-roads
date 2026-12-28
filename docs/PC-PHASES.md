@@ -31,7 +31,8 @@ CC0 only, and list every source in `public/sounds/SOURCES.md`.
 ## Phase C: make the traffic believable (open data only, no requests, no guessing)
 Use only data anyone can already download under an open licence, such as OpenStreetMap, Overture Maps and published research datasets. No government requests of any kind. For every number, give the link, the date, the licence, and whether it was measured or estimated. If nothing suitable exists, write "not found" and move on.
 1. **Lanes:** on the 30 busiest roads, list where OpenStreetMap has no lane count or where its lane counts disagree along the same road. Save as `research/lanes.csv`. Never use Google Maps, Waze, Street View or satellite pictures for this.
-2. **Speeds and counts:** openly licensed research datasets that cover Metro Manila roads, if there are any. Save as `research/open-data.md`.
+2. **SafeTravelPH Open Data Inventory** (found by the owner): look only at files that can be downloaded straight away, never ones that must be requested. Most useful for us: jeepney and bus routes and EDSA Busway stops. Read the licence of each file, then save a summary in `research/open-data.md`: link, date, licence, what is inside, and whether we may use it. Also check the older Metro Manila public transport feed at github.com/sakayph/gtfs. `HANDOVER.md` says Sakay's data is not open, so do not use it unless its own licence file clearly allows it.
+3. **Not needed:** Geofabrik and HDX road files (the same OpenStreetMap data we already have), MapTiler, and incident lists copied from MMDA posts. Skip everything that comes from MMDA or an FOI request, even if someone has already published it.
 
 ## Phase D: check our simulator against others (long computing runs)
 1. Run every ready-made idea on 3 days: `npm run day -- <idea> 0`, then `1`, then `2`. Save the full output in `research/runs/`.

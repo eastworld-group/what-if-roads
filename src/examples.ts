@@ -24,4 +24,10 @@ export const EXAMPLES: Example[] = [
     { id: 1, type: 'add', kind: 'path', lanes: 1, speed: 15, pts: [{ p: [121.0212, 14.57608], on: '330800821005:1' }, { p: [121.02265, 14.57733], on: '612314867004:0' }] }] },
   { id: 'ust', title: 'The missing bridge to UST Santa Rosa', about: 'Joins the road that stops at the river in Eton City to the road beside the campus.', area: 'nuvali', edits: [
     { id: 1, type: 'add', kind: 'bridge', lanes: 2, speed: 40, mask: ALL_VEHICLES, pts: [{ p: [121.09095, 14.25594], on: '889454745000:0' }, { p: [121.09117, 14.25459], on: '863338089000:0' }] }] },
+  { id: 'balintawak-uturn', title: 'Close the EDSA U-turns near Walter Mart', about: 'The two U-turn openings on EDSA between Balintawak and Muñoz are closed. Drivers have to turn back somewhere else.', area: 'balintawak-circle', edits: [
+    { id: 1, type: 'close', target: '1055616890000:0' }, { id: 2, type: 'close', target: '1055616891000:0' }] },
+  { id: 'balintawak-move', title: 'Move the EDSA U-turns closer to Balintawak', about: 'The two U-turn openings near Walter Mart close, and one new U-turn slot opens about 500 metres west.', area: 'balintawak-circle', edits: [
+    { id: 1, type: 'close', target: '1055616890000:0' }, { id: 2, type: 'close', target: '1055616891000:0' }, { id: 3, type: 'uturn', at: { p: [121.0095, 14.6574], on: '12423260002:6' } }] },
+  { id: 'balintawak-tunnel', title: 'A tunnel from Balintawak to QC Circle', about: 'A four-lane tunnel under everything, from EDSA in Balintawak to the Elliptical Road.', area: 'balintawak-circle', edits: [
+    { id: 1, type: 'add', kind: 'tunnel', lanes: 4, speed: 60, curve: true, mask: ALL_VEHICLES & ~bit('tricycle'), pts: [{ p: [121.0065, 14.657354], on: '12423260002:2' }, { p: [121.0145, 14.6563] }, { p: [121.03, 14.6535] }, { p: [121.04, 14.6525] }, { p: [121.046625, 14.652952], on: '12356923023:0' }] }] },
 ];
