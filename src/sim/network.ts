@@ -147,7 +147,7 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
     if (!hit || hit.away > 30) return null;
     // Something at street level cannot join the middle of a bridge or tunnel, only its ends.
     const q = hit.piece, len = lineLength(q.line);
-    if (ground && (q.bridge || q.tunnel) && hit.along > 12 && hit.along < len - 12) return null;
+    if (ground && q.cls !== 'path' && (q.bridge || q.tunnel) && hit.along > 12 && hit.along < len - 12) return null;
     return split(q, hit.along);
   };
 

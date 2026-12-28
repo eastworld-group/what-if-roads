@@ -11,7 +11,7 @@ export interface Deck { id: number; kind: Kind; line: Pt[]; half: number; lanes:
 /** One existing bridge or flyover to draw. `clear` says whether a pier may stand at a spot. */
 export interface Span { lift: Lift; half: number; colour: string; walk: boolean; clear: (p: Pt) => boolean; /** Places where another road joins, so the side wall opens there. */ gaps: { p: Pt; r: number }[] }
 /** A big building: outline, height, and a number that varies its colour and lit windows. */
-export interface Block { id: number; ring: Pt[]; high: number; seed: number }
+export interface Block { id: number; ring: Pt[]; high: number; seed: number; /** Height of the underside, for something that stands over a road, such as a station. */ over?: number }
 export type Hour = 'day' | 'sunset' | 'night'; export type Quality = 'low' | 'medium' | 'high';
 /** `hide` lists the extras someone has switched off. */
 export type Extra = 'trees' | 'lights' | 'shadows' | 'names';
@@ -22,7 +22,7 @@ type V = [number, number, number];
 const SKY: Record<Hour, { sun: string; power: number; from: V; sky: string; ground: string; fill: number; shade: number; glow: number }> = {
   day: { sun: '#fff6e8', power: 2.45, from: [-0.75, -0.55, 0.95], sky: '#eaf1fa', ground: '#d6d2ca', fill: 1.72, shade: 0.26, glow: 0 },
   sunset: { sun: '#ffc48a', power: 2.7, from: [-1, -0.25, 0.5], sky: '#e2daf0', ground: '#d6b8a4', fill: 1.95, shade: 0.4, glow: 0.45 },
-  night: { sun: '#9db4ff', power: 0.7, from: [0.5, -0.45, 1], sky: '#56689f', ground: '#33385a', fill: 0.8, shade: 0.28, glow: 1 },
+  night: { sun: '#a9b8d8', power: 0.5, from: [0.5, -0.45, 1], sky: '#46526b', ground: '#2a303d', fill: 0.72, shade: 0.28, glow: 1 },
 };
 /** Shared by every material, so one change turns on all lamps and windows. */
 const shine = { value: 0 }, lit = { value: 1 };
@@ -38,7 +38,7 @@ function matter(panes = false) {
         float open = smoothstep(0.16 - w.x, 0.16 + w.x, f.x) * (1.0 - smoothstep(0.84 - w.x, 0.84 + w.x, f.x)) * smoothstep(0.22 - w.y, 0.22 + w.y, f.y) * (1.0 - smoothstep(0.82 - w.y, 0.82 + w.y, f.y)) * step(0.0, at.y);
         float luck = fract(sin(dot(cell + vPane.z * 17.0, vec2(12.9898, 78.233))) * 43758.5453); open = mix(0.4, open, soft);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.50, 0.57, 0.63), vec3(0.62, 0.68, 0.73), luck), open * 0.5);
-        lamp += mix(vec3(1.0, 0.72, 0.38), vec3(0.78, 0.88, 1.0), step(0.86, luck)) * open * mix(0.2, step(0.66, luck) * (0.25 + luck * 0.45), soft);
+        lamp += mix(vec3(1.0, 0.72, 0.38), vec3(0.78, 0.88, 1.0), step(0.86, luck)) * open * mix(0.09, step(0.84, luck) * (0.2 + luck * 0.4), soft);
       }
       diffuseColor.rgb *= vPane.y > 0.0 ? 0.80 + 0.20 * smoothstep(0.0, 9.0, vPane.y) : 1.0;` : ''}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lamp * shine * lit;');
@@ -179,14 +179,18 @@ const FACE = ['#f6f5f2', '#eeedea', '#e6e6e4', '#f2f0eb', '#e2e4e6', '#ebe8e2', 
 function walls(list: Block[], x: number, y: number, top: boolean) {
   const at: number[] = [], tint: number[] = [], pane: number[] = [], nor: number[] = [], k = new THREE.Color(), put = (p: V, n: V, c: THREE.Color, w: V) => { at.push(...p); nor.push(...n); tint.push(c.r, c.g, c.b); pane.push(...w); };
   // Taller buildings get a smaller top floor for lifts and tanks, as real ones have.
-  const all = list.flatMap((b) => { if (b.high < 18) return [b]; const n = b.ring.length, cx = b.ring.reduce((t, p) => t + p[0], 0) / n, cy = b.ring.reduce((t, p) => t + p[1], 0) / n, k = 0.38 + b.seed * 0.16; return [b, { ...b, high: b.high + 3.2, ring: b.ring.map(([p, q]): Pt => [cx + (p - cx) * k, cy + (q - cy) * k]), base: b.high }]; }) as (Block & { base?: number })[];
-  for (const { ring, high, seed, base = 0 } of all) {
+  const all = list.flatMap((b) => { if (b.over) return [{ ...b, base: b.over, high: b.over + 5 }]; if (b.high < 18) return [b]; const n = b.ring.length, cx = b.ring.reduce((t, p) => t + p[0], 0) / n, cy = b.ring.reduce((t, p) => t + p[1], 0) / n, k = 0.38 + b.seed * 0.16; return [b, { ...b, high: b.high + 3.2, ring: b.ring.map(([p, q]): Pt => [cx + (p - cx) * k, cy + (q - cy) * k]), base: b.high }]; }) as (Block & { base?: number })[];
+  for (const { ring, high, seed, over, base = 0 } of all) {
     const r = ring.map(([a, b]) => new THREE.Vector2(a - x, b - y)); if (THREE.ShapeUtils.isClockWise(r)) r.reverse(); k.set(FACE[Math.floor(seed * FACE.length)]); const roof = top ? new THREE.Color(['#c9c6be', '#b4b5b3', '#d8d5cc', '#9fa5a8', '#bfb6a5', '#8f9a94'][Math.floor(seed * 97) % 6]) : k.clone().lerp(BLANK, 0.25); let run = 0;
     for (let i = 0; i < r.length; i++) {
       const a = r[i], b = r[(i + 1) % r.length], w = a.distanceTo(b); if (w < 0.05) continue; const n: V = [(b.y - a.y) / w, -(b.x - a.x) / w, 0], u = run, v = run + w; run = Math.ceil((run + w) / 3.4) * 3.4;
       for (const [p, z, d] of [[a, base, u], [b, base, v], [b, high, v], [a, base, u], [b, high, v], [a, high, u]] as [THREE.Vector2, number, number][]) put([p.x, p.y, z], n, k, [d, base ? -1 : z + 0.01, seed]);
     }
-    for (const t of THREE.ShapeUtils.triangulateShape(r, [])) for (const i of t) put([r[i].x, r[i].y, high], [0, 0, 1], roof, [0, -1, seed]);
+    const flat = THREE.ShapeUtils.triangulateShape(r, []); for (const t of flat) for (const i of t) put([r[i].x, r[i].y, high], [0, 0, 1], roof, [0, -1, seed]);
+    if (over) { // its underside, and slim pillars along the edge, so the road below stays in sight
+      for (const t of flat) for (const i of [...t].reverse()) put([r[i].x, r[i].y, base], [0, 0, -1], roof, [0, -1, seed]);
+      for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], w = a.distanceTo(b), n = Math.floor(w / 18); for (let q = 1; q <= n; q++) { const c = a.clone().lerp(b, q / (n + 1)), s = 0.55, box: [number, number][] = [[-s, -s], [s, -s], [s, s], [-s, s]]; box.forEach(([p0, p1], e) => { const [q0, q1] = box[(e + 1) % 4], m: V = [(p1 + q1) === 0 ? Math.sign(p0) : 0, (p0 + q0) === 0 ? Math.sign(p1) : 0, 0]; for (const [u, v, z] of [[p0, p1, 0], [q0, q1, 0], [q0, q1, base], [p0, p1, 0], [q0, q1, base], [p0, p1, base]]) put([c.x + u, c.y + v, z], m, roof, [0, -1, seed]); }); } }
+    }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3)); g.setAttribute('pane', new THREE.Float32BufferAttribute(pane, 3)); g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(at.length / 3), 1));
   const m = new THREE.Mesh(g, PANES); m.position.set(x, y, 0); m.castShadow = m.receiveShadow = true; return m;

@@ -5,7 +5,7 @@ import { runQueues } from './queue';
 import { makeDemand } from './demand';
 import { buildFlow, cutOff, type Flow } from './junctions';
 import { buildNetwork, type Network } from './network';
-import { linkEnds, modeShift } from './active';
+import { linkEnds, modeShift, type WalkLink } from './active';
 import { rng } from './geo';
 
 export interface Moving { v: number; path: Int32Array; at: Float32Array }
@@ -14,7 +14,7 @@ export interface Report {
   verdict: 'better' | 'worse' | 'same' | 'unsure' | 'blocked'; change: number; low: number; high: number;
   before: number; after: number; faster: number; slower: number; blocked: number; switched: number;
   byVehicle: { v: number; before: number; after: number; n: number }[];
-  roads: { name: string; hours: number }[]; walk: { before: number | null; after: number }[];
+  roads: { name: string; hours: number }[]; walk: WalkLink[];
   settled: boolean; gapBefore: number; gapAfter: number; rounds: number; unfinished: number; squeezed: number;
   /** Vehicles an hour on the newly built links, and their average trip with and without them. */
   users: { count: number; before: number; after: number } | null;
@@ -114,7 +114,7 @@ export function* trial(map: MapData, edits: Edit[], o: DayOptions, progress: (sh
   });
   roadHours(net0, f0, a, -1, hours); roadHours(net1, f1, b, 1, hours);
   return { index: o.index, sum, by, hours: [...hours], settled: a.settled && b.settled, gapBefore: a.gap, gapAfter: b.gap, rounds: usual.rounds + b.rounds,
-    walk: newWalk ? linkEnds(net0, net1) : [], warnings: net1.warnings, cutOff: cutOff(f0, f1).slice(0, 200).map((n) => net1.xy[n] as [number, number]),
+    walk: newWalk ? linkEnds(net0, net1, map.zones) : [], warnings: net1.warnings, cutOff: cutOff(f0, f1).slice(0, 200).map((n) => net1.xy[n] as [number, number]),
     scenes: record && { before: scene(f0, a, trips, weight), after: scene(f1, b, riders, weight) } };
 }
 

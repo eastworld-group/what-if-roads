@@ -23,6 +23,7 @@ test('a second road bridge shortens trips', () => {
 test('a walking bridge moves some short trips off the road and never carries cars', () => {
   const { report, after } = compare(town, bridge('path'), { busy: 1, tests: 1, maxTrips: 3000 });
   expect(report.walk[0].before!).toBeGreaterThan(report.walk[0].after * 3);
+  expect(report.walk[0].near === undefined || report.walk[0].near.walk[1] >= report.walk[0].near.walk[0]).toBe(true);
   expect(report.switched).toBeGreaterThan(0);
   expect(after.links.length).toBeGreaterThan(0);
 });

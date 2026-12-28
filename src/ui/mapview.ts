@@ -23,6 +23,7 @@ const DECK_FILL: Record<number, string> = { 7: '#e892a2', 5: '#fcd6a4', 4: '#f7f
 type Add = Extract<Edit, { type: 'add' }>;
 /** How the map looks. It never changes a test result. */
 export interface Look { buildings: 'simple' | 'detailed' | 'none'; roads: 'plain' | 'map' | 'lanes' }
+const within = (ring: Pt[], [x, y]: Pt) => { let on = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = [ring[i], ring[j]]; if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) on = !on; } return on; };
 /** Whether a road ends up pointing the other way, as a U-turn does. */
 const turnsBack = (p: Piece) => { const l = p.line, n = l.length, a = Math.atan2(l[1][1] - l[0][1], l[1][0] - l[0][0]), b = Math.atan2(l[n - 1][1] - l[n - 2][1], l[n - 1][0] - l[n - 2][0]); return Math.cos(a - b) < -0.5; };
 export interface Pin { p: Pt; icon: string; label: string; /** A quieter dot, for something already on the map. */ soft?: boolean; /** What a click does. */ go?: () => void }
@@ -99,7 +100,7 @@ export class MapView {
       this.three ??= import('./deck').then(({ DeckLayer }) => { const layer = new DeckLayer(); m.addLayer(layer, FIRST_LABEL); layer.load(new URL('./', location.href.split('#')[0]).href).catch((e) => console.warn('3D vehicles could not be loaded', e)); this.kit = { layer }; layer.locate(this.net.proj.from); layer.setMood(this.mood); return this.kit; });
       await Promise.all([this.three, this.survey()]); if (!this.solid) return;
     }
-    if (this.kit) m.setLayoutProperty('decks', 'visibility', on ? 'visible' : 'none'); if (m.getLayer('doomed-3d')) m.setLayoutProperty('doomed-3d', 'visibility', on ? 'visible' : 'none'); this.houses();
+    if (this.kit) m.setLayoutProperty('decks', 'visibility', on ? 'visible' : 'none'); if (m.getLayer('decks') && m.getLayer('road-names')) m.moveLayer('road-names', on ? 'decks' : FIRST_LABEL); if (m.getLayer('doomed-3d')) m.setLayoutProperty('doomed-3d', 'visibility', on ? 'visible' : 'none'); this.houses();
     for (const id of flat) m.setLayerZoomRange(id, 0, on ? NEAR : 24); for (const id of ['case', 'case-mid', 'end-case', 'end', 'mid', 'end-high-case', 'end-high', 'shade']) m.setLayerZoomRange(`edits-${id}`, 0, on ? 15.8 : 24); m.setFilter('edits-glow', ['all', ['has', 'part'], ['in', ['get', 'part'], ['literal', ['all', 'changed']]], ...(on ? [['!', ['get', 'high']]] : [])] as any); this.colours = ''; this.raise(); this.apart(on); this.names();
   }
   /** Changes how buildings and roads are drawn. */
@@ -150,7 +151,7 @@ export class MapView {
   /** Light names on a dark map at night, and the usual ones otherwise. */
   private names() {
     const m = this.map, night = this.solid && this.mood.hour === 'night', dark = night || this.air; if (!m.getLayer('dusk')) return; for (const id of ['road-names', 'water-names', 'spots', 'districts', 'cities']) m.setLayoutProperty(id, 'visibility', this.mood.hide.includes('names') ? 'none' : 'visible');
-    const [tone, much] = night ? ['#1a2145', 0.76] : this.mood.hour === 'sunset' ? ['#f0915a', 0.2] : ['#5f7188', 0]; m.setPaintProperty('dusk', 'background-color', tone); m.setPaintProperty('dusk', 'background-opacity', Math.min(0.85, much + (this.mood.rain ? 0.14 : 0))); m.setLayoutProperty('dusk', 'visibility', this.solid && (much > 0 || this.mood.rain) ? 'visible' : 'none');
+    const [tone, much] = night ? ['#141b28', 0.8] : this.mood.hour === 'sunset' ? ['#f0915a', 0.2] : ['#5f7188', 0]; m.setPaintProperty('dusk', 'background-color', tone); m.setPaintProperty('dusk', 'background-opacity', Math.min(0.85, much + (this.mood.rain ? 0.14 : 0))); m.setLayoutProperty('dusk', 'visibility', this.solid && (much > 0 || this.mood.rain) ? 'visible' : 'none');
      m.setPaintProperty('veil', 'background-opacity', this.solid ? 0.36 : 0.6);
     for (const id of ['road-names', 'water-names', 'spots', 'districts', 'cities']) for (const [k, v] of [['text-color', id === 'spots' ? '#c9d4ff' : '#eef1ff'], ['text-halo-color', night ? 'rgba(20,24,56,.9)' : 'rgba(38,42,44,.8)']] as const) {
       const key = `night ${id} ${k}`, now = m.getPaintProperty(id, k); if (dark) { if (!this.lit.has(key)) { this.lit.add(key); this.first.set(key, now); } m.setPaintProperty(id, k, v); } else if (this.lit.delete(key)) m.setPaintProperty(id, k, this.first.get(key) as any);
@@ -220,10 +221,16 @@ export class MapView {
   }
   private tone(rank: number) { return this.air ? (rank >= 4.6 ? '#7c7f83' : '#8b8d8e') : this.look.roads === 'plain' ? (rank >= 6.6 ? '#8797ad' : rank >= 5.6 ? '#a7b4c5' : rank >= 4.6 ? '#c6d0da' : '#e6eaee') : DECK_FILL[Math.max(3, Math.min(7, Math.floor(rank + 0.5)))] ?? '#f9b29c'; }
   private town3: Map<string, { list: Block[]; at: Pt }> | null = null; private goneKey = '';
+  /** Whether a main road at street level runs right through a building's outline. Then it stands above the road, like a train station or a footbridge hall. */
+  private spans_(ring: Pt[]) {
+    if (!this.busyRoads) { this.busyRoads = new Map(); for (const p of this.net.pieces) if (p.mask && !p.tunnel && !p.bridge && !p.isNew && !p.uturn && classInfo(p.cls).rank >= 4) for (let i = 1; i < p.line.length; i++) { const [a, b] = [p.line[i - 1], p.line[i]], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8)); for (let k = 0; k < n; k++) { const q: Pt = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n], c = `${Math.floor(q[0] / 60)},${Math.floor(q[1] / 60)}`; (this.busyRoads.get(c) ?? this.busyRoads.set(c, []).get(c)!).push(q); } } }
+    const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]); let hits = 0; for (let i = Math.floor(Math.min(...xs) / 60); i <= Math.max(...xs) / 60; i++) for (let j = Math.floor(Math.min(...ys) / 60); j <= Math.max(...ys) / 60; j++) for (const q of this.busyRoads.get(`${i},${j}`) ?? []) if (within(ring, q) && ++hits >= 3) return true; return false;
+  }
+  private busyRoads: Map<string, Pt[]> | null = null;
   /** Big buildings, grouped into squares of the map so only the near ones are built. */
   private group() {
     const key = `${this.gone.join()}:${+(this.top && this.aerial)}`; if (this.town3 && key === this.goneKey) return this.town3; this.goneKey = key; this.town3 = new Map(); const out = new Set(this.gone);
-    for (const h of this.town ?? []) { const high = this.tall.get(h.id); if ((h.small && !(high && high > 11)) || out.has(h.id)) continue; const i = Math.floor(h.x / 500), j = Math.floor(h.y / 500), k = `${i},${j}`, g = this.town3.get(k) ?? this.town3.set(k, { list: [], at: [i * 500, j * 500] }).get(k)!; const n = Math.sin(h.id * 12.9898) * 43758.5453; g.list.push({ id: h.id, ring: this.rings[h.id], high: high ?? 8, seed: n - Math.floor(n) }); }
+    for (const h of this.town ?? []) { const high = this.tall.get(h.id); if ((h.small && !(high && high > 11)) || out.has(h.id)) continue; const i = Math.floor(h.x / 500), j = Math.floor(h.y / 500), k = `${i},${j}`, g = this.town3.get(k) ?? this.town3.set(k, { list: [], at: [i * 500, j * 500] }).get(k)!; const n = Math.sin(h.id * 12.9898) * 43758.5453; g.list.push({ id: h.id, ring: this.rings[h.id], high: high ?? 8, seed: n - Math.floor(n), ...((high ?? 8) < 30 && this.spans_(this.rings[h.id]) ? { over: 6.5 } : {}) }); }
     // The name of a square changes when one of its buildings is cleared, so that square is built again.
     this.town3 = new Map([...this.town3].map(([k, g]) => [`${k}:${g.list.length}:${+(this.top && this.aerial)}`, g])); return this.town3;
   }

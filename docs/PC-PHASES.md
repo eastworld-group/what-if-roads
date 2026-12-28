@@ -1,5 +1,7 @@
 # More phases for the owner's PC
 
+**Changed by the owner on 28 December 2026: the PC only makes 3D models and renders. The newest list is at the end of `docs/MAILBOX.md` and replaces the order below.**
+
 Do `docs/PC-TASKS.md` first (sounds, speed check). Then do these in order. The rules in that file still apply: branch `pc-art` only, no edits to `src/`, `tests/` or `package.json`, licences read first, results written in plain words in `docs/PC-RESULTS.md`, and a push after every item. **Never request data from MMDA, any LGU or any other government office, and do not use the FOI portal.** You may also add files in `research/`. Merge `main` into `pc-art` before each phase.
 
 ## How the two sessions work together (GitHub only)

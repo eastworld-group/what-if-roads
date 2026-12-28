@@ -10,7 +10,7 @@ export interface Answer { edits: Edit[]; missed: string[] }
 
 export const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’'`"“”]/g, '').replace(/[–—]/g, '-').replace(/c[ -]?5\b/g, 'c-5').replace(/\bave\b\.?/g, 'avenue').replace(/\bst\b\.?(?! *(luke|joseph|jude|paul|peter|mary))/g, 'street').replace(/\brd\b\.?/g, 'road').replace(/\bblvd\b\.?/g, 'boulevard').replace(/\bhwy\b\.?/g, 'highway').replace(/\bexpy\b\.?/g, 'expressway').replace(/\s+/g, ' ').trim();
 /** Everyday names, and the name written on the map. */
-const NICK: [string, string][] = [['c-5', 'Carlos P. Garcia Avenue'], ['cp garcia', 'Carlos P. Garcia Avenue'], ['buendia', 'Senator Gil J. Puyat Avenue'], ['gil puyat', 'Senator Gil J. Puyat Avenue'], ['slex', 'South Luzon Expressway'], ['nlex', 'North Luzon Expressway'], ['epifanio de los santos avenue', 'EDSA'], ['commonwealth', 'Commonwealth Avenue'], ['katipunan', 'Katipunan Avenue'], ['ortigas', 'Ortigas Avenue'], ['ayala', 'Ayala Avenue'], ['shaw', 'Shaw Boulevard'], ['pasong tamo', 'Chino Roces Avenue'], ['taft', 'Taft Avenue']];
+const NICK: [string, string][] = [['c-5', 'Carlos P. Garcia Avenue'], ['c-5', 'E. Rodriguez Jr. Avenue'], ['cp garcia', 'Carlos P. Garcia Avenue'], ['buendia', 'Senator Gil J. Puyat Avenue'], ['gil puyat', 'Senator Gil J. Puyat Avenue'], ['slex', 'South Luzon Expressway'], ['nlex', 'North Luzon Expressway'], ['epifanio de los santos avenue', 'EDSA'], ['commonwealth', 'Commonwealth Avenue'], ['katipunan', 'Katipunan Avenue'], ['ortigas', 'Ortigas Avenue'], ['ayala', 'Ayala Avenue'], ['shaw', 'Shaw Boulevard'], ['pasong tamo', 'Chino Roces Avenue'], ['taft', 'Taft Avenue']];
 const KIND = /(?: extension)? (?:avenue|street|road|boulevard|drive|highway|expressway|lane|circle|parkway)$/;
 /** Words that are part of an instruction, never a road name by themselves. */
 const COMMON = new Set('one two way ways lane lanes road roads street streets main all everything everyone north south east west light service access park school market church first second third old new center central circle speed limit bridge tunnel private public city metro manila philippines makati taguig pasig pasay mandaluyong marikina caloocan malabon navotas valenzuela pateros bus busway truck jeep car cars avenue extension rotonda'.split(' '));
@@ -23,7 +23,7 @@ const has = (text: string, name: string) => { const i = text.search(new RegExp(`
 function names(length: Map<string, number>): [string, string][] {
   const out = new Map<string, string>(), short = new Map<string, string>(); for (const n of length.keys()) if (plain(n).length > 2) out.set(plain(n), n);
   for (const [n, len] of length) { const s = plain(n).replace(KIND, ''); if (s === plain(n) || s.length < 4 || COMMON.has(s) || out.has(s) || /^\d/.test(s) && !/(st|nd|rd|th)$/.test(s)) continue; const was = short.get(s); if (!was || length.get(was)! < len) short.set(s, n); }
-  for (const [s, n] of short) out.set(s, n); for (const [s, n] of NICK) if (length.has(n) && !length.has(s)) out.set(s, n);
+  for (const [s, n] of short) out.set(s, n); for (const [s, n] of [...NICK].reverse()) if (length.has(n) && !length.has(s)) out.set(s, n);
   return [...out].sort((a, b) => b[0].length - a[0].length);
 }
 const lengths = (net: Network) => { const out = new Map<string, number>(); for (const p of net.pieces) if (p.name && p.mask > 0 && !p.isNew) out.set(p.name, (out.get(p.name) ?? 0) + lineLength(p.line)); return out; };
@@ -45,7 +45,7 @@ const middle = (ps: Piece[]): Pt => { const all = ps.flatMap((p) => p.line); ret
 export function ask(words: string, net: Network, firstId: number): Answer {
   const list = names(lengths(net)), edits: Edit[] = [], missed: string[] = [];
   let id = firstId, before: string[] = [];
-  const parts = words.slice(0, 4000).split(/\n|;|\.(?=\s|$)|\bthen\b|,?\s+(?:and|tapos|at)\s+(?=(?:make|close|block|ban|set|no|remove|limit|turn|allow|only|bawal|isara|gawing)\b)|,\s*(?=(?:make|close|block|ban|set|no|remove|limit|turn|allow|only|bawal|isara|gawing)\b)/i).map((s) => s.replace(/^[\s\-*•\d.)]+(?=[a-z])/i, '').trim()).filter((s) => s.length > 2);
+  const DOT = '\u0001', parts = words.slice(0, 4000).replace(/\b([A-Z]|Jr|Sr|St|Sta|Sto|Sen|Gen|Dr|Pres|Gov|Ave|Blvd|Rd)\.(?=\s+\S)/g, `$1${DOT}`).split(/\n|;|\.(?=\s|$)|\bthen\b|,?\s+(?:and|tapos|at)\s+(?=(?:make|close|block|ban|set|no|remove|limit|turn|allow|only|bawal|isara|gawing)\b)|,\s*(?=(?:make|close|block|ban|set|no|remove|limit|turn|allow|only|bawal|isara|gawing)\b)/i).map((s) => s.replaceAll(DOT, '.').replace(/^[\s\-*•\d.)]+(?=[a-z])/i, '').trim()).filter((s) => s.length > 2);
   const byName = (n: string) => net.pieces.filter((p) => p.name === n && p.mask > 0 && !p.isNew);
   for (const raw of parts.slice(0, 40)) {
     let t = ` ${plain(raw).replace(/one[\s-]*way|1[\s-]way|onewy|isang daan/g, 'oneway').replace(/two[\s-]*way|2[\s-]way/g, 'twoway')} `; const said = `“${raw.length > 60 ? `${raw.slice(0, 57)}…` : raw}”`;
