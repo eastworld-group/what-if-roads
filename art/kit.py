@@ -157,6 +157,7 @@ def material():
         return m
     m = bpy.data.materials.new('paint')
     m.use_nodes = True
+    m.use_backface_culling = True                                          # previews show holes just as the website would
     look = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
     look.inputs['Roughness'].default_value = 0.7
     look.inputs['Metallic'].default_value = 0.0

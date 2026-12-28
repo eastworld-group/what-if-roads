@@ -9,8 +9,8 @@ const DIR = new URL('../public/models/', import.meta.url), CITY = ['tree_round',
 const validator = process.env.GLTF_VALIDATOR && createRequire(join(process.env.GLTF_VALIDATOR, 'x.js'))('gltf-validator');
 let bad = 0;
 for (const file of readdirSync(DIR).filter((f) => f.endsWith('.glb') && !f.startsWith('car_'))) {
-  const bytes = readFileSync(new URL(file, DIR)), name = file.slice(0, -4), wrong = [], city = CITY.includes(name), far = name.endsWith('_far');
-  const most = far ? [200, 12] : city ? [400, 100] : [2500, 120];
+  const bytes = readFileSync(new URL(file, DIR)), name = file.slice(0, -4), wrong = [], city = CITY.includes(name), far = name.endsWith('_far'), built = name.startsWith('b_'), roof = name.startsWith('r_'), still = city || built || roof;
+  const most = roof ? [200, 15] : built ? [1500, 80] : far ? [200, 12] : city ? [400, 100] : [2500, 120];
   const g = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString()), prims = (g.meshes ?? []).flatMap((m) => m.primitives), p = prims[0];
   const at = g.accessors[p.attributes.POSITION], tris = g.accessors[p.indices].count / 3, r = (v) => +v.toFixed(2), size = at.max.map((v, i) => r(v - at.min[i]));
   if (g.meshes.length !== 1 || prims.length !== 1) wrong.push('more than one mesh');
@@ -22,7 +22,7 @@ for (const file of readdirSync(DIR).filter((f) => f.endsWith('.glb') && !f.start
   if (bytes.length > most[1] * 1024) wrong.push(`over ${most[1]} KB`);
   if (Math.abs(at.min[1]) > 0.005) wrong.push('does not stand at height 0');
   if (!city && [0, 2].some((i) => Math.abs(at.min[i] + at.max[i]) > 0.01)) wrong.push('not centred');
-  if (!city && size[0] < size[2]) wrong.push('not facing along X');
+  if (!still && size[0] < size[2]) wrong.push('not facing along X');
   if (validator) { const { issues } = await validator.validateBytes(new Uint8Array(bytes)); if (issues.numErrors || issues.numWarnings) wrong.push(...issues.messages.filter((m) => m.severity < 2).map((m) => m.message)); }
   bad += wrong.length;
   console.log(`${wrong.length ? 'WRONG' : 'ok   '} ${name.padEnd(20)} ${String(tris).padStart(5)} triangles ${(bytes.length / 1024).toFixed(1).padStart(6)} KB  ${size.join(' x ')} m (long x high x wide) ${wrong.join('; ')}`);
