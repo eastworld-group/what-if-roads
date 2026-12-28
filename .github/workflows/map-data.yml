@@ -1,9 +1,6 @@
 name: Download map data
 on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths: [scripts/areas.json, scripts/build_map.py, scripts/fetch_overture.py, scripts/fetch_lanes.py, .github/workflows/map-data.yml]
+  workflow_dispatch: # by hand only, so tested road files are never replaced by surprise
 permissions:
   contents: write
   actions: write
