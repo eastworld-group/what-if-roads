@@ -3,7 +3,6 @@
 A free website sandbox. Anyone changes real Philippine roads on a real map, presses "Test it" and sees whether traffic improves. Think SimCity or Cities: Skylines on the real Metro Manila. Read `HANDOVER.md` first: it has the current state, known problems and next steps.
 
 ## The owner's rules
-- Never copy or trace Google Maps or Waze. That includes their styling, icons, photos and screenshots.
 - Satellite photos may be shown only from an openly licensed source, with credit (the owner chose this on 28 December 2026; the site uses Copernicus Sentinel-2). Never trace roads or buildings from them.
 - Don't invent roads and call them real. Real roads come from OpenStreetMap, with visible credit.
 - It is a website, not an app. Desktop web first, mobile later.
