@@ -22,11 +22,13 @@ The 33 vehicles and the look check are on `main`. 30 are in traffic (not the bic
 ## 28 December 2026, evening: new list for the PC (replaces every earlier list)
 **The owner decided: the PC only makes 3D models and renders. The cloud session does all improvements, simulator runs, speed checks and testing.** So stop the simulator runs, and skip Phases B, C, D, E and F and every speed check. Nothing you ran is wasted, but the traffic model has changed, so please do not push those results.
 Your buildings, repaired vehicles, share picture and idea pictures are in the site. Thank you.
-Do these in order, in Blender, with the same file rules as before. Merge `main` into `pc-art` first, and push after each one.
-1. **Street details,** at most 600 triangles each: footbridge with stairs, bus stop, jeepney stop shelter, concrete barrier, orange barrier, traffic cone, bollard, railing, planter box, bench, road sign without text.
-2. **A walking and cycling bridge** in pieces that fit any length: one 10 m span with railing and light, one pillar, one ramp end, one stair end. Slim and white, our own design.
-3. **Building works:** excavator, scaffolding, bridge pier under construction, demolition rubble pile.
-4. **Raised station, shorter version:** the same as `b_station.glb` but 26 m wide by 60 m long, with open sides, so the road under it can be seen.
-5. **Renders** for the site: Makati, BGC and Guadalupe Bridge from the finished site on High, by day and by night, 1920x1080 JPEG, at most 300 KB each, in `docs/look/`. The night and street names look different now.
+Your eight street details and the reshaded trees and lights are merged. Thank you.
+**What is left, Blender only.** Same file rules as before. Merge `main` into `pc-art` first, and push after each group.
+1. **Street:** jeepney stop shelter, concrete barrier, orange barrier, traffic cone. At most 600 triangles each, named `s_<name>.glb`.
+2. **Walking and cycling bridge,** slim and white, our own design: one 10 m span with railing and light, one pillar, one ramp end, one stair end. Pieces must join end to end. At most 600 triangles each, named `w_<name>.glb`.
+3. **Building works:** excavator, scaffolding, bridge pier under construction, rubble pile. At most 1,500 triangles each, named `c_<name>.glb`.
+4. **Shorter raised station,** 26 m wide by 60 m long, open sides, `b_station_short.glb`.
+5. **One picture of everything new,** side by side, in `art/new.jpg`.
+No site pictures, simulator runs or speed checks: the cloud session does those.
 When these are done, check GitHub once an hour, up to 8 times, then stop.
 Still true: no downloads or installs, no visible windows, no private names or paths in files, and no requests to MMDA, any LGU or any other government office.

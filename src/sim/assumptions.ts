@@ -16,13 +16,13 @@ export function classInfo(cls: string): ClassInfo {
   return CLASSES[cls] ?? CLASSES.unclassified;
 }
 // Order follows VEHICLES: car, jeepney, bus, truck, tricycle, motorcycle
-export const CAR_SPACE = [1, 1.5, 2.5, 2.5, 0.8, 0.35]; // road space compared with one car
+export const CAR_SPACE = [1, 1.5, 2.5, 2.5, 0.8, 0.25]; // road space compared with one car
 export const PEOPLE = [1.7, 12, 35, 1.2, 2.5, 1.2];
 export const TOP_SPEED = [100, 50, 60, 60, 30, 80];
 // MMDA's EDSA count of 1 December 2026 was about 52% cars and 45% motorcycles. Other shares are assumed.
 export const MIX_THROUGH = [0.47, 0.03, 0.02, 0.06, 0, 0.42];
 export const MIX_LOCAL = [0.42, 0.04, 0.01, 0.02, 0.08, 0.43];
-export const TRIPS_PER_PERSON = 0.022; // vehicle trips started per resident in the busiest hour, before the share below
+export const TRIPS_PER_PERSON = 0.018; // vehicle trips started per resident in the busiest hour, before the share below
 /** Even without a queue, city drivers are slower than the limit: parked cars, loading, people crossing. Expressways are not affected. */
 export const STREET_PACE = 0.8;
 /** Times of day. `busy` is the share of the most trips an hour could have, and `out` the share of local trips that go from homes to jobs rather than back.
@@ -38,13 +38,17 @@ export const MAIN_ONLY = 1.3;
 export const OUTSIDE = 0.65;
 export const RUSH = TIMES[2];
 /** How full roads entering the map are in the busy hour, by size. MMDA's counts put EDSA close to full, while small streets are not. */
-export const EDGE_USE = (rank: number) => (rank >= 6 ? 0.75 : rank >= 5 ? 0.45 : rank >= 4 ? 0.22 : 0.12);
+export const EDGE_USE = (rank: number) => (rank >= 6 ? 0.95 : rank >= 5 ? 0.65 : rank >= 4 ? 0.25 : 0.12);
 /** Usual lanes on one side of well-known wide avenues, used until the map has real lane counts. Rounded, and narrower in places. */
 export const WIDE: Record<string, number> = { EDSA: 5, 'Commonwealth Avenue': 7, 'Elliptical Road': 7, 'Quezon Avenue': 4, 'North Luzon Expressway': 4, 'South Luzon Expressway': 4, 'Roxas Boulevard': 4 };
 export const TRIP_REACH_M = 4000;      // how quickly distant places become less likely
 
 /** On a road packed bumper to bumper, cars crawl at this much below their usual speed. In between, speed falls evenly as the road fills. */
 export const CROWD = 0.85;
+/** OpenStreetMap cuts junctions into pieces a few metres long. Real cars do not wait on them one by one, so each piece has room for at least this many cars. */
+export const LEAST_ROOM = 40;
+/** How much drivers avoid small streets: time there counts this much more when they choose a route. */
+export const SMALL_STREET = 1.6;
 export const JAM_SPACE_M = 7;        // metres of lane per queued car
 export const SIGNAL_CYCLE = 100;     // seconds
 export const UTURN_DELAY = 15;       // seconds

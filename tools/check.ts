@@ -5,7 +5,7 @@ const { trips, weight } = makeDemand(map, net, f, { seed: 101, busy: w.busy, out
 const q = runQueues(f, trips, paths, weight, 36, new Set(trips.keys())), L = f.links.length, cars = new Float64Array(L), late = new Float64Array(L), mix = new Map<string, number[]>();
 // Vehicles that enter each road between 15 and 60 minutes, scaled to an hour, when traffic has built up.
 trips.forEach((t, i) => { const e = q.entered[i], p = paths[i]; if (!e || !p) return; for (let k = 0; k < p.length; k++) { if (!(e[k] >= 900 && e[k] < 3600)) continue; const l = p[k], v = (weight * 60) / 45, end = k + 1 < p.length ? e[k + 1] : t.depart + q.tripTime[i]; cars[l] += v; if (end > e[k]) late[l] += v * (end - e[k]); const n = net.pieces[f.links[l].piece].name; if (n) { const m = mix.get(n) ?? mix.set(n, new Array(6).fill(0)).get(n)!; m[t.vehicle] += v * f.links[l].len; } } });
-const known = JSON.parse(readFileSync('tools/known.json', 'utf8')) as { roads: { name: string; daily: number }[]; peak: number[] };
+const known = JSON.parse(readFileSync('tools/known.json', 'utf8')) as { roads: { name: string; daily: number; hour?: number[] }[]; peak: number[] };
 // A pretend counter: a line straight across the road every 150 metres. Everything with the road's name that crosses it is added up, main and side carriageways alike, for each direction.
 for (const name of [...new Set([...known.roads.map((k) => k.name), 'Ortigas Avenue', 'Shaw Boulevard', 'Ayala Avenue', 'North Luzon Expressway', 'South Luzon Expressway'])]) {
   const on = f.links.map((l, i) => ({ i, l, p: net.pieces[l.piece] })).filter((x) => x.p.name === name); if (!on.length) continue; const counts: number[] = [], rooms: number[] = [], lanes: number[] = []; let h = 0, km = 0; for (const { i, l } of on) { h += late[i] / 3600; km += (cars[i] * l.len) / 1000; }
@@ -18,5 +18,5 @@ for (const name of [...new Set([...known.roads.map((k) => k.name), 'Ortigas Aven
     }
   }
   counts.sort((a, b) => a - b); const at = (l: number[], q: number) => Math.round(l[Math.floor((l.length - 1) * q)]), mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length, m = mix.get(name) ?? [], tot = m.reduce((a, b) => a + b, 0), k = known.roads.find((x) => x.name === name);
-  console.log(`${name}: middle ${at(counts, 0.5)}, busy parts ${at(counts, 0.9)} vehicles an hour each way${k ? `, published about ${known.peak.map((x) => Math.round((k.daily * x) / 2)).join(' to ')}` : ''}; ${(km / h).toFixed(1)} km/h; ${mean(lanes).toFixed(1)} lanes, room ${Math.round(mean(rooms))}; cars ${Math.round((m[0] / tot) * 100)}% motorcycles ${Math.round((m[5] / tot) * 100)}%`);
+  console.log(`${name}: middle ${at(counts, 0.5)}, busy parts ${at(counts, 0.9)} vehicles an hour each way${k ? `, published about ${(k.hour ?? known.peak.map((x) => Math.round((k.daily * x) / 2))).join(' to ')}` : ''}; ${(km / h).toFixed(1)} km/h; ${mean(lanes).toFixed(1)} lanes, room ${Math.round(mean(rooms))}; cars ${Math.round((m[0] / tot) * 100)}% motorcycles ${Math.round((m[5] / tot) * 100)}%`);
 }

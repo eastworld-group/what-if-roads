@@ -20,10 +20,12 @@ export function makeDemand(map: MapData, net: Network, flow: Flow, o: DemandOpti
   // Only places joined to the main network, so every trip has a way to be made.
   const main = core(flow), canEnter = reach(flow, main, true), canLeave = reach(flow, main), large = Math.min(x1 - x0, y1 - y0) > 12000;
   const inside = nodes.filter((i) => !edge(i) && main.has(i) && flow.outOf.get(i)?.some((k) => flow.links[k].rank < 5 && !flow.links[k].uturn && flow.links[k].mask & 1));
+  // Cars arriving at the edge cannot be much more than the same road can carry over the next stretch, or they would only wait where nobody sees them. Some turn off on the way, so a little more is allowed.
+  const ahead = (k: number) => { let c = flow.capacity[k], far = flow.links[k].len, at = k; const name = net.pieces[flow.links[k].piece].name; while (name && far < 800) { const on = flow.next[at].filter((j) => net.pieces[flow.links[j].piece].name === name && flow.links[j].piece !== flow.links[at].piece); if (!on.length) break; at = on.reduce((a, b) => (flow.capacity[b] > flow.capacity[a] ? b : a)); c = Math.min(c, flow.capacity[at] * 1.4); far += flow.links[at].len; } return c; };
   const entries: Place[] = [], exits: Place[] = [];
   for (const i of nodes) {
     if (!edge(i)) continue;
-    const here = (k: number) => !net.pieces[flow.links[k].piece].far, outs = (flow.outOf.get(i) ?? []).filter(here), ins = (flow.into.get(i) ?? []).filter(here), sum = (l: number[]) => l.filter((k) => flow.links[k].rank >= 3).reduce((t, k) => t + flow.capacity[k] * EDGE_USE(flow.links[k].rank), 0);
+    const here = (k: number) => !net.pieces[flow.links[k].piece].far, outs = (flow.outOf.get(i) ?? []).filter(here), ins = (flow.into.get(i) ?? []).filter(here), sum = (l: number[]) => l.filter((k) => flow.links[k].rank >= 3).reduce((t, k) => t + ahead(k) * EDGE_USE(flow.links[k].rank), 0);
     if (new Set([...outs.map((k) => flow.links[k].to), ...ins.map((k) => flow.links[k].from)]).size > 1) continue; // only where the road leaves the map
     if (sum(outs) && canEnter.has(i)) entries.push({ node: i, w: sum(outs) }); if (sum(ins) && canLeave.has(i)) exits.push({ node: i, w: sum(ins) });
   }

@@ -1,10 +1,10 @@
 import type { Flow } from './junctions';
-import { TOP_SPEED } from './assumptions';
+import { SMALL_STREET, TOP_SPEED } from './assumptions';
 
 export const BIN = 300; // seconds in one time slice
 export interface Times { bins: number; t: Float32Array } // seconds spent on link l when entered in slice b: t[b*L+l]
 /** Large vehicles strongly prefer main roads; everyone slightly avoids small lanes. Affects choice, not measured time. */
-export const dislike = (rank: number, v: number) => (rank >= 3 ? 1 : v === 2 || v === 3 ? 3 : v === 1 ? 2 : 1.15);
+export const dislike = (rank: number, v: number) => (rank >= 3 ? 1 : v === 2 || v === 3 ? 3 : v === 1 ? 2 : SMALL_STREET);
 
 /** The network packed into flat arrays, with scratch space that is reused between searches. */
 class Graph {

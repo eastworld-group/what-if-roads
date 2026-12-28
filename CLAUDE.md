@@ -22,8 +22,8 @@ A free website sandbox. Anyone changes real Philippine roads on a real map, pres
 ## Commands
 - `npm ci`, `npm run dev`, `npm test`, `npm run build`
 - `npm run day -- mckinley 0`: one test day of a ready-made idea, no browser
-- `npm run gap -- balintawak-circle 0.45 7000`: does traffic settle, round by round
-- `npm run jam -- makati 0.45`: which roads are overloaded
+- `npm run gap -- balintawak-circle 0.7 7000`: does traffic settle, round by round
+- `npm run jam -- makati 0.7`: which roads are overloaded
 - `node tools/ask.cjs "<request>" <name> <seconds>`: try a typed request in the browser and take pictures (needs Playwright)
 
 Pushing to `main` runs the tests and publishes the site. "Download map data" is started by hand only, because it replaces the tested road files.

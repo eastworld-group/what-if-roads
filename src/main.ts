@@ -261,7 +261,13 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   }
   /** Several changes that belong together, so one Undo takes them all back. */
   const commitAll = (list: Edit[]) => { past.push(edits); future = []; edits = [...edits, ...list].slice(-200); stop(); changed(); };
-  const commit = (e: Edit) => { past.push(edits); future = []; edits = [...edits, e]; const again = tool && (isKind(tool) || tool === 'clear') ? tool : null, as = style; stop(); tool = again; if (again) style = as; changed();
+  /** The road being reshaped, if any. It keeps its number, so ramps joined to it stay joined. */
+  let reshaping: Edit | null = null;
+  const reshape = (e: Edit) => {
+    if (e.type !== 'add') return; menu.hidden = true; start(e.as ?? e.kind); reshaping = e; ({ lanes, speed } = e); oneway = !!e.oneway; chose = true; mask = e.mask ?? mask; straight = true; stops = e.pts.map((d) => ({ ...d }));
+    view.setNet(buildNetwork(map, edits.filter((q) => q !== e)), new Set(), edits.filter((q) => q !== e)); for (const k of land().hits(e.kind, e.pts.map((d) => net.proj.to(d.p)), e.lanes, true)) agreed.add(k); reroute(); sketch(); panel(); toast('Drag the dots or the road to move it. Click further to make it longer. Then press Build it.');
+  };
+  const commit = (e: Edit) => { const was = reshaping; reshaping = null; past.push(edits); future = []; edits = was && e.type === 'add' ? edits.map((q) => (q === was ? { ...e, id: was.id } : q)) : [...edits, e]; if (was && e.type === 'add') e = { ...e, id: was.id }; const again = tool && !was && (isKind(tool) || tool === 'clear') ? tool : null, as = style; stop(); tool = again; if (again) style = as; changed();
     if (e.type === 'add') noise.build(3600); else noise.once('click');
     if (e.type === 'add') { const at = e.pts.map((d) => net.proj.to(d.p)); if (HIGH.has(e.kind) && (look.tilt ?? true)) { void view.tilt(true, at, view.top).then(() => view.construct(e)); press(); } else { view.focus(at); view.construct(e); } } };
   const HIGH = new Set<Kind>(['bridge', 'skyway', 'ramp', 'path']);
@@ -285,7 +291,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   /** What a new road may join at this point. */
   const joinAt = (at: Pt, t: Kind) => view.hit(at, (p) => (t === 'path' ? p.walk : p.mask > 0 && !p.uturn) && !p.closed && !((t === 'road' || t === 'path') && (p.bridge || p.tunnel) && project(p.line, at).along > 12 && project([...p.line].reverse(), at).along > 12));
   const snapped = (at: Pt, t: Kind): DrawPt => { const q = joinAt(at, t); return q ? { p: net.proj.from(q.at), on: q.piece.key } : { p: net.proj.from(at) }; };
-  function stop() { if (tool === 'nouturn' || tool === 'moveuturn') view.setPins(pins()); tool = null; style = null; stops = []; legs = []; ghost = tip = null; chosen = null; bubble.hidden = true; if (agreed.size) { agreed = new Set(); view.cleared(gone, gone.map((k) => land().shapes[k])); } view.sketch([]); view.pick([]); view.doomed([]); }
+  function stop() { if (reshaping) { reshaping = null; view.setNet(net, new Set(), edits); view.setPins(pins()); } if (tool === 'nouturn' || tool === 'moveuturn') view.setPins(pins()); tool = null; style = null; stops = []; legs = []; ghost = tip = null; chosen = null; bubble.hidden = true; if (agreed.size) { agreed = new Set(); view.cleared(gone, gone.map((k) => land().shapes[k])); } view.sketch([]); view.pick([]); view.doomed([]); }
   const sameRoad = () => net.pieces.filter((p) => p.name === chosen!.name && p.mask > 0);
   const show = () => view.pick(!chosen ? [] : whole && chosen.name ? sameRoad() : net.pieces.filter((p) => p.key === chosen!.key));
   const start = (pick: Tool | Extra_) => { menu.hidden = true; prepare(); stop(); const as = pick in AS ? AS[pick as Extra_] : null, t = as?.tool ?? (pick as Tool); style = as ? (pick as Extra_) : null; chose = rising = false; tool = t; whole = false; dir = 1; mask = t === 'limit' ? bit('car') : t === 'skyway' ? ALL_VEHICLES & ~bit('tricycle') : ALL_VEHICLES; if (isKind(t)) { ({ lanes, speed, oneway } = BUILD[t]); if (as) ({ lanes, speed } = as); setTimeout(land); } showSlots(); if (t === 'nouturn' || t === 'moveuturn') { const all = slots(); if (!all.length) toast('No U-turn openings are mapped here.'); else if (view.zoom < 13.5) view.zoomTo(all.sort((a, b) => Math.hypot(...a.at) - Math.hypot(...b.at))[0].at); } panel(); };
@@ -332,7 +338,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   /** Click anything you added, a marker or a new road, to delete it. */
   function mineMenu(e: Edit, at: Pt, on?: string) {
     if (result || workers.length) return; if (tool) { stop(); panel(); } chosen = null;
-    menu.replaceChildren(h('div', { class: 'head' }, h('b', {}, describe(e)), iconButton('x', 'Close this menu', shut)), h('span', { class: 'soft' }, 'Part of your idea'), ...(on && e.type === 'add' && ['skyway', 'bridge'].includes(e.kind) ? ramps({ p: net.proj.from(at), on }) : []), h('button', { type: 'button', class: 'remove', onclick: () => drop(e) }, glyph('trash'), 'Delete it')); place(at);
+    menu.replaceChildren(h('div', { class: 'head' }, h('b', {}, describe(e)), iconButton('x', 'Close this menu', shut)), h('span', { class: 'soft' }, 'Part of your idea'), e.type === 'add' ? h('button', { type: 'button', onclick: () => reshape(e) }, glyph('road'), 'Change its path or make it longer') : '', ...(on && e.type === 'add' && ['skyway', 'bridge'].includes(e.kind) ? ramps({ p: net.proj.from(at), on }) : []), h('button', { type: 'button', class: 'remove', onclick: () => drop(e) }, glyph('trash'), 'Delete it')); place(at);
   }
   /** What the test says about the clicked road at this time: vehicles an hour and speed, for each direction. */
   const busyNow = (p: Piece): HTMLElement | string => {
@@ -418,7 +424,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     guide.hidden = !tool || !isKind(tool) || !!result || workers.length > 0; if (guide.hidden || !tool || !isKind(tool)) return; const key = (k: string) => h('kbd', {}, k), n = stops.length, stuck = blocked().length || wet();
     const again = () => { const t = tool, as = style; stop(); tool = t; style = as; panel(); };
     guide.replaceChildren(...(n === 0 ? [h('span', {}, tool === 'ramp' ? 'Click the skyway or bridge to start' : 'Click a road to start'), button('Done', () => { stop(); panel(); }), key('Esc')] : n === 1 ? [h('span', {}, tool === 'ramp' ? (rising ? 'Now click the road cars come from' : 'Now click the road it goes down to') : 'Now click where it should end'), button('Cancel', again), key('Esc')]
-      : [button(blocked().length && !wet() ? `Clear ${many(blocked().length)} and build` : 'Build it', () => { if (wet()) return toast('Water is in the way. Use a bridge instead.'); inWay().forEach((k) => agreed.add(k)); build(); }, { class: 'main' }), stuck ? '' : key('Enter'), button('Cancel', again), key('Esc'), h('span', { class: 'hint' }, 'Drag the road to bend it, or click further to make it longer')]));
+      : [h('span', { class: 'more' }, reshaping ? 'Drag the dots, or click to go further' : 'Not done? Keep clicking to go further'), button(blocked().length && !wet() ? `Clear ${many(blocked().length)} and build` : 'Build it', () => { if (wet()) return toast('Water is in the way. Use a bridge instead.'); inWay().forEach((k) => agreed.add(k)); build(); }, { class: 'main' }), stuck ? '' : key('Enter'), button('Cancel', again), key('Esc'), ]));
   };
   function panel() {
     stock(); hear(); steer(); meter();
@@ -437,7 +443,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     const t = tool, cancel = button(tool === 'nouturn' ? 'Done' : 'Cancel', () => { stop(); panel(); }), title = h('h2', {}, style ? AS[style].name : NAME[t]), note = (s: string) => h('p', { class: 'soft' }, s);
     if (isKind(t)) {
       const oneEnd = stops.length > 1 && (!stops[0].on || !stops[stops.length - 1].on);
-      box.replaceChildren(title, note(!stops.length ? `Press on a road and drag to where it should go. ${(style ? AS[style].tip : BUILD[t].tip)}` : stops.length === 1 ? 'Now click where it should go.' : 'Ready to build. Drag the road to bend it, or click further to make it longer.'), ...facts(t), ...(oneEnd ? [warn('An end is not on a road yet, so it will be a dead end.')] : []),
+      box.replaceChildren(title, note(!stops.length ? `Press on a road and drag to where it should go. ${(style ? AS[style].tip : BUILD[t].tip)}` : stops.length === 1 ? 'Now click where it should go.' : 'Keep clicking to go further, or drag the road to bend it. It is only built when you press Build it.'), ...facts(t), ...(oneEnd ? [warn('An end is not on a road yet, so it will be a dead end.')] : []),
         ...(t === 'ramp' ? [choice([['Down ramp', !rising, () => (rising = false)], ['On-ramp', rising, () => (rising = true)]]), h('p', { class: 'fine' }, rising ? 'Cars drive up from the road onto the skyway.' : 'Cars leave the skyway and come down to the road.')] : []),
         ...(t === 'tunnel' ? [] : [choice([['Find a way', !straight, () => { straight = false; reroute(); sketch(); }], ['Straight line', straight, () => { straight = true; reroute(); sketch(); }]])]),
         ...(t === 'path' ? [] : [h('details', { ...(more ? { open: '' } : {}), ontoggle: (ev: Event) => { more = (ev.target as HTMLDetailsElement).open; } }, h('summary', {}, `Options: ${lanes} lane${lanes > 1 ? 's' : ''}, ${speed} km/h`), stepper(oneway ? 'Lanes' : 'Lanes, both ways', lanes, '', oneway ? 1 : 2, oneway ? 1 : 2, 12, (n) => { lanes = n; reroute(); sketch(); }), stepper('Speed', speed, ' km/h', 10, 20, 100, (n) => (speed = n)),

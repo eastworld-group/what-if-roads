@@ -16,7 +16,13 @@
       "name": "EDSA",
       "daily": 443976,
       "year": 2026,
-      "source": "https://tribune.net.ph/2026/12/12/edsa-traffic-volume-nears-444000-as-christmas-rush-builds"
+      "source": "https://tribune.net.ph/2026/12/12/edsa-traffic-volume-nears-444000-as-christmas-rush-builds",
+      "hour": [
+        6000,
+        7500
+      ],
+      "note": "Per direction, as quoted in the news in 2017: capacity 6,000 and use about 7,500 an hour. The daily total of about 444,000 cannot be one place, because it would mean 1,850 cars per lane in every hour of the day.",
+      "hourSource": "https://newsinfo.inquirer.net/949839/metro-manila-traffic-to-reach-standstill-levels-in-5-years"
     },
     {
       "name": "Quezon Avenue",

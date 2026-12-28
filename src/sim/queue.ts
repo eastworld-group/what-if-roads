@@ -1,5 +1,5 @@
 import type { Trip } from './types';
-import { CAR_SPACE, CROWD, STUCK_AFTER, TOP_SPEED } from './assumptions';
+import { CAR_SPACE, CROWD, LEAST_ROOM, STUCK_AFTER, TOP_SPEED } from './assumptions';
 import type { Flow } from './junctions';
 import { BIN, type Times } from './router';
 
@@ -47,7 +47,7 @@ export function runQueues(f: Flow, trips: Trip[], paths: (number[] | null)[], we
   const entered: (Float32Array | null)[] = record ? trips.map((_, i) => (record.has(i) && paths[i] ? new Float32Array(paths[i]!.length + 1) : null)) : [];
   const lanes = Float64Array.from(f.links, (l) => l.lanes), len = Float64Array.from(f.links, (l) => l.len), { free, delay, storage, capacity } = f, top = TOP_SPEED.map((s) => s / 3.6), kind = Uint8Array.from(trips, (t) => t.vehicle);
   const h = new Events(trips.length * 2 + 1024); // value: link*2 for "front of queue may leave", or trip*2+1 for a departure
-  let squeezed = 0, finished = 0, active = 0; const room = Float64Array.from(f.storage, (s) => Math.max(s, 3 * weight)); // each simulated car stands for several real ones
+  let squeezed = 0, finished = 0, active = 0; const room = Float64Array.from(f.storage, (s) => Math.max(s, 3 * weight, LEAST_ROOM)); // each simulated car stands for several real ones
   const schedule = (q: number, t: number) => { token[q]++; pending[q] = t; h.push(t, q * 2); };
   const pending = new Float64Array(Q).fill(Infinity);
   for (let i = 0; i < T; i++) if (paths[i]?.length) { h.push(trips[i].depart, i * 2 + 1); active++; }
