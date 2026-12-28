@@ -2,6 +2,14 @@
 
 Do `docs/PC-TASKS.md` first (sounds, speed check). Then do these in order. The rules in that file still apply: branch `pc-art` only, no edits to `src/`, `tests/` or `package.json`, licences read first, results written in plain words in `docs/PC-RESULTS.md`, and a push after every item. **Never request data from MMDA, any LGU or any other government office, and do not use the FOI portal.** You may also add files in `research/`. Merge `main` into `pc-art` before each phase.
 
+## How the two sessions work together (GitHub only)
+The owner does not carry messages between sessions. GitHub is the only meeting place.
+1. **After every item:** commit, push `pc-art`, run `git fetch`, merge `origin/main` into `pc-art`, and read this file and `docs/PC-TASKS.md` again. They may have changed. Then go straight on to the next item without waiting for the owner.
+2. **To tell the cloud session something,** write it in `docs/PC-RESULTS.md` under "For the cloud session". The cloud session reads it each time it merges.
+3. **Order:** the rest of `docs/PC-TASKS.md`, then **Phase G (the 3070)**, then A, B, D, E, C, F.
+4. **When everything is done,** check GitHub for new work once an hour, up to 8 times. Then stop and tell the owner.
+5. Stop and ask the owner only when something costs money, needs an account or a password, or cannot be undone.
+
 ## What we are building, and what it needs
 A free website where anyone changes real roads in Greater Manila, presses "Test it" and sees what happens. It succeeds when a visitor
 1. **recognises the place** within seconds: this is my city;
@@ -52,3 +60,13 @@ Metro Manila must be finished before the owner decides on covering more. So this
 1. Measure how big the map files would be if they also covered Rizal (Antipolo, Cainta, Taytay), Cavite (Bacoor, Imus, Dasmariñas), Laguna (San Pedro to Calamba) and Bulacan (Meycauayan to Malolos). Use `scripts/build_map.py` and `scripts/build_tiles.py` in a copy outside the project folder. Tippecanoe needs WSL.
 2. For each province, report the number of roads, buildings, bridges and mapped building heights, the file size, and the obvious gaps in the map.
 3. List the 10 worst bottlenecks people complain about in public news, with links and coordinates. These can become ready-made ideas.
+
+## Phase G: jobs for the RTX 3070
+Run browsers headless. Headless Chrome can still use the graphics card: `chromium.launch({ headless: true, channel: 'chromium', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu'] })`. First confirm that `WEBGL_debug_renderer_info` names the RTX 3070. If it says SwiftShader, the numbers do not count.
+1. **Speed on the real card.** Latest `main`, 1920x1080, Low, Medium and High, on Makati and on Metro Manila zoomed in to Ayala, with 3D on, in day and night, with a test replay playing. Record average and worst frame time over 20 seconds, and graphics memory. Then the same with 4x processor slowdown (Chrome's CPU throttling), to stand in for an ordinary laptop.
+2. **Look check on High.** Twelve screenshots at 1920x1080 in `docs/look/` (JPEG, at most 300 KB each): Ayala, BGC, Magallanes, Guadalupe Bridge, Balintawak and Ortigas, each by day and by night. Under each, list what looks wrong: flicker, gaps between roads and bridges, floating things, wrong shadows, ugly colours.
+3. **Baked soft shading.** With Blender Cycles on the 3070 (OptiX), bake ambient occlusion into the vertex colours of every model in `public/models/` that we made. Same triangles, same file limits. Darken the colours by at most 45% in the deepest corners. Add before and after pictures in `art/`.
+4. **Building kit** from Phase A item 5, with the same baked shading. This makes the biggest difference on screen, so do it before the rest of Phase A.
+5. **Pictures for sharing.** From the site on High: `public/share.jpg` (1200x630, at most 250 KB, Makati at sunset, no text, no page buttons), and one 480x270 picture for each ready-made idea in `src/examples.ts`, named `public/ideas/<idea id>.jpg`, at most 40 KB each. Turn off the panel, dock and buttons with a small style rule while taking them.
+6. **Hero models** (Cycles for shading, at most 3,000 triangles and 150 KB each): a detailed jeepney and a detailed modern jeepney for close-up views. Our own designs, no real brands, no readable signs.
+7. **Rough shapes from pictures (optional).** TripoSR (MIT) may be used only on pictures we made ourselves in Blender or that are CC0, and only as a starting shape to rebuild by hand.
