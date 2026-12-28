@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { buildNetwork } from '../src/sim/network';
-import { openings, turnsOff } from '../src/turns';
+import { openings, sameSide, turnsOff } from '../src/turns';
 import { PLACES, inside } from '../src/places';
 import { at, fakeMap } from './helpers';
 import { bit, type Edit } from '../src/sim/types';
@@ -40,4 +40,15 @@ describe('more building tools', () => {
     expect(buildNetwork(fakeMap([{ id: 1, name: 'Thin', lanes: 2, pts: [[-900, 0], [900, 0]] }]), [{ id: 8, type: 'buslane', target: 'road:Thin' }]).warnings).toHaveLength(1);
   });
   test('they survive a share link', () => { const edits: Edit[] = [{ id: 1, type: 'roundabout', at: { p: [121.04, 14.55] }, size: 20 }, { id: 2, type: 'buslane', target: 'road:EDSA' }, { id: 3, type: 'add', kind: 'tunnel', as: 'underpass', lanes: 2, speed: 40, pts: [{ p: [121.04, 14.55] }, { p: [121.041, 14.55] }], oneway: false }]; expect(decodeIdea(encodeIdea({ area: 'mckinley', edits }))?.edits).toEqual(edits); });
+});
+
+describe('a road drawn along one side of a divided road', () => {
+  const m = fakeMap([{ id: 1, name: 'EDSA', cls: 'trunk', oneway: 1, lanes: 4, pts: [[-900, 0], [0, 0], [900, 0]] }, { id: 2, name: 'EDSA', cls: 'trunk', oneway: 1, lanes: 4, pts: [[900, 25], [0, 25], [-900, 25]] }, { id: 3, name: 'Cross', cls: 'primary', lanes: 4, pts: [[0, -900], [0, 0], [0, 25], [0, 900]] }]), net = buildNetwork(m);
+  const on = (x: number, y: number) => ({ p: at(x, y), on: net.pieces.find((p) => p.name === 'EDSA' && Math.abs(p.line[0][1] - net.proj.to(at(x, y))[1]) < 3 && (p.line[0][0] - net.proj.to(at(x, y))[0]) * (p.line[p.line.length - 1][0] - net.proj.to(at(x, y))[0]) < 0)!.key });
+  test('it follows that side, whichever way it was drawn', () => { expect(sameSide(net, [on(-300, 0), on(300, 0)])).toBe(1); expect(sameSide(net, [on(300, 0), on(-300, 0)])).toBe(-1); expect(sameSide(net, [on(300, 25), on(-300, 25)])).toBe(1); expect(sameSide(net, [on(-300, 0), on(300, 25)])).toBe(0); });
+  test('it never touches the other side', () => {
+    const e: Edit = { id: 5, type: 'add', kind: 'tunnel', as: 'underpass', lanes: 2, speed: 40, oneway: true, pts: [on(-300, 0), on(300, 0)] }, after = buildNetwork(m, [e]); expect(after.pieces.some((p) => p.key === 'j5')).toBe(false); const u = after.pieces.filter((p) => p.key === 'n5'); expect(u).toHaveLength(1); expect(u[0].dir).toBe(1);
+    expect(buildNetwork(m, [{ ...e, oneway: false }]).pieces.some((p) => p.key === 'j5')).toBe(true);
+  });
+  test('drivers can turn back beyond the edge of the map', () => { const edge = buildNetwork(fakeMap([{ id: 1, name: 'EDSA', cls: 'trunk', oneway: 1, lanes: 4, pts: [[-900, 0], [900, 0]] }, { id: 2, name: 'EDSA', cls: 'trunk', oneway: 1, lanes: 4, pts: [[900, 25], [-900, 25]] }], 900)); expect(edge.pieces.filter((p) => p.far)).toHaveLength(2); expect(edge.links.filter((l) => l.uturn).every((l) => l.len === 2400)).toBe(true); });
 });

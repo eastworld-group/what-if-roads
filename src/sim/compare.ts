@@ -1,5 +1,5 @@
 import type { Edit, MapData, Trip } from './types';
-import { PEOPLE } from './assumptions';
+import { PEOPLE, REAL_CHANGE } from './assumptions';
 import { carry, rounds, type Assignment } from './assign';
 import { runQueues } from './queue';
 import { makeDemand } from './demand';
@@ -78,7 +78,7 @@ export class Today {
 }
 
 /** How things look partway through a test, while drivers are still finding new routes. */
-export interface Live { round: number; gap: number; before: number; after: number; scene?: Scene }
+export interface Live { round: number; gap: number; before: number; after: number; /** Share of trips that can no longer be made. They are left out of both times, so losing them never looks like an improvement. */ blocked?: number; scene?: Scene }
 /** Average minutes for each person, over trips that could be made. */
 const minutes = (trips: Trip[], time: Float64Array) => { let t = 0, w = 0; trips.forEach((q, i) => { if (!Number.isNaN(time[i])) { t += time[i] * PEOPLE[q.vehicle]; w += PEOPLE[q.vehicle]; } }); return w ? t / w / 60 : 0; };
 /** Traffic without any changes, to show as soon as a map opens. */
@@ -98,7 +98,7 @@ export function* trial(map: MapData, edits: Edit[], o: DayOptions, progress: (sh
   trips.forEach((t, i) => { if (!shift.has(i)) { where[i] = riders.length; if (record?.has(i)) rec1!.add(riders.length); riders.push(t); } });
   const kept = { ...usual.habit, paths: usual.habit.paths.filter((_, i) => where[i] >= 0) };
   const run = rounds(f1, riders, weight, BINS, seed, { start: carry(kept, riders, net0, f0, net1, f1), record: rec1, onRound: tell(1, 'with your idea'), live }); let b: Assignment;
-  for (;;) { const r = run.next(); if (r.done) { b = r.value; break; } yield live ? { round: r.value.k, gap: r.value.gap, before: normal, after: minutes(riders, r.value.out.tripTime), scene: rec1 && scene(f1, { ...r.value.out, paths: r.value.paths }, riders, weight) } : null; }
+  for (;;) { const r = run.next(); if (r.done) { b = r.value; break; } const now = r.value.out.tripTime, lost = trips.map((_, i) => where[i] >= 0 && Number.isNaN(now[where[i]]) && !Number.isNaN(usual.tripTime[i])), n = lost.filter(Boolean).length; yield live ? { round: r.value.k, gap: r.value.gap, before: n ? minutes(trips, usual.tripTime.map((t, i) => (lost[i] ? NaN : t))) : normal, after: minutes(riders, now), blocked: n / trips.length, scene: rec1 && scene(f1, { ...r.value.out, paths: r.value.paths }, riders, weight) } : null; }
   const a = today.after(b.rounds, tell(2, 'checking against today'));
   const fresh = f1.links.map((l) => net1.pieces[l.piece].isNew && net1.pieces[l.piece].mask > 0);
   const sum: Sums = { users: 0, ub: 0, ua: 0, b: 0, a: 0, w: 0, faster: 0, slower: 0, n: 0, all: 0, blocked: 0, switched: shift.size * weight, unfinished: (a.unfinished + b.unfinished) / (2 * trips.length), squeezed: a.squeezed + b.squeezed };
@@ -122,7 +122,7 @@ export function summarise(days: Day[]): Result {
   days = [...days].sort((p, q) => p.index - q.index);
   const total = (k: keyof Sums) => days.reduce((t, d) => t + d.sum[k], 0), n = days.length, changes = days.map((d) => (d.sum.b ? ((d.sum.a - d.sum.b) / d.sum.b) * 100 : 0));
   const change = ((total('a') - total('b')) / total('b')) * 100, low = Math.min(...changes), high = Math.max(...changes), blocked = total('blocked') / total('all'), settled = days.every((d) => d.settled);
-  const verdict = blocked > 0.01 ? 'blocked' : !settled ? 'unsure' : change < -2 && high < 0 ? 'better' : change > 2 && low > 0 ? 'worse' : Math.abs(change) <= 2 && high - low < 6 ? 'same' : 'unsure';
+  const verdict = blocked > 0.01 ? 'blocked' : !settled ? 'unsure' : change < -REAL_CHANGE && high < 0 ? 'better' : change > REAL_CHANGE && low > 0 ? 'worse' : Math.abs(change) <= REAL_CHANGE && high - low < 6 ? 'same' : 'unsure';
   const hours = new Map<string, number>(); for (const d of days) for (const [k, h] of d.hours) hours.set(k, (hours.get(k) ?? 0) + h / n);
   const by = days[0].by.map((q, v) => days.reduce((t, d) => ({ v, before: t.before + d.by[v].before, after: t.after + d.by[v].after, n: t.n + d.by[v].n }), { ...q, before: 0, after: 0, n: 0 }));
   return { ...days.find((d) => d.scenes)!.scenes!, report: {

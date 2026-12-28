@@ -29,11 +29,13 @@ export const STREET_PACE = 0.8;
  *  The evening rush was set so that cars on the road average near the 15 to 19 km/h published for Manila's rush hour in 2025 (check it with npm run pace). The other hours are guesses beside it. */
 export interface When { id: string; name: string; at: string; busy: number; out: number; sky: 'day' | 'sunset' | 'night' }
 export const TIMES: When[] = [
-  { id: 'morning', name: 'Morning rush', at: '7 AM', busy: 0.65, out: 0.8, sky: 'day' }, { id: 'noon', name: 'Midday', at: '12 noon', busy: 0.46, out: 0.5, sky: 'day' },
-  { id: 'evening', name: 'Evening rush', at: '6 PM', busy: 0.68, out: 0.25, sky: 'sunset' }, { id: 'late', name: 'Late evening', at: '10 PM', busy: 0.25, out: 0.2, sky: 'night' }, { id: 'midnight', name: 'Midnight', at: '12 midnight', busy: 0.07, out: 0.35, sky: 'night' },
+  { id: 'morning', name: 'Morning rush', at: '7 AM', busy: 0.66, out: 0.8, sky: 'day' }, { id: 'noon', name: 'Midday', at: '12 noon', busy: 0.46, out: 0.5, sky: 'day' },
+  { id: 'evening', name: 'Evening rush', at: '6 PM', busy: 0.7, out: 0.25, sky: 'sunset' }, { id: 'late', name: 'Late evening', at: '10 PM', busy: 0.25, out: 0.2, sky: 'night' }, { id: 'midnight', name: 'Midnight', at: '12 midnight', busy: 0.07, out: 0.35, sky: 'night' },
 ];
 /** The map of all Metro Manila has main roads only, so they also carry trips that small streets would take. */
 export const MAIN_ONLY = 1.3;
+/** Towns outside Metro Manila get a lighter rush hour. This is a guess. */
+export const OUTSIDE = 0.65;
 export const RUSH = TIMES[2];
 /** How full roads entering the map are in the busy hour, by size. MMDA's counts put EDSA close to full, while small streets are not. */
 export const EDGE_USE = (rank: number) => (rank >= 6 ? 0.75 : rank >= 5 ? 0.45 : rank >= 4 ? 0.22 : 0.12);
@@ -46,6 +48,10 @@ export const CROWD = 0.85;
 export const JAM_SPACE_M = 7;        // metres of lane per queued car
 export const SIGNAL_CYCLE = 100;     // seconds
 export const UTURN_DELAY = 15;       // seconds
+/** Changes that should do nothing still move the result by about 1% on a test day, so a difference below this many percent is not called better or worse. */
+export const REAL_CHANGE = 3;
+export const JUNCTION_M = 60;        // lights this close together, along the way driven, belong to one junction
+export const TURN_BEYOND = 2400;     // metres driven to turn back past the edge of the map
 export const UTURN_CAPACITY = 450;   // cars an hour
 export const LEFT_TURN = 5, RIGHT_TURN = 2;
 export const STUCK_AFTER = 180;      // seconds before a fully blocked vehicle squeezes through

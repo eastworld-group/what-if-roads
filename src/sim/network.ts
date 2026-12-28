@@ -1,5 +1,5 @@
 import { ALL_VEHICLES, bit, type Edit, type MapData, type Pt, type Target } from './types';
-import { PATH_CLASSES, classInfo, WIDE, STREET_PACE } from './assumptions';
+import { PATH_CLASSES, classInfo, WIDE, STREET_PACE, TURN_BEYOND } from './assumptions';
 import { inside, placeNamed } from '../places';
 import { oneWayPlan } from './grid';
 import { Projection, bearing, angleDiff, crossing, cutLine, dist, lineLength, project, smooth } from './geo';
@@ -8,7 +8,7 @@ import { Projection, bearing, angleDiff, crossing, cutLine, dist, lineLength, pr
 export interface Piece {
   key: string; way: number; a: number; b: number; line: Pt[]; name: string | null; cls: string; dir: number;
   lanes: number; speed: number; mask: number; walk: boolean; bridge: boolean; tunnel: boolean; layer: number;
-  signals: number[]; isNew: boolean; uturn: boolean; closed: boolean; /** The map has no lane count here, so a typical one is used. */ guess?: boolean; /** Only for buses and jeepneys. */ bus?: boolean;
+  signals: number[]; isNew: boolean; uturn: boolean; closed: boolean; /** The map has no lane count here, so a typical one is used. */ guess?: boolean; /** Only for buses and jeepneys. */ bus?: boolean; /** A way back beyond the edge of the map, this many metres long. It is never drawn. */ far?: number;
 }
 export interface Link { piece: number; from: number; to: number; back: boolean; len: number; lanes: number; speed: number; mask: number; rank: number; uturn: boolean }
 export interface Network {
@@ -198,7 +198,7 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
 
   // On a divided road the tapped point is on one side only. Join the other side too, or half the traffic could never use the new road.
   for (const e of edits) {
-    if (e.type !== 'add' || e.kind === 'path' || e.kind === 'ramp') continue;
+    if (e.type !== 'add' || e.kind === 'path' || e.kind === 'ramp' || e.oneway) continue; // a one-way road stays on the side it was drawn on
     for (const d of [e.pts[0], e.pts[e.pts.length - 1]]) {
       const at = proj.to(d.p), here = d.on ? nearest(at, (q) => q.key === d.on) : null;
       if (!here || here.away > 30 || !here.piece.dir) continue;
@@ -310,10 +310,17 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
   }
 
   pieces = pieces.filter((p) => p.a !== p.b || lineLength(p.line) > 1);
+  // Where a divided road leaves the map, drivers can still turn back at a later U-turn we cannot see. Without this, closing the last U-turn on the map would seem to trap everyone.
+  {
+    const [x0, y0] = proj.to([map.bbox[1], map.bbox[0]]), [x1, y1] = proj.to([map.bbox[3], map.bbox[2]]), rim = (n: number) => { const [x, y] = xy[n]; return x < x0 + 60 || x > x1 - 60 || y < y0 + 60 || y > y1 - 60; }, outs = new Set<number>(), ins = new Set<number>(), road = pieces.filter((p) => p.mask > 0 && !p.closed);
+    for (const p of road) { if (p.dir >= 0) { outs.add(p.a); ins.add(p.b); } if (p.dir <= 0) { outs.add(p.b); ins.add(p.a); } }
+    const one = road.filter((p) => p.dir !== 0 && p.name && classInfo(p.cls).rank >= 3 && !p.cls.startsWith('motorway')) /* nobody turns back on an expressway */, leaves = one.flatMap((p) => { const n = p.dir > 0 ? p.b : p.a; return rim(n) && !outs.has(n) ? [{ p, n }] : []; }), comes = one.flatMap((p) => { const n = p.dir > 0 ? p.a : p.b; return rim(n) && !ins.has(n) ? [{ p, n }] : []; });
+    leaves.forEach(({ p, n }, i) => { const back = comes.filter((c) => c.p.name === p.name && dist(xy[c.n], xy[n]) < 800).sort((a, b) => dist(xy[a.n], xy[n]) - dist(xy[b.n], xy[n]))[0]; if (back) pieces.push({ ...p, key: `o${i}`, way: -0.25, a: n, b: back.n, line: [xy[n], xy[back.n]], dir: 1, lanes: 1, speed: 25, cls: 'service', mask: p.mask & back.p.mask, walk: false, signals: [], isNew: false, uturn: true, guess: false, far: TURN_BEYOND }); });
+  }
   const links: Link[] = [];
   pieces.forEach((p, i) => {
     if (p.closed || !p.mask) return;
-    const len = Math.max(1, lineLength(p.line)), base = { piece: i, len, speed: p.cls.startsWith('motorway') ? p.speed : p.speed * STREET_PACE, mask: p.mask, rank: classInfo(p.cls).rank, uturn: p.uturn };
+    const len = p.far ?? Math.max(1, lineLength(p.line)), base = { piece: i, len, speed: p.cls.startsWith('motorway') ? p.speed : p.speed * STREET_PACE, mask: p.mask, rank: classInfo(p.cls).rank, uturn: p.uturn };
     const lanes = p.dir === 0 ? Math.max(1, p.lanes / 2) : p.lanes;
     if (p.dir >= 0) links.push({ ...base, from: p.a, to: p.b, back: false, lanes });
     if (p.dir <= 0) links.push({ ...base, from: p.b, to: p.a, back: true, lanes });

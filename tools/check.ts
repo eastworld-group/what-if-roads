@@ -1,0 +1,22 @@
+// Road by road: vehicles an hour on each side in the test, to hold against published counts in tools/known.json. npm run check -- <area> [time of day] [rounds]
+import { readFileSync } from 'fs'; import { openMap, VEHICLES } from '../src/sim/types'; import { buildNetwork } from '../src/sim/network'; import { buildFlow } from '../src/sim/junctions'; import { makeDemand } from '../src/sim/demand'; import { rounds } from '../src/sim/assign'; import { TIMES, RUSH } from '../src/sim/assumptions'; import { crossing, cutLine, lineLength } from '../src/sim/geo'; import type { Pt } from '../src/sim/types'; import { runQueues } from '../src/sim/queue';
+const [, , area, time, last] = process.argv, w = TIMES.find((x) => x.id === time) ?? RUSH, map = openMap(JSON.parse(readFileSync(`public/data/${area}.json`, 'utf8'))), net = buildNetwork(map), f = buildFlow(net), large = map.detail === 'major';
+const { trips, weight } = makeDemand(map, net, f, { seed: 101, busy: w.busy, out: w.out, hours: 1, maxTrips: large ? 24000 : 7000 }), it = rounds(f, trips, weight, 36, 101, { rounds: +(last ?? 10), target: 0.05 }); let r = it.next(), paths = null as any; while (!r.done) { paths = r.value.paths; r = it.next(); }
+const q = runQueues(f, trips, paths, weight, 36, new Set(trips.keys())), L = f.links.length, cars = new Float64Array(L), late = new Float64Array(L), mix = new Map<string, number[]>();
+// Vehicles that enter each road between 15 and 60 minutes, scaled to an hour, when traffic has built up.
+trips.forEach((t, i) => { const e = q.entered[i], p = paths[i]; if (!e || !p) return; for (let k = 0; k < p.length; k++) { if (!(e[k] >= 900 && e[k] < 3600)) continue; const l = p[k], v = (weight * 60) / 45, end = k + 1 < p.length ? e[k + 1] : t.depart + q.tripTime[i]; cars[l] += v; if (end > e[k]) late[l] += v * (end - e[k]); const n = net.pieces[f.links[l].piece].name; if (n) { const m = mix.get(n) ?? mix.set(n, new Array(6).fill(0)).get(n)!; m[t.vehicle] += v * f.links[l].len; } } });
+const known = JSON.parse(readFileSync('tools/known.json', 'utf8')) as { roads: { name: string; daily: number }[]; peak: number[] };
+// A pretend counter: a line straight across the road every 150 metres. Everything with the road's name that crosses it is added up, main and side carriageways alike, for each direction.
+for (const name of [...new Set([...known.roads.map((k) => k.name), 'Ortigas Avenue', 'Shaw Boulevard', 'Ayala Avenue', 'North Luzon Expressway', 'South Luzon Expressway'])]) {
+  const on = f.links.map((l, i) => ({ i, l, p: net.pieces[l.piece] })).filter((x) => x.p.name === name); if (!on.length) continue; const counts: number[] = [], rooms: number[] = [], lanes: number[] = []; let h = 0, km = 0; for (const { i, l } of on) { h += late[i] / 3600; km += (cars[i] * l.len) / 1000; }
+  for (const x of on) {
+    if (x.p.cls.endsWith('_link')) continue; const len = lineLength(x.p.line);
+    for (let at = Math.min(75, len / 2); at < len; at += 150) {
+      const a = cutLine(x.p.line, Math.max(0, at - 2))[2], b = cutLine(x.p.line, Math.min(len, at + 2))[2], d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d < 1) continue; const back = x.l.back ? -1 : 1, ux = ((b[0] - a[0]) / d) * back, uy = ((b[1] - a[1]) / d) * back, m: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], c: Pt = [m[0] - uy * 70, m[1] + ux * 70], e: Pt = [m[0] + uy * 70, m[1] - ux * 70];
+      let sum = 0, room = 0, n = 0, wide = 0; for (const y of on) for (let k = 1; k < y.p.line.length; k++) { const [q0, q1] = [y.p.line[k - 1], y.p.line[k]], way = ((q1[0] - q0[0]) * ux + (q1[1] - q0[1]) * uy) * (y.l.back ? -1 : 1); if (way > 0 && crossing(c, e, q0, q1)) { sum += cars[y.i]; room += f.capacity[y.i]; wide += y.l.lanes; n++; break; } }
+      if (n) for (let k = 0; k < Math.max(1, Math.round(6 / n)); k++) { counts.push(sum); rooms.push(room); lanes.push(wide); }
+    }
+  }
+  counts.sort((a, b) => a - b); const at = (l: number[], q: number) => Math.round(l[Math.floor((l.length - 1) * q)]), mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length, m = mix.get(name) ?? [], tot = m.reduce((a, b) => a + b, 0), k = known.roads.find((x) => x.name === name);
+  console.log(`${name}: middle ${at(counts, 0.5)}, busy parts ${at(counts, 0.9)} vehicles an hour each way${k ? `, published about ${known.peak.map((x) => Math.round((k.daily * x) / 2)).join(' to ')}` : ''}; ${(km / h).toFixed(1)} km/h; ${mean(lanes).toFixed(1)} lanes, room ${Math.round(mean(rooms))}; cars ${Math.round((m[0] / tot) * 100)}% motorcycles ${Math.round((m[5] / tot) * 100)}%`);
+}

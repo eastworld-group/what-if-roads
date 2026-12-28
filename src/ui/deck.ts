@@ -241,6 +241,8 @@ export class DeckLayer implements gl.CustomLayerInterface {
     const red = new Shape(); red.lamp = 1.6; for (const y of [-0.6, 0.6]) red.quad([-2.3, y - 0.18, 0.6], [-2.3, y + 0.18, 0.6], [-2.3, y + 0.18, 0.9], [-2.3, y - 0.18, 0.9], '#ff2a1a'); this.tails = this.many(red.mesh().geometry, new THREE.MeshBasicMaterial({ color: '#ff3a26', side: THREE.DoubleSide }), LAMPLIT);
     this.night.push(this.beams, this.tails); this.setMood(this.mood);
   }
+  /** Real length of a vehicle in metres, so queues leave the right room. */
+  long(v: number, seed: number) { return (this.build[lookOf(v, seed)]?.[0] ?? 2.3) * 2; }
   /** Places vehicles. An empty list hides them all. */
   cars(list: Car[]) {
     if (!list.length && !this.busy) return; this.busy = list.length > 0; const at = new THREE.Matrix4(), lamp = new THREE.Matrix4(), turn = new THREE.Matrix4(), size = new THREE.Vector3(), dark = shine.value > 0.4, all = [...this.light, ...this.full]; for (const f of all) f.count = 0; let n = 0;
