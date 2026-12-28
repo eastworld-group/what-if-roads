@@ -38,7 +38,7 @@ All settled (gap under 0.05). The order makes sense to a planner: a roundabout c
 4. **Trains and stations were missing** from the 3D view.
 5. **Number coding** can be lifted or made stricter.
 6. **Jeepneys stop** on their real routes and take part of the kerb lane. Loading bays give it back.
-7. **Longer green** for one road at its lights. The 100-second cycle itself is still the same everywhere.
+7. **Longer green** for one road at its lights, and a **timer** that sets the green seconds at any light. Lights nobody has set still use a 100-second round.
 
 8. **A game** with a budget, support, goals and 3% more traffic each year. It can be played in Makati and Ortigas, where strong plans within the budget reached A+: trips 17.5% and 13.3% shorter.
 9. **The printed report** now has hours saved, road grades, and what a licensed engineer still has to do.

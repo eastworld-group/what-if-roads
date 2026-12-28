@@ -5,14 +5,17 @@ import { oneWayPlan } from './grid';
 import { Projection, bearing, angleDiff, crossing, cutLine, dist, lineLength, project, smooth } from './geo';
 
 /** A stretch of road between two junctions. Direction 1 follows the line, -1 is against it, 0 is two-way. */
+/** Lights this close together, in metres, work as one. */
+export const LIGHT_M = 45;
+export interface Timer { main: number; side: number; road: string | null }
 export interface Piece {
   key: string; way: number; a: number; b: number; line: Pt[]; name: string | null; cls: string; dir: number;
   lanes: number; speed: number; mask: number; walk: boolean; bridge: boolean; tunnel: boolean; layer: number;
-  signals: number[]; isNew: boolean; uturn: boolean; closed: boolean; /** The map has no lane count here, so a typical one is used. */ guess?: boolean; /** Only for buses and jeepneys. */ bus?: boolean; /** Jeepney routes that stop along this road, in each direction. */ jeeps?: number; /** Gets more green time. */ green?: boolean; /** A way back beyond the edge of the map, this many metres long. It is never drawn. */ far?: number;
+  signals: number[]; isNew: boolean; uturn: boolean; closed: boolean; /** The map has no lane count here, so a typical one is used. */ guess?: boolean; /** Only for buses and jeepneys. */ bus?: boolean; /** Jeepney routes that stop along this road, in each direction. */ jeeps?: number; /** Gets more green time. */ green?: boolean; /** Green seconds at a light along it, away from a junction. */ timer?: Timer; /** A way back beyond the edge of the map, this many metres long. It is never drawn. */ far?: number;
 }
 export interface Link { piece: number; from: number; to: number; back: boolean; len: number; lanes: number; speed: number; mask: number; rank: number; uturn: boolean }
 export interface Network {
-  proj: Projection; xy: Pt[]; signal: Set<number>; uturnNodes: Set<number>; pieces: Piece[]; links: Link[];
+  proj: Projection; xy: Pt[]; signal: Set<number>; /** Lights with their own green seconds. */ timers: Map<number, Timer>; uturnNodes: Set<number>; pieces: Piece[]; links: Link[];
   restrictions: MapData['restrictions']; warnings: string[];
   /** Metres of street made one-way by an "everything one-way" change, and metres that had to stay two-way. */
   plan: { made: number; kept: number };
@@ -216,7 +219,7 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
   const plan = { made: 0, kept: 0 }, rounds: { id: number; at: Pt; size: number }[] = [];
   const select = (t: Target) => (t.startsWith('in:') ? within(t) : pieces.filter((p) => (t.startsWith('road:') ? p.name === t.slice(5) && p.mask > 0 : p.key === t)));
   for (const e of edits) {
-    if (e.type === 'add' || e.type === 'uturn' || e.type === 'block' || e.type === 'light' || e.type === 'ban' || e.type === 'clear' || e.type === 'roundabout' || e.type === 'buslane' || e.type === 'bays' || e.type === 'green' || e.type === 'coding') continue;
+    if (e.type === 'add' || e.type === 'uturn' || e.type === 'block' || e.type === 'light' || e.type === 'ban' || e.type === 'clear' || e.type === 'roundabout' || e.type === 'buslane' || e.type === 'bays' || e.type === 'green' || e.type === 'coding' || e.type === 'timer') continue;
     const hit = select(e.target);
     if (!hit.length) { warnings.push('One change points to a road that is no longer on this map, so it was skipped.'); continue; }
     if (e.type === 'close') for (const p of hit) p.closed = true;
@@ -284,7 +287,7 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
 
   for (const e of edits) if (e.type === 'bays' || e.type === 'green') { let n = 0; for (const p of select(e.target)) { if (p.closed || p.uturn) continue; if (e.type === 'green') { p.green = true; n++; } else if (p.jeeps) { p.jeeps = 0; n++; } } if (!n) warnings.push(e.type === 'bays' ? 'No jeepney route is mapped on that road, so loading bays change nothing there.' : 'That road could not get more green time.'); }
 
-  const bans: MapData['restrictions'] = [];
+  const bans: MapData['restrictions'] = [], timers = new Map<number, Timer>();
   for (const e of edits) {
     if (e.type === 'block') {
       const hit = nearest(proj.to(e.at.p), (q) => q.key === e.at.on);
@@ -296,8 +299,8 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
     } else if (e.type === 'light') {
       const at = proj.to(e.at.p);
       if (!e.on) {
-        let n = 0; for (const s of [...signal]) if (dist(xy[s], at) < 45) { signal.delete(s); n++; }
-        for (const p of pieces) if (p.signals.length) { const keep = p.signals.filter((s) => dist(cutLine(p.line, s)[2], at) >= 45); n += p.signals.length - keep.length; p.signals = keep; }
+        let n = 0; for (const s of [...signal]) if (dist(xy[s], at) < LIGHT_M) { signal.delete(s); n++; }
+        for (const p of pieces) if (p.signals.length) { const keep = p.signals.filter((s) => dist(cutLine(p.line, s)[2], at) >= LIGHT_M); n += p.signals.length - keep.length; p.signals = keep; }
         if (!n) warnings.push('There is no traffic light mapped at that spot, so nothing was removed.');
         continue;
       }
@@ -309,6 +312,12 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
       for (const p of a) for (const q of b) for (const via of [p.a, p.b]) if (p !== q && (via === q.a || via === q.b)) { bans.push({ from: p.way, via, to: q.way, rule: 'no_turn' }); n++; }
       if (!n) warnings.push('Those two roads do not meet, so the turn ban does nothing.');
     }
+  }
+
+  // After every light is in place or gone, so a new light can have its own seconds too.
+  for (const e of edits) if (e.type === 'timer') {
+    const at = proj.to(e.at.p), t: Timer = { main: e.main, side: e.side, road: e.road }; let n = 0; for (const s of signal) if (dist(xy[s], at) < LIGHT_M) { timers.set(s, t); n++; }
+    for (const p of pieces) if (p.signals.some((s) => dist(cutLine(p.line, s)[2], at) < LIGHT_M)) { p.timer = t; n++; } if (!n) warnings.push('There is no traffic light at one of the spots with a timer, so it does nothing.');
   }
 
   pieces = pieces.filter((p) => p.a !== p.b || lineLength(p.line) > 1);
@@ -327,5 +336,5 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
     if (p.dir >= 0) links.push({ ...base, from: p.a, to: p.b, back: false, lanes });
     if (p.dir <= 0) links.push({ ...base, from: p.b, to: p.a, back: true, lanes });
   });
-  return { proj, xy, signal, uturnNodes, pieces, links, restrictions: [...map.restrictions, ...bans], warnings, plan, rounds };
+  return { proj, xy, signal, timers, uturnNodes, pieces, links, restrictions: [...map.restrictions, ...bans], warnings, plan, rounds };
 }

@@ -53,6 +53,8 @@ export type Edit =
   | { id: number; type: 'clear'; box: [number, number, number, number] }
   | { id: number; type: 'block'; at: DrawPt }
   | { id: number; type: 'light'; at: DrawPt; on: boolean }
+  /** Green seconds at a traffic light: for the biggest road, and for each other road or for people crossing. */
+  | { id: number; type: 'timer'; at: DrawPt; main: number; side: number; /** Name of the biggest road there. */ road: string | null }
   | { id: number; type: 'ban'; from: Target; to: Target }
   | { id: number; type: 'speed'; target: Target; speed: number }
   | { id: number; type: 'lanes'; target: Target; lanes: number }

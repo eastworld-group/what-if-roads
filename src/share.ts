@@ -34,6 +34,7 @@ export function decodeIdea(code: string): Idea | null {
         case 'uturn': return { id, type: 'uturn', at: pt(e.at) };
         case 'block': return { id, type: 'block', at: pt(e.at) };
         case 'light': return { id, type: 'light', at: pt(e.at), on: !!e.on };
+        case 'timer': return { id, type: 'timer', at: pt(e.at), main: int(e.main, 5, 180), side: int(e.side, 5, 180), road: e.road === null || e.road === undefined ? null : text(e.road) };
         case 'ban': return { id, type: 'ban', from: text(e.from), to: text(e.to) };
         case 'speed': return { id, type: 'speed', target: text(e.target), speed: int(e.speed, 5, 120) };
         case 'clear': { const b = (e.box as unknown[]).map((v) => { if (typeof v !== 'number' || Math.abs(v) > 180) throw new Error('bad place'); return v; }); if (b.length !== 4) throw new Error('bad place'); return { id, type: 'clear', box: b as [number, number, number, number] }; }

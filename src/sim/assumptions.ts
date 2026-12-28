@@ -62,6 +62,8 @@ export const JEEPS_PER_ROUTE = 10;     // jeepneys an hour in one direction for 
 export const kerbLoss = (routes: number) => (routes > 0 ? Math.min(1, 0.1 + (14.4 * Math.min(250, routes * JEEPS_PER_ROUTE)) / 3600) : 0);
 /** Number coding keeps cars with two of the ten last digits off the road each weekday. The odd-even rule would keep half of them off. */
 export const CODED = 0.2, ODD_EVEN = 0.5;
+/** Seconds lost at each change of light: yellow, and a moment when all sides have red. */
+export const CHANGE_S = 5;
 export const SIGNAL_CYCLE = 100;     // seconds
 export const UTURN_DELAY = 15;       // seconds
 /** Changes that should do nothing still move the result by about 1% on a test day, so a difference below this many percent is not called better or worse. */

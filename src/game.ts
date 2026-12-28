@@ -11,7 +11,7 @@ export const busier = (g: Game | null) => (g ? GROWTH ** (Math.min(g.year, FIRST
 
 /** Millions of pesos for each lane, each kilometre. */
 const LANE: Record<Kind, number> = { road: 60, bridge: 300, skyway: 400, tunnel: 800, ramp: 300, path: 150 };
-const EACH: Partial<Record<Edit['type'], number>> = { light: 10, roundabout: 40, uturn: 15, block: 1, ban: 1, clear: 0, coding: 0 }, KM: Partial<Record<Edit['type'], number>> = { buslane: 15, bays: 40, green: 5, speed: 1, oneway: 5, limit: 2, close: 2 };
+const EACH: Partial<Record<Edit['type'], number>> = { timer: 1, light: 10, roundabout: 40, uturn: 15, block: 1, ban: 1, clear: 0, coding: 0 }, KM: Partial<Record<Edit['type'], number>> = { buslane: 15, bays: 40, green: 5, speed: 1, oneway: 5, limit: 2, close: 2 };
 const HOME = 6;
 const roads = (net: Network, t: string): Piece[] => net.pieces.filter((p) => p.mask > 0 && !p.isNew && !p.uturn && (t.startsWith('in:') ? true : t.startsWith('road:') ? p.name === t.slice(5) : p.key === t));
 /** The game price of one change, in millions. `net` is the map without changes. */

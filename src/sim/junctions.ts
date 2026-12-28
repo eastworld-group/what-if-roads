@@ -1,4 +1,4 @@
-import { classInfo, kerbLoss, LEFT_TURN, RIGHT_TURN, SIGNAL_CYCLE, UTURN_CAPACITY, UTURN_DELAY, JUNCTION_M } from './assumptions';
+import { CHANGE_S, classInfo, kerbLoss, LEFT_TURN, RIGHT_TURN, SIGNAL_CYCLE, UTURN_CAPACITY, UTURN_DELAY, JUNCTION_M } from './assumptions';
 import type { Link, Network } from './network';
 import type { Pt } from './types';
 import { angleDiff, bearing } from './geo';
@@ -7,6 +7,8 @@ import { angleDiff, bearing } from './geo';
 export interface Flow {
   xy: Pt[]; links: Link[]; free: Float64Array; capacity: Float64Array; storage: Float64Array; delay: Float64Array;
   next: number[][]; turn: number[][]; outOf: Map<number, number[]>; into: Map<number, number[]>;
+  /** Green seconds for each group of roads at a light, longest first, and the whole round. */
+  greens: Map<number, { names: string[]; seconds: number }[]>;
 }
 const JAM = 7;
 
@@ -29,6 +31,7 @@ export function buildFlow(net: Network): Flow {
       Math.max(0.35 * l.lanes, l.lanes - kerbLoss(pieces[l.piece].jeeps ?? 0)) * classInfo(pieces[l.piece].cls).perLane;
     if (l.uturn) delay[i] = UTURN_DELAY; if (pieces[l.piece].far) storage[i] = 1e6;
   });
+  const greens: Flow['greens'] = new Map();
   const signalAtEnd = (i: number) => net.signal.has(links[i].to);
   // A big junction is many short links. Whoever already passed its light does not stop again for the other lights, or give way, until they are out on the other side.
   const past = new Uint8Array(L);
@@ -54,8 +57,11 @@ export function buildFlow(net: Network): Flow {
           if (g) g.w = Math.max(g.w, w); else groups.push({ dir: tail[j], w });
         }
         const mine = groups.find((q) => Math.abs(Math.sin(angleDiff(q.dir, tail[i]))) < 0.6)!;
-        const share = signalAtEnd(i) && groups.length > 1 ? 0.9 * Math.max(0.22, mine.w / groups.reduce((s, q) => s + q.w, 0)) : 0.6;
-        capacity[i] *= share; delay[i] += 0.5 * SIGNAL_CYCLE * (1 - share) ** 2;
+        const several = signalAtEnd(i) && groups.length > 1, timer = signalAtEnd(i) ? net.timers.get(node) : pieces[l.piece].timer, named = (g: { dir: number }) => ins.some((j) => pieces[links[j].piece].name === timer?.road && Math.abs(Math.sin(angleDiff(g.dir, tail[j]))) < 0.6), first = timer?.road ? groups.find(named) : groups.reduce((a, b) => (b.w > a.w ? b : a)), sides = several ? groups.length - 1 : 1;
+        // With its own seconds, a light's round is all its greens and the changes between them. A long round carries more cars, but everyone waits longer for their turn.
+        const round = timer ? timer.main + timer.side * sides + CHANGE_S * (sides + 1) : SIGNAL_CYCLE, share = timer ? (mine === first ? timer.main : timer.side) / round : several ? 0.9 * Math.max(0.22, mine.w / groups.reduce((s, q) => s + q.w, 0)) : 0.6;
+        if (signalAtEnd(i)) { const list = greens.get(node) ?? greens.set(node, groups.map(() => ({ names: [], seconds: 0 }))).get(node)!, g = list[groups.findIndex((q) => q.dir === mine.dir)], name = pieces[l.piece].name; g.seconds = Math.round(share * round); if (name && !g.names.includes(name)) g.names.push(name); }
+        capacity[i] *= share; delay[i] += 0.5 * round * (1 - share) ** 2;
       } else if (others.size > 2) {
         const equals = ins.filter((j) => links[j].rank === top && Math.abs(Math.sin(angleDiff(tail[i], tail[j]))) > 0.6).length;
         // A ramp or slip road that joins traffic going the same way merges; it does not stop and wait like a side street.
@@ -85,7 +91,7 @@ export function buildFlow(net: Network): Flow {
     }
     next.push(n); turn.push(t);
   });
-  return { xy: net.xy, links, free, capacity, storage, delay, next, turn, outOf, into };
+  return { xy: net.xy, links, free, capacity, storage, delay, next, turn, outOf, into, greens };
 }
 
 /** Every place reachable by car from `s` (or, going backwards, every place that can reach it). */

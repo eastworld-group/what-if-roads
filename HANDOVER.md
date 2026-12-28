@@ -38,6 +38,7 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **City game** (`src/game.ts`, the game part of `src/main.ts`): 2027 to 2031, a budget, people's support, four goals and a final mark. Traffic grows 3% a year. It can be played on `PLAYABLE` maps only, where an A+ was reached with `npm run play`. **Roads only:** the owner does not want towers, homes or shops that grow. Prices and support are made up. The game is kept in this browser.
 - **First steps:** a small guide for newcomers, gone once they have tested an idea.
 - **People** on the pavements (`pavements`, `strollers` in `src/ui/mapview.ts`), only for looks, not on Low detail.
+- **Light timer:** under Change, or by clicking a road beside a light. It sets green seconds for the biggest road and for the rest (`timer` edits, `greens` in `src/sim/junctions.ts`). Lights within 45 m (`LIGHT_M`) work as one. The countdown on the map is only for looks: cars in the test pass at an average rate and do not stop and go with it.
 - **Rules:** number coding (lift it, or odd-even), loading bays, and longer green for one road.
 - **Sun:** its real direction over Manila for the chosen time, from SunCalc (BSD). By day it is kept high, so the city stays white.
 - **Level of service:** clicking a road shows a letter from A to F and how much of its room is used.
@@ -64,7 +65,7 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Style:** an architect's model: white buildings with their real outlines, flat roofs, quiet map colours. The owner does not want a cute look.
 - **Look:** a first screen over live 3D Makati, a floating panel, a tool dock along the bottom, and Overpass lettering.
 - **Results:** Before and After replay, a verdict from three test days, share links, a short video made in the browser, and sounds (off until turned on).
-- 69 automatic checks pass.
+- 70 automatic checks pass.
 
 ## Results so far
 All from 28 December 2026, after great roads were made to carry nearly their real traffic. Evening rush, one test day. Earlier numbers no longer apply.
