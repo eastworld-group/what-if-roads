@@ -16,7 +16,7 @@ export interface Block { id: number; ring: Pt[]; high: number; seed: number }
 export type Hour = 'day' | 'sunset' | 'night'; export type Quality = 'low' | 'medium' | 'high';
 /** `hide` lists the extras someone has switched off. */
 export type Extra = 'trees' | 'lights' | 'shadows' | 'names';
-export interface Mood { hour: Hour; quality: Quality; rain: boolean; hide: Extra[]; /** Looking straight down, with roofs in the colours seen from the air. */ top?: boolean }
+export interface Mood { hour: Hour; quality: Quality; rain: boolean; hide: Extra[]; /** Looking straight down, with roofs in the colours seen from the air. */ top?: boolean; /** Dark ground, so arrows are drawn white. */ dark?: boolean }
 const STEP = 5;
 type V = [number, number, number];
 /** Sun, sky and ground colours for each time of day. `glow` is how strongly lamps and windows shine. */
@@ -66,7 +66,7 @@ class Shape {
 }
 /** One vehicle to draw: which model, where in metres, height, direction and size. */
 export interface Car { model: number; x: number; y: number; z: number; turn: number; size: number }
-const CARS = ['sedan', 'hatchback', 'stationwagon', 'taxi'], MOST = 900;
+const CARS = ['sedan', 'hatchback', 'stationwagon', 'taxi'], MOST = 2600;
 /** Our own models, made for this site (see art/): real size in metres, facing along x, colours stored in the corners. */
 const OWN = ['jeepney', 'bus', 'truck', 'tricycle', 'motorcycle'];
 async function own(load: GLTFLoader, url: string) {
@@ -226,7 +226,7 @@ export class DeckLayer implements gl.CustomLayerInterface {
     const cast = this.shade.material as THREE.ShadowMaterial; cast.opacity = s.shade * wet * (m.rain ? 0.5 : 1); cast.color.set(m.hour === 'night' ? '#05081c' : m.hour === 'sunset' ? '#3b2350' : '#1c2a44'); this.shade.visible = soft;
     shine.value = Math.max(s.glow, m.rain ? 0.35 : 0) * 1.5; const size = m.quality === 'high' ? 4096 : 2048; if (this.sun.shadow.mapSize.x !== size) { this.sun.shadow.mapSize.set(size, size); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     if (this.pen && this.pen.shadowMap.enabled !== soft) { this.pen.shadowMap.enabled = soft; this.sun.castShadow = soft; PLAIN.needsUpdate = PANES.needsUpdate = true; }
-    (this.arrows?.material as THREE.MeshBasicMaterial | undefined)?.color.set(m.hour === 'night' || m.top ? '#ffffff' : '#33475b');
+    (this.arrows?.material as THREE.MeshBasicMaterial | undefined)?.color.set(m.hour === 'night' || m.top || m.dark ? '#ffffff' : '#33475b');
     for (const g of this.night) { g.visible = shine.value > 0; const k = ((g as THREE.Mesh).material as THREE.MeshBasicMaterial); if (k.blending === THREE.AdditiveBlending) k.opacity = m.hour === 'night' ? 0.8 : 0.25; } this.touch();
   }
   private touch() { this.stale = true; this.map?.triggerRepaint(); }

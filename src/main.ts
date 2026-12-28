@@ -21,6 +21,7 @@ import type { Extra, Mood } from './ui/deck';
 import { ICON } from './ui/icons';
 import { tilesNear } from './ui/footprints';
 
+declare const __BUILD__: string;
 const app = document.getElementById('app')!;
 type Child = Node | string | null | false;
 function h(tag: string, props: Record<string, any> = {}, ...kids: Child[]): HTMLElement {
@@ -58,7 +59,7 @@ seek.addEventListener('input', () => void lookUp()); seek.addEventListener('keyd
 const finder = h('div', { class: 'finder' }, seek, hits);
 const about = h('dialog', { class: 'about', 'aria-labelledby': 'about-title' }, h('h2', { id: 'about-title' }, 'About What If Roads'),
   h('p', {}, 'Free to use, with no sign-up and no ads. Change the roads, run the same trips before and after, and see what might happen. Results are estimates from a simple model, not a traffic study.'),
-  h('h3', {}, 'Made with open data and open-source tools'), h('ul', {}, ...['Roads, buildings, parks and names: © OpenStreetMap contributors (ODbL), prepared by Overture Maps Foundation', 'Map colours: OpenStreetMap Carto (CC0)', 'Where people live: Meta and CIESIN High Resolution Settlement Layer (CC BY 4.0)', 'Where businesses are: Overture Places, counted per map square', 'Map engine: MapLibre GL and PMTiles (BSD)', 'Map tiles: Tippecanoe (BSD)', '3D cars: KayKit City Builder Bits by Kay Lousberg (CC0). Jeepney, tricycle, bus, truck, motorcycle and trees: made for this site', '3D view: three.js (MIT). Building heights are real where OpenStreetMap has them; the rest are drawn low. Bridge heights, trees, street lights and lit windows are only for looks', 'Lettering: Overpass (SIL Open Font Licence)', 'Sounds: Freesound recordings by Tadina, Rubaoliva, sbda, SieuAmThanh, Jummit and Rob_Marion (all CC0)', 'Icons: Lucide (ISC). Lettering: Noto Sans (OFL)'].map((t) => h('li', {}, t))),
+  h('h3', {}, 'Made with open data and open-source tools'), h('ul', {}, ...['Roads, buildings, parks and names: © OpenStreetMap contributors (ODbL), prepared by Overture Maps Foundation', 'Satellite photo: contains modified Copernicus Sentinel data 2024–2026, blended by us from clear days', 'Map colours: OpenStreetMap Carto (CC0)', 'Where people live: Meta and CIESIN High Resolution Settlement Layer (CC BY 4.0)', 'Where businesses are: Overture Places, counted per map square', 'Map engine: MapLibre GL and PMTiles (BSD)', 'Map tiles: Tippecanoe (BSD)', '3D cars: KayKit City Builder Bits by Kay Lousberg (CC0). Jeepney, tricycle, bus, truck, motorcycle and trees: made for this site', '3D view: three.js (MIT). Building heights are real where OpenStreetMap has them; the rest are drawn low. Bridge heights, trees, street lights and lit windows are only for looks', 'Lettering: Overpass (SIL Open Font Licence)', 'Sounds: Freesound recordings by Tadina, Rubaoliva, sbda, SieuAmThanh, Jummit and Rob_Marion (all CC0)', 'Icons: Lucide (ISC). Lettering: Noto Sans (OFL)'].map((t) => h('li', {}, t))),
   button('Close', () => (about as HTMLDialogElement).close(), { class: 'main' }));
 let greet = false;
 let current: { see(at: Pt): boolean; close(): void; share(): void; load(e: Example): void; tell(words: string): void } | null = null;
@@ -133,7 +134,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const redo = iconButton('redo', 'Redo', () => { const p = future.pop(); if (p) { past.push(edits); edits = p; changed(); } });
   const reset = iconButton('trash', 'Reset: remove all changes', () => { if (edits.length || stops.length) { if (edits.length) past.push(edits); future = []; edits = []; stop(); changed(); toast('All changes removed. Undo brings them back.'); } });
   /** How the map looks is remembered for the next visit. `tilt` stays unset until someone chooses, so new bridges may open in 3D by themselves. */
-  const look: Look & { tilt?: boolean; top?: boolean; hour: Mood['hour']; rain: boolean; hide: Extra[]; sound?: boolean; quality?: Mood['quality'] } = { buildings: 'simple', roads: 'plain', hour: hourNow(), rain: false, hide: [] }; try { const s = JSON.parse(localStorage.getItem('look') ?? '{}'); if (['simple', 'detailed', 'none'].includes(s.buildings)) look.buildings = s.buildings; if (['plain', 'map', 'lanes'].includes(s.roads)) look.roads = s.roads; if (typeof s.tilt === 'boolean') look.tilt = s.tilt; if (['day', 'sunset', 'night'].includes(s.hour)) look.hour = s.hour; if (['low', 'medium', 'high'].includes(s.quality)) look.quality = s.quality; look.rain = s.rain === true; look.top = s.top === true; look.sound = s.sound === true; if (Array.isArray(s.hide)) look.hide = EXTRAS.map((e) => e[0]).filter((e) => s.hide.includes(e)); } catch { /* storage is off */ }
+  const look: Look & { tilt?: boolean; top?: boolean; photo?: boolean; hour: Mood['hour']; rain: boolean; hide: Extra[]; sound?: boolean; quality?: Mood['quality'] } = { buildings: 'simple', roads: 'plain', hour: hourNow(), rain: false, hide: [] }; try { const s = JSON.parse(localStorage.getItem('look') ?? '{}'); if (['simple', 'detailed', 'none'].includes(s.buildings)) look.buildings = s.buildings; if (['plain', 'map', 'lanes'].includes(s.roads)) look.roads = s.roads; if (typeof s.tilt === 'boolean') look.tilt = s.tilt; if (['day', 'sunset', 'night'].includes(s.hour)) look.hour = s.hour; if (['low', 'medium', 'high'].includes(s.quality)) look.quality = s.quality; look.rain = s.rain === true; look.top = s.top === true; look.photo = s.photo === true; look.sound = s.sound === true; if (Array.isArray(s.hide)) look.hide = EXTRAS.map((e) => e[0]).filter((e) => s.hide.includes(e)); } catch { /* storage is off */ }
   const keep = () => { try { localStorage.setItem('look', JSON.stringify(look)); } catch { /* storage is off */ } };
   /** Medium suits most computers. Weak ones start on Low, and anyone can choose. */
   let level: Mood['quality'] = look.quality ?? startQuality(); const mood = (): Mood => ({ hour: look.hour, rain: look.rain, quality: level, hide: look.hide });
@@ -143,12 +144,14 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const noise = new Sound(), hear = () => { noise.level('traffic', result ? 0.5 : 0.16); noise.level('rain', look.rain && view.solid ? 0.45 : 0); }, ear = iconButton(look.sound ? 'sound' : 'mute', 'Sound', () => { look.sound = !noise.on; keep(); tune(); }), tune = () => { noise.toggle(!!look.sound); ear.replaceChildren(glyph(look.sound ? 'sound' : 'mute')); ear.setAttribute('aria-pressed', String(!!look.sound)); hear(); };
   ear.setAttribute('aria-pressed', String(!!look.sound)); if (look.sound) addEventListener('pointerdown', () => tune(), { once: true });
   const left = iconButton('turnleft', 'Turn the view left', () => view.turn(-45)), right = iconButton('turnright', 'Turn the view right', () => view.turn(45)); left.hidden = right.hidden = true;
+  const photo = iconButton('satellite', 'Satellite photo', () => shoot(!view.photo)), shoot = (on: boolean) => { look.photo = on; keep(); void view.satellite(on); photo.setAttribute('aria-pressed', String(on)); looks(); if (on && view.zoom > 15.5) toast('Satellite photo on. Each dot is 10 metres wide, so it is sharpest zoomed out.'); }; photo.setAttribute('aria-pressed', String(!!look.photo));
   const card = h('div', { class: 'looks', role: 'group', 'aria-label': 'How the map looks', hidden: true }), eye = iconButton('eye', 'View options', () => { card.hidden = !card.hidden; eye.setAttribute('aria-expanded', String(!card.hidden)); looks(); }); eye.setAttribute('aria-expanded', 'false');
   const looks = () => {
     if (card.hidden) return; const row = (name: string, items: [string, boolean, () => void][]) => h('div', { class: 'looks-row' }, h('b', {}, name), h('div', { class: 'seg' }, ...items.map(([n, on, go], i) => button(n, () => { go(); looks(); card.querySelectorAll<HTMLElement>(`[data-row="${name}"]`)[i]?.focus(); }, { 'aria-pressed': on, 'data-row': name }))));
     const wear = (part: Partial<Look>) => () => { Object.assign(look, part); keep(); void view.dress(look); };
     const air = (part: Partial<typeof look>) => () => { Object.assign(look, part); if (part.quality) level = part.quality; keep(); view.setMood(mood()); hear(); if (!view.solid) tilt(true); };
     card.replaceChildren(row('Map', [['Flat', !view.solid, () => tilt(false)], ['3D', view.solid && !view.top, () => tilt(true)], ['Top', view.top, () => tilt(true, true)]]),
+      row('Ground', [['Map', !view.photo, () => shoot(false)], ['Satellite photo', view.photo, () => shoot(true)]]),
       row('Time', [['Day', look.hour === 'day', air({ hour: 'day' })], ['Sunset', look.hour === 'sunset', air({ hour: 'sunset' })], ['Night', look.hour === 'night', air({ hour: 'night' })]]),
       row('Weather', [['Clear', !look.rain, air({ rain: false })], ['Rain', look.rain, air({ rain: true })]]),
       row('3D detail', [['Low', level === 'low', air({ quality: 'low' })], ['Medium', level === 'medium', air({ quality: 'medium' })], ['High', level === 'high', air({ quality: 'high' })]]),
@@ -157,7 +160,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       row('Style', [['Clean', look.roads === 'plain', wear({ roads: 'plain' })], ['Colours', look.roads === 'map', wear({ roads: 'map' })], ['Lane lines', look.roads === 'lanes', wear({ roads: 'lanes' })]]),
       h('div', { class: 'looks-row' }, h('b', {}, 'Kinds of road'), h('div', { class: `kinds ${look.roads === 'plain' ? 'clean' : ''}` }, ...[['k7', 'Expressway'], ['k5', 'Main road'], ['k3', 'Street'], ['kb', 'Bridge or flyover'], ['kt', 'Tunnel'], ['kp', 'Walking path']].map(([c, n]) => h('span', {}, h('i', { class: c }), n)))));
   };
-  const area = h('div', { class: 'map', role: 'region', 'aria-label': `Map of ${map.name}` }, host, h('div', { class: 'side' }, undo, redo, reset, solid, above, left, right, eye, ear), card, key, clockText, bubble, guide);
+  const area = h('div', { class: 'map', role: 'region', 'aria-label': `Map of ${map.name}` }, host, h('div', { class: 'side' }, undo, redo, reset, solid, above, photo, left, right, eye, ear), card, key, clockText, bubble, guide);
   /** Every tool along the bottom, as in a city-building game, with the big button at the end. */
   let shelf = 0; const kindRow = h('div', { class: 'kind', role: 'group', 'aria-label': 'Tools' }), toolRow = h('div', { class: 'tools' }), testIt = button('Test it', () => test(), { class: 'main' }), rush = h('select', { 'aria-label': 'How busy the roads are', onchange: () => { busy = +(rush as HTMLSelectElement).value; prepare(); meter(); } }, ...([['0.3', 'Light traffic'], ['0.45', 'Busy hour'], ['0.6', 'Very busy']] as const).map(([v, n]) => h('option', { value: v, selected: v === '0.45' }, n))) as HTMLSelectElement;
   const dock = h('nav', { class: 'dock', 'aria-label': 'Building tools' }, kindRow, toolRow, h('div', { class: 'go' }, testIt, rush));
@@ -268,14 +271,14 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   function stop() { if (tool === 'nouturn' || tool === 'moveuturn') view.setPins(pins()); tool = null; stops = []; legs = []; ghost = tip = null; chosen = null; bubble.hidden = true; if (agreed.size) { agreed = new Set(); view.cleared(gone, gone.map((k) => land().shapes[k])); } view.sketch([]); view.pick([]); view.doomed([]); }
   const sameRoad = () => net.pieces.filter((p) => p.name === chosen!.name && p.mask > 0);
   const show = () => view.pick(!chosen ? [] : whole && chosen.name ? sameRoad() : net.pieces.filter((p) => p.key === chosen!.key));
-  const start = (t: Tool) => { prepare(); stop(); tool = t; whole = false; dir = 1; mask = t === 'limit' ? bit('car') : t === 'skyway' ? ALL_VEHICLES & ~bit('tricycle') : ALL_VEHICLES; if (isKind(t)) { ({ lanes, speed, oneway } = BUILD[t]); setTimeout(land); } showSlots(); if (t === 'nouturn' || t === 'moveuturn') { const all = slots(); if (!all.length) toast('No U-turn openings are mapped here.'); else if (view.zoom < 13.5) view.zoomTo(all.sort((a, b) => Math.hypot(...a.at) - Math.hypot(...b.at))[0].at); } panel(); };
+  const start = (t: Tool) => { menu.hidden = true; prepare(); stop(); tool = t; whole = false; dir = 1; mask = t === 'limit' ? bit('car') : t === 'skyway' ? ALL_VEHICLES & ~bit('tricycle') : ALL_VEHICLES; if (isKind(t)) { ({ lanes, speed, oneway } = BUILD[t]); setTimeout(land); } showSlots(); if (t === 'nouturn' || t === 'moveuturn') { const all = slots(); if (!all.length) toast('No U-turn openings are mapped here.'); else if (view.zoom < 13.5) view.zoomTo(all.sort((a, b) => Math.hypot(...a.at) - Math.hypot(...b.at))[0].at); } panel(); };
 
   /** U-turn openings already on the map, shown as dots while someone removes or moves one. */
   const slots = () => openings(net).map((o) => ({ ...o, at: project(o.piece.line, o.piece.line[o.piece.line.length >> 1]).at }));
   const showSlots = () => { if (tool === 'nouturn' || (tool === 'moveuturn' && !chosen)) view.setPins([...pins(), ...slots().map((s): Pin => ({ p: net.proj.from(s.at), icon: ICON.uturn, label: `U-turn on ${s.road}`, soft: true }))]); else view.setPins(pins()); };
   view.onTap = (at) => {
     (document.activeElement as HTMLElement | null)?.blur(); // so Enter builds the road, and does not press the last button again
-    if (!tool || result || workers.length) return;
+    if (result || workers.length) return; if (!tool) return roadMenu(at);
     const t = tool;
     if (isKind(t)) {
       if (view.zoom < 13) { view.zoomTo(at); return toast('Zoomed in so you can be exact. Click the road again.'); }
@@ -300,6 +303,26 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     chosen = hit.piece; lanes = chosen.lanes; speed = Math.round(chosen.speed / 5) * 5; if (!chosen.name || t === 'ban') whole = false; show(); panel();
   };
 
+  /** Click any road, with no tool chosen, and change it right there. */
+  const menu = h('div', { class: 'roadmenu', role: 'dialog', 'aria-label': 'Change this road', hidden: true }); area.append(menu);
+  const shut = () => { if (menu.hidden) return; menu.hidden = true; if (!tool) { chosen = null; view.pick([]); } }; view.onMove = shut;
+  function roadMenu(at: Pt) {
+    const hit = view.zoom >= 12 ? view.hit(at, (p) => p.mask > 0 && !p.uturn && !p.isNew) : null; if (!hit) return shut(); const p = hit.piece; chosen = p;
+    // A short road is changed as a whole. A very long one, such as EDSA, starts with the part that was clicked.
+    whole = !!p.name && sameRoad().reduce((m, q) => m + lineLength(q.line), 0) < 6000; let part: 'home' | 'oneway' | 'who' = 'home'; let [n, v] = [p.lanes, Math.round(p.speed / 5) * 5]; mask = p.mask;
+    const done = (e: Record<string, unknown>, said: string) => { const target = whole && p.name ? `road:${p.name}` : p.key, name = p.name ?? 'This road'; menu.hidden = true; commit({ id: nextId(), target, ...e } as Edit); toast(`${name}${whole || !p.name ? '' : ' (this part)'} ${said}. Undo takes it back.`); };
+    const item = (icon: keyof typeof ICON, label: string, go: () => void) => h('button', { type: 'button', onclick: go }, glyph(icon), label), way = () => { if (whole && p.name) { const r = alongRoad(sameRoad()); return [r.start, r.end]; } return [p.line[0], p.line[p.line.length - 1]]; };
+    const draw = () => {
+      show(); const [a, b] = way(), back = item('back', 'Back', () => { part = 'home'; draw(); });
+      menu.replaceChildren(h('div', { class: 'head' }, h('b', {}, p.name ?? 'Unnamed road'), iconButton('x', 'Close this menu', shut)), h('span', { class: 'soft' }, `${p.dir ? 'One-way' : 'Two-way'}, ${p.lanes} lane${p.lanes > 1 ? 's' : ''}, ${Math.round(p.speed)} km/h${p.closed ? ', closed' : ''}`),
+        ...(p.name ? [h('div', { class: 'seg' }, button('Whole road', () => { whole = true; draw(); }, { 'aria-pressed': whole }), button('This part', () => { whole = false; draw(); }, { 'aria-pressed': !whole }))] : []),
+        ...(part === 'oneway' ? [item('oneway', `One-way towards ${compass(a, b)}`, () => done({ type: 'oneway', dir: 1 }, `now runs one-way towards the ${compass(a, b)}`)), item('back', `One-way towards ${compass(b, a)}`, () => done({ type: 'oneway', dir: -1 }, `now runs one-way towards the ${compass(b, a)}`)), back]
+          : part === 'who' ? [h('div', { class: 'row' }, ...VEHICLES.map((k) => button(LABEL[k], () => { mask ^= bit(k); draw(); }, { class: 'chip', 'aria-pressed': !!(mask & bit(k)) }))), button('Apply', () => done({ type: 'limit', mask }, 'has new vehicle limits'), { class: 'main', disabled: !mask }), back]
+          : [item('oneway', p.dir ? 'Change direction' : 'Make it one-way', () => { part = 'oneway'; draw(); }), adjust('Lanes', n, '', 1, 1, 12, (k) => { n = k; draw(); }, n !== p.lanes ? () => done({ type: 'lanes', lanes: n }, `now has ${n} lane${n > 1 ? 's' : ''}`) : null), adjust('Speed', v, ' km/h', 5, 10, 100, (k) => { v = k; draw(); }, v !== Math.round(p.speed / 5) * 5 ? () => done({ type: 'speed', speed: v }, `now has a ${v} km/h limit`) : null), item('limit', 'Who can use it', () => { part = 'who'; draw(); }), item('close', 'Close it', () => done({ type: 'close' }, 'is closed'))]));
+    };
+    const adjust = (label: string, value: number, unit: string, step: number, lo: number, hi: number, set: (k: number) => void, apply: (() => void) | null) => h('div', { class: 'step' }, h('span', {}, label), h('div', {}, button('−', () => set(Math.max(lo, value - step)), { 'aria-label': `Less: ${label}`, disabled: value <= lo }), h('output', {}, `${value}${unit}`), button('+', () => set(Math.min(hi, value + step)), { 'aria-label': `More: ${label}`, disabled: value >= hi }), apply ? button('Set', apply, { class: 'main' }) : ''));
+    menu.hidden = false; bubble.hidden = true; draw(); const [x, y] = view.screen(at), W = area.clientWidth, H = area.clientHeight, w = menu.offsetWidth, k = menu.offsetHeight, left = W > 760 ? 380 : 8; menu.style.left = `${Math.max(left, Math.min(W - w - 70, x + 16))}px`; menu.style.top = `${Math.max(76, Math.min(H - k - (W > 760 ? 116 : 8), y - 40))}px`;
+  }
   /** Working out a route can take a moment, so while a dot is dragged only the newest place counts. */
   let pull: [number, Pt] | null = null;
   view.onDrag = (i, at, done) => { if (done) { pull = null; return move(i, at, true); } if (!pull) requestAnimationFrame(() => { if (pull) { const [j, p] = pull; pull = null; move(j, p, false); } }); pull = [i, at]; };
@@ -327,7 +350,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const bubbleOff = () => { bubble.hidden = true; };
   let waiting = 0, last: [Pt, number, number] | null = null, slow = 0;
   view.onHover = (at, x, y) => {
-    last = at && [at, x, y]; if (!tool && !result && !workers.length) return tellRoad(at, x, y); if (!tool || !isKind(tool) || result || workers.length || stops.length > 1) return bubbleOff(); if (!at) { bubble.hidden = true; if (ghost) { ghost = tip = null; sketch(); } return; }
+    last = at && [at, x, y]; if (!tool && !result && !workers.length) return menu.hidden ? tellRoad(at, x, y) : bubbleOff(); if (!tool || !isKind(tool) || result || workers.length || stops.length > 1) return bubbleOff(); if (!at) { bubble.hidden = true; if (ghost) { ghost = tip = null; sketch(); } return; }
     if (waiting) return; waiting = window.setTimeout(() => {
       waiting = 0; if (!last || !tool || !isKind(tool) || stops.length > 1) return; const [p, px, py] = last, t0 = performance.now(), q = snapped(p, tool); const wide = area.clientWidth, flip = px > wide - 330; bubble.style.transform = flip ? `translate(${px - 16}px,${py + 18}px) translateX(-100%)` : `translate(${px + 16}px,${py + 18}px)`;
       if (!stops.length) { bubble.hidden = false; bubble.className = 'bubble'; bubble.textContent = q.on ? `Start at ${net.pieces.find((z) => z.key === q.on)?.name ?? 'this road'}` : 'Start on a road'; tip = null; return; }
@@ -419,7 +442,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     if (workers.length) { const bar = box.querySelector('progress'); if (bar) bar.value = parts.reduce((a, b) => a + b, 0) / DAYS; } if (result) return;
     if (broken) return void meterBox.replaceChildren(h('p', { class: 'warn', role: 'alert' }, `Live traffic stopped: ${broken}. Reload the page to start it again.`));
     if (!today) return void meterBox.replaceChildren(h('b', {}, 'Starting today’s traffic…'), h('span', { class: 'soft' }, map.detail === 'major' ? 'All of Metro Manila takes a minute or two. Zoom in for a faster map.' : 'A few seconds.'));
-    if (!edits.length) return void meterBox.replaceChildren(h('span', { class: 'dot' }), h('b', {}, today.round ? `Average trip now: ${inMinutes(today.before)}` : 'Cars are on the road…'), h('span', { class: 'soft' }, !today.round ? 'Trip times appear once today’s traffic has settled. You can start building now.' : today.gap > 0.05 ? 'Change a road and watch this number. Traffic here is hard to pin down, so treat it as rough.' : 'Change a road and watch this number.'));
+    if (!edits.length) return void meterBox.replaceChildren(h('span', { class: 'dot' }), h('b', {}, today.round ? `Average trip now: ${inMinutes(today.before)}` : 'Cars are on the road…'), h('span', { class: 'soft' }, !today.round ? 'Trip times appear once today’s traffic has settled. You can start building now.' : today.gap > 0.05 ? 'Change a road and watch this number. Traffic here is hard to pin down, so treat it as rough.' : 'Click any road to change it, and watch this number.'));
     const done = days.length === DAYS ? summarise(days).report : null, after = done?.after ?? live?.after, before = done?.before ?? live?.before ?? today.before;
     if (after === undefined) return void meterBox.replaceChildren(h('span', { class: 'dot busy' }), h('b', {}, 'Drivers are finding new routes…'));
     const pc = ((after - before) / before) * 100, top = Math.max(before, ...track, after), low = Math.min(before, ...track, after), y = (v: number) => 30 - ((v - low) / Math.max(0.2, top - low)) * 26, list = [before, ...track].slice(-24);
@@ -489,7 +512,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   }
   view.setMood(mood()); view.onSlow = () => { if (level === 'low' || look.quality) return; level = level === 'high' ? 'medium' : 'low'; view.setMood(mood()); looks(); toast(`3D detail is now ${level === 'low' ? 'Low' : 'Medium'}, so the replay stays smooth. Change it under the eye button.`); };
   changed(); setTimeout(() => { if (host.isConnected) { prepare(); meter(); } }, 400);
-  void view.dress(look); if (look.tilt && !edits.length) { void view.tilt(true, undefined, !!look.top); press(); }
+  void view.dress(look); if (look.photo) void view.satellite(true); if (look.tilt && !edits.length) { void view.tilt(true, undefined, !!look.top); press(); }
  const spots = () => { const pts = net.pieces.filter((p) => p.isNew || p.closed).flatMap((p) => p.line); if (pts.length) return pts; const at = edits.flatMap((e) => ('at' in e ? [net.proj.to(e.at.p)] : [])); if (at.length) return at; const keys = new Set(turned()); return net.pieces.filter((p) => keys.has(p.key) || edits.some((e) => 'target' in e && (e.target === p.key || (!!p.name && e.target === `road:${p.name}`)))).flatMap((p) => p.line); }, focus = () => view.focus(spots());
   const arrive = () => { if (!(look.tilt ?? edits.some((e) => e.type === 'add' && HIGH.has(e.kind)))) return focus(); void view.tilt(true, spots(), !!look.top); press(); };
   if (edits.length) { arrive(); prepare(); }
@@ -506,7 +529,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const keys = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input,select,textarea,dialog') || (about as HTMLDialogElement).open || workers.length || result) return; const z = (e.ctrlKey || e.metaKey) && e.key.toLowerCase();
     if (z === 'z') { e.preventDefault(); (e.shiftKey ? redo : undo).click(); } else if (z === 'y') { e.preventDefault(); redo.click(); }
-    else if (e.key === 'Escape' && tool) { const t = tool, had = stops.length || chosen; stop(); if (had) tool = t; showSlots(); panel(); }
+    else if (e.key === 'Escape' && !menu.hidden) shut(); else if (e.key === 'Escape' && tool) { const t = tool, had = stops.length || chosen; stop(); if (had) tool = t; showSlots(); panel(); }
     else if (e.key === 'Enter' && stops.length > 1 && !(e.target as HTMLElement).closest('button')) { if (blocked().length) toast('Buildings are in the way. Clear them first, or try another way.'); else build(); }
   };
   addEventListener('keydown', keys);
@@ -518,3 +541,11 @@ function route() {
   if (idea) open(idea.area, idea.edits, idea.map); else { greet = !q; open(q.startsWith('a=') ? q.slice(2) : q ? areas[0].id : 'mckinley', [], null, q.startsWith('i=') ? 'That link is broken or incomplete, so the idea could not be opened.' : undefined); }
 }
 addEventListener('hashchange', route); route();
+
+/** Tells people with an old tab open that a newer version is ready. The idea on screen lives in the address, so nothing is lost by reloading. */
+let asked = 0;
+async function fresher() {
+  if (document.hidden || Date.now() - asked < 240000 || document.querySelector('.newer')) return; asked = Date.now();
+  try { const r = await fetch(`./version.json?${asked}`, { cache: 'no-store' }); if (!r.ok || (await r.json()).build === __BUILD__) return; app.append(h('div', { class: 'newer', role: 'status' }, h('span', {}, 'A newer version of this site is ready.'), button('Update now', () => location.reload(), { class: 'main' }))); } catch { /* offline: ask again later */ }
+}
+addEventListener('focus', () => void fresher()); document.addEventListener('visibilitychange', () => void fresher()); setInterval(() => void fresher(), 300000);

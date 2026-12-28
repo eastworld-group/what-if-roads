@@ -19,12 +19,16 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Live traffic:** cars move as soon as a map opens. Three workers follow every change. Each round is shown as a day in which drivers adapt, so a first number appears within seconds. The final verdict is the same as a normal test.
 - **Building:** roads, bridges, tunnels, skyways, ramps, walk or bike bridges, U-turn slots and traffic lights by dragging or clicking. Close roads, one-way, lanes, vehicle limits, ban single turns or every left or right turn, remove or move mapped U-turns, undo and reset.
 - **Saving** (`src/saves.ts`): Save keeps an idea in the browser under "My ideas", its WIR- code opens it on any computer, and New idea starts clean (Undo brings the last one back).
+- **Click a road** with no tool chosen and a menu opens there: one-way, lanes, speed, vehicles, close.
+- **Cars:** each vehicle in the test stands for several real ones. Up close they are all drawn, so roads look as full as the test says.
+- **Old tabs:** `version.json` lets an open tab notice a newer build and offer "Update now".
 - **Typed requests**, such as "no right turn from Ayala Avenue into Makati Avenue" or "no U-turns on EDSA", and text to copy into any AI.
 - **3D:** existing bridges and flyovers are raised (`src/ui/lift.ts` works out believable heights), and cars drive on them. 30,668 buildings have their real height from OpenStreetMap (`scripts/build_heights.py`); the rest are drawn low. Day, sunset, night and rain, shadows, park trees, street lights, headlights and lit windows. The Metro Manila map reads its buildings from the background map.
 - **Roads:** zoomed in, streets are drawn at their real width in metres (`pave` in `src/ui/mapview.ts`). Roads side by side share the room between them, and new raised roads are cut to the edge of the road they join. Moving arrows show which way traffic flows.
 - **Drawing:** click the start and the end, then drag the road to bend it. A guide on the map shows Build it (Enter) and Cancel (Esc).
 - **Detail:** Low, Medium and High. Medium is the default, weak computers start on Low, and a slow replay steps down by itself unless the visitor chose a level. Trees, street lights, shadows and names can be switched off under the eye button.
-- **Top view:** the Top button looks straight down in colours seen from the air. It is drawn from our own 3D city and uses no satellite photos, because of the owner's rule.
+- **Top view:** the Top button looks straight down in colours seen from the air. It is drawn from our own 3D city.
+- **Satellite photo** (`public/sat/`, made by `scripts/build_satellite.py`): real Sentinel-2 pictures blended from clear days, 10 metres to a dot, under the roads in Flat, 3D or Top. Sharper photos would need an account and a key (Esri).
 - **Style:** an architect's model: white buildings with their real outlines, flat roofs, quiet map colours. The owner does not want a cute look.
 - **Look:** a first screen over live 3D Makati, a floating panel, a tool dock along the bottom, and Overpass lettering.
 - **Results:** Before and After replay, a verdict from three test days, share links, a short video made in the browser, and sounds (off until turned on).
