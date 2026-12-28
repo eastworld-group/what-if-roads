@@ -461,7 +461,22 @@ export class MapView {
     if (!pts.length) return; const b = new gl.LngLatBounds(); pts.forEach((p) => b.extend(this.net.proj.from(p))); this.map.fitBounds(b, { padding: { top: 40, left: 40, right: 40, bottom }, maxZoom: 16.6, pitch: this.solid && !this.top ? TILT : 0, duration: 900 });
   }
   /** Closest road to a tap, within a finger's width. */
-  hit(at: Pt, ok: (p: Piece) => boolean) {
+  hit(at: Pt, ok: (p: Piece) => boolean) { return this.aloft(at, ok) ?? this.level(at, ok); }
+  /** Raised roads are drawn above the ground, so in 3D they are found by where they appear on the screen. `at` is the ground point under the pointer. */
+  private aloft(at: Pt, ok: (p: Piece) => boolean): { piece: Piece; at: Pt; score: number } | null {
+    const lean = (this.map.getPitch() * Math.PI) / 180; if (!this.solid || lean < 0.1 || this.map.getZoom() < 14.6) return null;
+    const see = (p: Pt) => { const q = this.map.project(this.net.proj.from(p)); return [q.x, q.y] as Pt; }, me = see(at), turn = (this.map.getBearing() * Math.PI) / 180, R = 350; let best: { piece: Piece; at: Pt; score: number } | null = null;
+    for (const { p, box } of this.boxes) {
+      if (!(p.bridge || p.way < 0) || at[0] < box[0] - R || at[0] > box[2] + R || at[1] < box[1] - R || at[1] > box[3] + R || !ok(p)) continue;
+      const len = lineLength(p.line), n = Math.max(1, Math.ceil(len / 15)), line: Pt[] = []; let wide = 0, high = 0;
+      for (let i = 0; i <= n; i++) { const q = cutLine(p.line, (len * i) / n)[2], h = this.above(p, q), a = see(q), b = see([q[0] + 10 * Math.cos(turn), q[1] - 10 * Math.sin(turn)]), k = Math.hypot(b[0] - a[0], b[1] - a[1]) / 10; line.push([a[0], a[1] - h * k * Math.sin(lean)]); wide = Math.max(wide, k); high = Math.max(high, h); }
+      if (high < 2.5) continue; const r = project(line, me); if (r.away > Math.max(14, this.half(p) * wide + 6)) continue;
+      let run = 0, i = 0; while (i < n - 1) { const d = Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]); if (run + d >= r.along) break; run += d; i++; } const d = Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]) || 1, share = Math.max(0, Math.min(1, (i + (r.along - run) / d) / n));
+      const score = r.away - (p.isNew ? 4 : 0); if (!best || score < best.score) best = { piece: p, at: cutLine(p.line, len * share)[2], score };
+    }
+    return best;
+  }
+  private level(at: Pt, ok: (p: Piece) => boolean) {
     const reach = 22 / this.metre; let best: { piece: Piece; at: Pt; score: number } | null = null;
     for (const { p, box } of this.boxes) {
       if (at[0] < box[0] - reach || at[0] > box[2] + reach || at[1] < box[1] - reach || at[1] > box[3] + reach || !ok(p)) continue;
