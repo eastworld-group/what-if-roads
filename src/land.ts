@@ -1,7 +1,8 @@
 import { Heap, type Network } from './sim/network';
 import { classInfo } from './sim/assumptions';
-import { dist, lineLength, project, simplify, smooth } from './sim/geo';
+import { cutLine, dist, lineLength, project, simplify, smooth } from './sim/geo';
 import type { Kind, Pt } from './sim/types';
+import { RAMP } from './ui/dive';
 
 /** One stretch between two clicks. `hits` are the buildings (by number) that would have to go. */
 export interface Leg { pts: Pt[]; length: number; hits: number[]; wet: boolean }
@@ -55,7 +56,9 @@ export class Land {
   within(b: Box): number[] { return this.near(b).filter((n) => { const q = this.boxes[n], x = (q[0] + q[2]) / 2, y = (q[1] + q[3]) / 2; return x > b[0] && x < b[2] && y > b[1] && y < b[3]; }); }
   /** Standing buildings touched by a road along `pts`. */
   hits(kind: Kind, pts: Pt[], lanes: number, all = false): number[] {
-    if (kind === 'tunnel') return []; const full = halfWidth(kind, lanes), l = smooth(pts), out = new Set<number>();
+    // A tunnel is out of the way except where its two ramps lie open.
+    if (kind === 'tunnel') { const l = smooth(pts), total = lineLength(l), ramp = Math.min(RAMP, total * 0.4); if (total < 1) return []; return [...new Set([cutLine(l, ramp)[0], cutLine(l, total - ramp)[1]].flatMap((q) => this.hits('ramp', q, lanes, all)))]; }
+    const full = halfWidth(kind, lanes), l = smooth(pts), out = new Set<number>();
     // A viaduct above a main road stands on the road's own strip, so houses beside that road can stay.
     const above = (p: Pt) => { const k = this.at(p); return (kind === 'bridge' || kind === 'skyway') && k >= 0 && (this.bits[k] & MAIN) > 0; };
     for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], half = above([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]) ? Math.min(full, 4.5) : full, seg = [a, b], n = Math.max(1, Math.ceil(dist(a, b) / 4));

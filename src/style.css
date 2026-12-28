@@ -133,3 +133,11 @@ button.pin { padding:0; min-height:0; pointer-events:auto; cursor:pointer } butt
 .map:has(.guide:not([hidden])) .toast { bottom:188px }
 .guide .more { font-weight:700 } .guide .more::before { content:''; display:inline-block; width:9px; height:9px; margin-right:8px; border:2.5px solid #7fb0ff; border-radius:50%; vertical-align:-1px }
 @media (max-width:1080px) { .guide .more { font-size:.86rem } }
+
+/* Tools sorted by what they do, with one line of help above the dock */
+.family { flex:none; display:grid; grid-template-rows:auto 1fr; padding:0 4px } .family+.family { border-left:1px solid var(--line) } .family>div { display:flex; gap:2px } .family .cap { padding:1px 6px 0; color:var(--soft); font-size:.7rem; font-weight:700; white-space:nowrap }
+.family .tools button,.tools .family button { min-height:58px; flex-basis:72px; padding:4px 2px }
+.tips { position:absolute; z-index:4; bottom:124px; transform:translateX(-50%); display:grid; gap:2px; width:264px; padding:10px 13px; border-radius:12px; background:var(--ink); color:#fff; font-size:.88rem; line-height:1.35; pointer-events:none; box-shadow:var(--lift) } .tips b { font-size:.95rem }
+.map:has(.guide:not([hidden])) .tips { display:none }
+.slice { margin:0; padding:10px 12px; border-radius:12px; background:var(--wash) } .slice b { font-size:.88rem } .slice svg { display:block; width:100%; margin:4px 0 6px; border-radius:8px; background:#dfeaf5 } .slice figcaption { font-size:.88rem; color:var(--soft) }
+@media (max-width:760px) { .family .cap,.tips { display:none } .tools .family button { flex-basis:66px } }

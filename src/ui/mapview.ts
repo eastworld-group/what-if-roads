@@ -4,11 +4,12 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { Protocol } from 'pmtiles';
 import type { DrawPt, Edit, MapData, Pt } from '../sim/types';
 import { classInfo } from '../sim/assumptions';
-import { cutLine, lineLength, project, smooth } from '../sim/geo';
+import { crossing, cutLine, lineLength, project, smooth } from '../sim/geo';
 import { buildNetwork, type Network, type Piece } from '../sim/network';
 import type { Scene } from '../sim/compare';
 import { CASE, FILL as ROAD_FILL, FIRST_LABEL, mapStyle, width, CLEAN, CLEAN_CASE, CLEAN_FILL, AIR, AIR_CASE, AIR_FILL } from './style';
-import type { Block, Car, Deck, DeckLayer, Lamp, Mood, Plant, Span } from './deck';
+import type { Block, Car, Deck, DeckLayer, Lamp, Mood, Pit, Plant, Prop, Span } from './deck';
+import { alongOf, depthOf, dig, dives, openings, roofed, type Dive } from './dive';
 import { heightOf, liftAt, lifts, raised, type Lift } from './lift';
 import { tidy, type Home } from './homes';
 import { tilesNear } from './footprints';
@@ -92,16 +93,16 @@ export class MapView {
     window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   }
   /** Turns the 3D view on or off. The 3D engine is only downloaded the first time. */
-  async tilt(on: boolean, look?: Pt[], top = false) {
+  async tilt(on: boolean, look?: Pt[], top = false, near = false, close = 16.6) {
     this.solid = on; const was = this.top; this.top = on && top; this.mood.top = this.top && this.aerial; this.kit?.layer.setMood(this.mood); if (was || this.top) void this.dress(this.look); await this.ready; const m = this.map, flat = m.getStyle().layers.map((l) => l.id).filter((id) => /^edits-(high|high-case)$/.test(id));
-    if (look?.length) this.focus(look); else m.easeTo({ pitch: on && !this.top ? TILT : 0, ...(on ? {} : { bearing: 0 }), duration: 900 });
+    if (look?.length) this.focus(look, 40, close); else m.easeTo({ pitch: on && !this.top ? TILT : 0, ...(on ? (near && m.getZoom() < 15.6 ? { zoom: 15.6 } : {}) : { bearing: 0 }), duration: 900 });
     if (on) {
       if (!m.getLayer('doomed-3d')) m.addLayer({ id: 'doomed-3d', type: 'fill-extrusion', source: 'doomed', paint: { 'fill-extrusion-color': BAD, 'fill-extrusion-height': 9 } }, FIRST_LABEL);
       this.three ??= import('./deck').then(({ DeckLayer }) => { const layer = new DeckLayer(); m.addLayer(layer, FIRST_LABEL); layer.load(new URL('./', location.href.split('#')[0]).href).catch((e) => console.warn('3D vehicles could not be loaded', e)); this.kit = { layer }; layer.locate(this.net.proj.from); layer.setMood(this.mood); return this.kit; });
       await Promise.all([this.three, this.survey()]); if (!this.solid) return;
     }
     if (this.kit) m.setLayoutProperty('decks', 'visibility', on ? 'visible' : 'none'); if (m.getLayer('decks') && m.getLayer('road-names')) m.moveLayer('road-names', on ? 'decks' : FIRST_LABEL); if (m.getLayer('doomed-3d')) m.setLayoutProperty('doomed-3d', 'visibility', on ? 'visible' : 'none'); this.houses();
-    for (const id of flat) m.setLayerZoomRange(id, 0, on ? NEAR : 24); for (const id of ['case', 'case-mid', 'end-case', 'end', 'mid', 'end-high-case', 'end-high', 'shade']) m.setLayerZoomRange(`edits-${id}`, 0, on ? 15.8 : 24); m.setFilter('edits-glow', ['all', ['has', 'part'], ['in', ['get', 'part'], ['literal', ['all', 'changed']]], ...(on ? [['!', ['get', 'high']]] : [])] as any); this.colours = ''; this.raise(); this.apart(on); this.names();
+    for (const id of flat) m.setLayerZoomRange(id, 0, on ? NEAR : 24); for (const id of ['case', 'case-mid', 'end-case', 'end', 'mid', 'end-high-case', 'end-high', 'shade', 'path-case', 'path-bed', 'path']) m.setLayerZoomRange(`edits-${id}`, 0, on ? 15.8 : 24); m.setFilter('edits-glow', ['all', ['has', 'part'], ['in', ['get', 'part'], ['literal', ['all', 'changed']]], ...(on ? [['!', ['get', 'high']], ['!', ['get', 'path']]] : [])] as any); this.colours = ''; this.raise(); this.apart(on); this.names();
   }
   /** Changes how buildings and roads are drawn. */
   async dress(look: Look) {
@@ -192,16 +193,65 @@ export class MapView {
   /** Works out bridge heights and reads mapped building heights, once, when 3D is first used. */
   private survey() {
     return (this.known ??= (async () => {
-      const base = buildNetwork(this.data).pieces; this.lifted = lifts(base); this.measure(base);
+      const base = buildNetwork(this.data).pieces; this.lifted = lifts(base); this.measure(base); this.under = dives(base, (p) => this.half(p)); this.sunk = new Map(this.under.flatMap((d) => d.pieces.map((k) => [k, d] as const)));
       for (const p of base) { if (p.bridge || p.tunnel || !p.mask) continue; const w = 1.4 + p.lanes * 1.5; for (let i = 1; i < p.line.length; i++) { const [a, b] = [p.line[i - 1], p.line[i]], n = Math.ceil(lineLength([a, b]) / 25) || 1, on = new Set<string>(); for (let k = 0; k <= n; k++) on.add(`${Math.floor((a[0] + ((b[0] - a[0]) * k) / n) / 30)},${Math.floor((a[1] + ((b[1] - a[1]) * k) / n) / 30)}`); for (const k of on) (this.paved.get(k) ?? this.paved.set(k, []).get(k)!).push([a[0], a[1], b[0], b[1], w]); } }
       this.spans = [...this.lifted.values()].map((lift) => { const { piece: p } = lift, walk = !p.mask && /foot|step|path|cycle|pedes/.test(p.cls); return { lift, walk, half: walk ? 1.7 : this.half(p), gaps: [], colour: '', clear: (q: Pt) => !this.onRoad(q, 1) }; });
       try {
         const rows: [number, number, number][] = await (await fetch('./data/heights.json')).json(), at = new Map(rows.map(([x, y, h]) => [`${x},${y}`, h])); this.mapped = at;
         this.data.buildings.forEach((ring, id) => this.height(id, ring));
       } catch (e) { console.warn('Building heights could not be loaded', e); }
+      try { const { stops } = (await (await fetch('./data/stops.json')).json()) as { stops: [number, number, number][] }, [s, w, n, e] = this.data.bbox; this.stops = stops.filter(([x, y]) => x > w * 1e5 && x < e * 1e5 && y > s * 1e5 && y < n * 1e5).map(([x, y, kind]) => ({ at: this.net.proj.to([x / 1e5, y / 1e5]), kind })); this.town3 = null; } catch (e) { console.warn('Bus stops could not be loaded', e); }
     })());
   }
   private mapped: Map<string, number> | null = null;
+  /** Real roads below the street, the same by road section, and bus stops and stations from OpenStreetMap. */
+  private under: Dive[] = []; private sunk = new Map<string, Dive>(); private dug = new Map<number, Dive>(); private stops: { at: Pt; kind: number }[] = [];
+  private diveOf(p: Piece) { return p.way < 0 ? this.dug.get(-p.way) : this.sunk.get(p.key); }
+  /** Where a new tunnel goes down and comes up: under before the first street it passes. */
+  private digOf(e: Add, line: Pt[]): Dive {
+    const total = lineLength(line), near: { s: number; half: number }[] = [], box = [Math.min(...line.map((p) => p[0])), Math.min(...line.map((p) => p[1])), Math.max(...line.map((p) => p[0])), Math.max(...line.map((p) => p[1]))], along = (end: 0 | 1) => { const u = this.beside(e, line, end), a = end ? line[line.length - 2] : line[0], b = end ? line[line.length - 1] : line[1], n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return !!u && Math.abs((u[0] * (b[0] - a[0]) + u[1] * (b[1] - a[1])) / n) > 0.8; };
+    for (const { p, box: b } of this.boxes) {
+      if (!p.mask || p.bridge || p.tunnel || p.uturn || p.far || p.isNew || b[2] < box[0] || b[0] > box[2] || b[3] < box[1] || b[1] > box[3]) continue;
+      let run = 0; for (let i = 1; i < line.length; i++) { const u = line[i - 1], v = line[i], long = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1; for (let j = 1; j < p.line.length; j++) { const c = p.line[j - 1], d = p.line[j], x = crossing(u, v, c, d); if (!x) continue; const skew = Math.abs((v[0] - u[0]) * (d[1] - c[1]) - (v[1] - u[1]) * (d[0] - c[0])) / long / (Math.hypot(d[0] - c[0], d[1] - c[1]) || 1); if (skew > 0.4) near.push({ s: run + Math.hypot(x[0] - u[0], x[1] - u[1]), half: this.half(p) / skew }); } run += long; }
+    }
+    const cut = dig(line, [along(0) ? 0 : this.edge(e, line, 0), along(1) ? 0 : this.edge(e, line, 1)], near); return { key: `n${e.id}`, line, total, half: this.deckHalf(e), lanes: e.lanes, oneway: !!e.oneway, ...cut, pieces: [`n${e.id}`], isNew: true };
+  }
+  /** Openings in the ground near the middle of the view, coloured by traffic. */
+  private holes(mid: Pt, reach: number) {
+    if (!this.kit) return; const sc = this.scene, busy = new Map<Dive, number>(); if (sc) { const L = sc.links.length, bin = Math.min(sc.bins - 1, Math.floor(this.time / 300)); for (let i = 0; i < L; i++) { const d = this.diveOf(this.sceneNet!.pieces[sc.links[i].piece]); if (d) busy.set(d, Math.max(busy.get(d) ?? 0, sc.level[bin * L + i])); } }
+    const list: Pit[] = [...this.under, ...this.dug.values()].filter((d) => d.isNew || d.line.some((p) => Math.abs(p[0] - mid[0]) < reach && Math.abs(p[1] - mid[1]) < reach)).map((dive) => { const p = dive.isNew ? null : this.base.get(dive.key), e = this.adds.find((q) => `n${q.e.id}` === dive.key)?.e; return { dive, colour: this.tone(e ? this.rank(e) : classInfo(p?.cls ?? '').rank), level: busy.get(dive) ?? 0 }; });
+    this.kit.layer.pits(list, JSON.stringify(list.map((p) => [p.dive.key, p.colour, p.level, p.dive.mouths, p.dive.start, p.dive.line[0], p.dive.half])));
+  }
+  /** Traffic lights where the map has them, stops where OpenStreetMap has them, and barriers where someone closed a road. */
+  private furniture(mid: Pt, reach: number): Prop[] {
+    const out: Prop[] = [], close = (p: Pt, r = reach) => Math.abs(p[0] - mid[0]) < r && Math.abs(p[1] - mid[1]) < r, meet = new Map<number, Piece[]>(), net = this.net;
+    for (const p of net.pieces) if (p.mask && !p.uturn && !p.far && !p.closed) for (const n of [p.a, p.b]) if (net.signal.has(n) && close(net.xy[n])) (meet.get(n) ?? meet.set(n, []).get(n)!).push(p);
+    const poles: Pt[] = [], far = (q: Pt, list: Pt[], r: number) => list.every((k) => Math.hypot(k[0] - q[0], k[1] - q[1]) > r);
+    /** A light on the right of the road, facing the drivers who come along `u`. */
+    const light = (p: Piece, at: Pt, u: Pt, back: number) => { const side = p.dir ? this.half(p) : this.half(p), q: Pt = [at[0] - u[0] * back + u[1] * (side + 0.8), at[1] - u[1] * back - u[0] * (side + 0.8)]; if (this.lifted.has(p.key) || this.sunk.has(p.key) || this.onRoad(q, -0.2) || !far(q, poles, 7)) return; poles.push(q); out.push({ model: 's_traffic_light', x: q[0], y: q[1], turn: Math.atan2(-u[1], -u[0]) }); };
+    for (const [n, l] of meet) for (const p of l) for (const end of [0, 1] as const) {
+      if ((end ? p.b : p.a) !== n || (p.dir && (p.dir > 0) !== !!end)) continue; const line = end ? p.line : [...p.line].reverse(), long = lineLength(line); if (long < 8) continue; const at = line[line.length - 1], from = cutLine(line, long - 6)[2], u: Pt = [(at[0] - from[0]) / 6, (at[1] - from[1]) / 6], wide = Math.max(0, ...l.filter((q) => q !== p).map((q) => { const v = q.a === n ? q.line[1] : q.line[q.line.length - 2], k = Math.hypot(v[0] - at[0], v[1] - at[1]) || 1; return this.half(q) * Math.abs(((v[0] - at[0]) * u[1] - (v[1] - at[1]) * u[0]) / k); })); light(p, at, u, Math.min(long * 0.6, wide + 2));
+    }
+    for (const p of net.pieces) if (p.mask && p.signals.length && !p.closed && close(p.line[0], reach + 300)) for (const s of p.signals) { const at = cutLine(p.line, s)[2], a = cutLine(p.line, Math.max(0, s - 4))[2], n = Math.hypot(at[0] - a[0], at[1] - a[1]) || 1, u: Pt = [(at[0] - a[0]) / n, (at[1] - a[1]) / n]; if (!close(at)) continue; if (p.dir >= 0) light(p, at, u, 1); if (p.dir <= 0) light(p, at, [-u[0], -u[1]], 1); }
+    // A shelter stands beside the nearest street, facing it.
+    for (const { at, kind } of this.stops) if ((kind === 1 || kind === 2) && close(at)) { const r = this.hit(at, (p) => p.mask > 0 && !p.bridge && !p.tunnel && !p.uturn && !p.isNew); if (!r || Math.hypot(r.at[0] - at[0], r.at[1] - at[1]) > 35) continue; const d = Math.hypot(at[0] - r.at[0], at[1] - r.at[1]) || 1, u: Pt = [(at[0] - r.at[0]) / d, (at[1] - r.at[1]) / d], k = Math.max(d, this.half(r.piece) + 1.8), q: Pt = [r.at[0] + u[0] * k, r.at[1] + u[1] * k]; if (d < 0.5 || this.onRoad(q, 0.6)) continue; out.push({ model: kind === 1 ? 's_bus_stop' : 's_jeepney_stop', x: q[0], y: q[1], turn: Math.atan2(-u[1], -u[0]) }); }
+    // A closed road gets concrete barriers across both ends, with cones in front.
+    for (const p of net.pieces) if (p.closed && !p.bridge && !p.tunnel && !p.far && close(p.line[0], reach + 300)) { const long = lineLength(p.line), half = this.half(p); if (long < 12) continue; for (const s of [Math.min(8, long / 3), long - Math.min(8, long / 3)]) { const at = cutLine(p.line, s)[2], b = cutLine(p.line, Math.min(long, s + 2))[2], a = cutLine(p.line, Math.max(0, s - 2))[2], n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u: Pt = [(b[0] - a[0]) / n, (b[1] - a[1]) / n], turn = Math.atan2(u[1], u[0]), c = Math.max(1, Math.round((half * 2) / 3)), way = s < long / 2 ? -1 : 1; for (let i = 0; i < c; i++) { const k = -half + ((i + 0.5) * half * 2) / c; out.push({ model: i % 2 ? 's_orange_barrier' : 's_concrete_barrier', x: at[0] - u[1] * k, y: at[1] + u[0] * k, turn, size: [1, i % 2 ? 1.8 : 1, 1.2] }, { model: 's_cone', x: at[0] - u[1] * k + u[0] * 3 * way, y: at[1] + u[0] * k + u[1] * 3 * way, turn, size: [1.5, 1.5, 1.5] }); } } }
+    // A big blue sign where a new road begins.
+    for (const { e, line } of this.adds) { if (e.kind === 'path' || lineLength(line) < 40) continue; const a = cutLine(line, Math.min(26, lineLength(line) * 0.2)), b = a[1][1] ?? a[1][0], at = a[2], n = Math.hypot(b[0] - at[0], b[1] - at[1]) || 1, u: Pt = [(b[0] - at[0]) / n, (b[1] - at[1]) / n], half = this.deckHalf(e) + 1.6, q: Pt = [at[0] + u[1] * half, at[1] - u[0] * half]; if (!this.onRoad(q, 0)) out.push({ model: 's_road_sign', x: q[0], y: q[1], turn: Math.atan2(-u[1], -u[0]) }); }
+    return out;
+  }
+  /** Raised train stations at their real places, instead of the plain block. */
+  private platforms: Prop[] = []; private trains = new Map<string, Pt>();
+  /** Train stations named on the background map. */
+  private rails() { const was = this.trains.size; for (const f of this.map.querySourceFeatures('map', { sourceLayer: 'spots', filter: ['==', ['get', 'kind'], 'station'] })) if (f.geometry.type === 'Point') { const p = f.geometry.coordinates as Pt; this.trains.set(p.map((v) => v.toFixed(4)).join(), this.net.proj.to(p)); } if (this.trains.size !== was) this.town3 = null; }
+  private station(ring: Pt[]): Prop | null {
+    const cx = ring.reduce((t, p) => t + p[0], 0) / ring.length, cy = ring.reduce((t, p) => t + p[1], 0) / ring.length; if (![...this.trains.values()].some((q) => Math.hypot(q[0] - cx, q[1] - cy) < 130)) return null;
+    let best = { long: 0, turn: 0 }; ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], long = Math.hypot(b[0] - a[0], b[1] - a[1]); if (long > best.long) best = { long, turn: Math.atan2(b[1] - a[1], b[0] - a[0]) }; }); const c = Math.cos(best.turn), s = Math.sin(best.turn), u = ring.map((p) => p[0] * c + p[1] * s), v = ring.map((p) => p[1] * c - p[0] * s), long = Math.max(...u) - Math.min(...u), wide = Math.max(...v) - Math.min(...v); if (long < 40 || long > 190 || wide < 10 || wide > 66 || long < wide * 1.8) return null;
+    // A raised station has the road running lengthwise below it. A mall or a walkway only crosses the road.
+    const below = [0.15, 0.3, 0.5, 0.7, 0.85].filter((t) => { const a = Math.min(...u) + long * t, b = (Math.max(...v) + Math.min(...v)) / 2; return this.onRoad([a * c - b * s, a * s + b * c], Math.min(12, wide / 2)); }).length; if (below < 4) return null;
+    const mu = (Math.max(...u) + Math.min(...u)) / 2, mv = (Math.max(...v) + Math.min(...v)) / 2, short = long < 80; return { model: short ? 'b_station_short' : 'b_station', x: mu * c - mv * s, y: mu * s + mv * c, turn: best.turn, size: [long / (short ? 60 : 104), Math.max(0.75, Math.min(1.35, wide / 26)), 1] };
+  }
   /** Finds the mapped height of a building by its middle. */
   private height(id: number, ring: Pt[]) {
     if (!this.mapped) return; const xs = ring.map((q) => q[0]), ys = ring.map((q) => q[1]), x = Math.round((Math.min(...xs) + Math.max(...xs)) * 5e4), y = Math.round((Math.min(...ys) + Math.max(...ys)) * 5e4);
@@ -217,7 +267,7 @@ export class MapView {
   private apart(on: boolean) {
     this.map.setLayoutProperty('oneway', 'visibility', on ? 'none' : 'visible'); const m = this.map, [s, w, n, e] = this.data.bbox, area: any = { type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] }, far: any = ['any', ['<', ['zoom'], 15], ['!', ['within', area]], ...(this.data.detail === 'major' ? [['<', ['get', 'rank'], 3]] : [])];
     for (const id of ['bridge-case', 'bridge']) { if (!this.first.has(`filter ${id}`)) this.first.set(`filter ${id}`, m.getFilter(id)); const own = this.first.get(`filter ${id}`) as any; m.setFilter(id, on ? ['all', own, far] : own); }
-    for (const [id, i] of [['t1', 1], ['t2', 2], ['t3', 3], ['t3-edge', 3]] as const) m.setFilter(id, ['all', ['==', ['get', 'level'], i], ...(on ? [['any', ['<', ['zoom'], 15], ['!', ['get', 'up']]]] : [])] as any);
+    for (const [id, i] of [['t1', 1], ['t2', 2], ['t3', 3], ['t3-edge', 3]] as const) m.setFilter(id, ['all', ['!', ['get', 'under']], ['==', ['get', 'level'], i], ...(on ? [['any', ['<', ['zoom'], 15], ['!', ['get', 'up']]]] : [])] as any);
   }
   private tone(rank: number) { return this.air ? (rank >= 4.6 ? '#7c7f83' : '#8b8d8e') : this.look.roads === 'plain' ? (rank >= 6.6 ? '#8797ad' : rank >= 5.6 ? '#a7b4c5' : rank >= 4.6 ? '#c6d0da' : '#e6eaee') : DECK_FILL[Math.max(3, Math.min(7, Math.floor(rank + 0.5)))] ?? '#f9b29c'; }
   private town3: Map<string, { list: Block[]; at: Pt }> | null = null; private goneKey = '';
@@ -229,8 +279,8 @@ export class MapView {
   private busyRoads: Map<string, Pt[]> | null = null;
   /** Big buildings, grouped into squares of the map so only the near ones are built. */
   private group() {
-    const key = `${this.gone.join()}:${+(this.top && this.aerial)}`; if (this.town3 && key === this.goneKey) return this.town3; this.goneKey = key; this.town3 = new Map(); const out = new Set(this.gone);
-    for (const h of this.town ?? []) { const high = this.tall.get(h.id); if ((h.small && !(high && high > 11)) || out.has(h.id)) continue; const i = Math.floor(h.x / 500), j = Math.floor(h.y / 500), k = `${i},${j}`, g = this.town3.get(k) ?? this.town3.set(k, { list: [], at: [i * 500, j * 500] }).get(k)!; const n = Math.sin(h.id * 12.9898) * 43758.5453; g.list.push({ id: h.id, ring: this.rings[h.id], high: high ?? 8, seed: n - Math.floor(n), ...((high ?? 8) < 30 && this.spans_(this.rings[h.id]) ? { over: 6.5 } : {}) }); }
+    const key = `${this.gone.join()}:${+(this.top && this.aerial)}`; if (this.town3 && key === this.goneKey) return this.town3; this.goneKey = key; this.town3 = new Map(); this.platforms = []; const out = new Set(this.gone);
+    for (const h of this.town ?? []) { const high = this.tall.get(h.id); if ((h.small && !(high && high > 11)) || out.has(h.id)) continue; const up = (high ?? 8) < 30 && this.spans_(this.rings[h.id]), hall = up ? this.station(this.rings[h.id]) : null; if (hall) { this.platforms.push(hall); continue; } const i = Math.floor(h.x / 500), j = Math.floor(h.y / 500), k = `${i},${j}`, g = this.town3.get(k) ?? this.town3.set(k, { list: [], at: [i * 500, j * 500] }).get(k)!; const n = Math.sin(h.id * 12.9898) * 43758.5453; g.list.push({ id: h.id, ring: this.rings[h.id], high: high ?? 8, seed: n - Math.floor(n), ...(up ? { over: 6.5 } : {}) }); }
     // The name of a square changes when one of its buildings is cleared, so that square is built again.
     this.town3 = new Map([...this.town3].map(([k, g]) => [`${k}:${g.list.length}:${+(this.top && this.aerial)}`, g])); return this.town3;
   }
@@ -254,14 +304,15 @@ export class MapView {
     if (!this.kit) return; const m = this.map, { layer } = this.kit, c = m.getCenter(), mid = this.net.proj.to([c.lng, c.lat]), w = m.getContainer().clientWidth, low = this.mood.quality === 'low', high = this.mood.quality === 'high', view = (w / this.metre) * 0.75, shown = this.solid && m.getZoom() >= 14.6;
     if (shown && !this.data.buildings.length && this.look.buildings === 'simple' && m.getZoom() >= 14.8) void this.gather(mid, low ? 800 : 1300);
     layer.locate(this.net.proj.from, mid, view * (high ? 1.25 : 1)); const on = shown && this.look.buildings === 'simple' && !!this.town, reach = Math.min(low ? 1300 : 2600, (w / this.metre) * 1.15), close = (x: number, y: number, r = reach) => Math.abs(x - mid[0]) < r && Math.abs(y - mid[1]) < r;
-    if (!on) { layer.homes([]); layer.blocks(new Map()); } else {
+    if (on) this.rails(); if (!on) { layer.homes([]); layer.blocks(new Map()); } else {
       const out = new Set(this.gone); layer.homes(m.getZoom() < 15 ? [] : this.town!.filter((h) => h.small && close(h.x, h.y) && !out.has(h.id) && !((this.tall.get(h.id) ?? 0) > 11)).sort((a, b) => Math.hypot(a.x - mid[0], a.y - mid[1]) - Math.hypot(b.x - mid[0], b.y - mid[1])).slice(0, low ? 9000 : high ? 60000 : 32000).map((h) => ({ ...h, high: this.tall.get(h.id) })));
       layer.blocks(new Map([...this.group()].filter(([, g]) => close(g.at[0] + 250, g.at[1] + 250, Math.max(reach, low ? 1500 : 3200) + 250))));
     }
-    if (!shown || m.getZoom() < 15) { layer.bridges([], mid, 0, ''); layer.trees([]); layer.lamps([]); return; }
+    if (!shown || m.getZoom() < 15) { layer.bridges([], mid, 0, ''); layer.trees([]); layer.lamps([]); layer.props('street', []); layer.pits([], ''); return; }
     for (const s of this.spans) s.colour = s.walk ? '#e2dfd8' : this.tone(classInfo(s.lift.piece.cls).rank); const joins = this.joins(); for (const s of this.spans) s.gaps = joins.filter((g) => g.key === s.lift.piece.key);
     layer.bridges(this.spans, mid, Math.max(900, reach), `${this.look.roads}${+this.air}:${joins.map((g) => `${g.key}${g.p.map(Math.round)}`).join(';')}`); this.jams();
     layer.trees(low || this.mood.hide.includes('trees') ? [] : this.plants(mid, Math.min(high ? 1500 : 900, reach))); layer.lamps((low && this.mood.hour === 'day') || this.mood.hide.includes('lights') ? [] : this.lights(mid, Math.min(high ? 1100 : 750, reach)));
+    this.holes(mid, 1500); layer.props('street', [...(on ? this.platforms.filter((p) => close(p.x, p.y)) : []), ...(low ? this.furniture(mid, 350) : this.furniture(mid, Math.min(high ? 1100 : 700, reach)))]);
   };
   /** Where new raised roads join existing ones, on both sides of a divided road. */
   private joins() {
@@ -310,7 +361,7 @@ export class MapView {
   private jams() {
     if (!this.kit || !this.solid) return; const sc = this.scene, out = new Map<string, [number, number]>();
     if (sc) { const L = sc.links.length, bin = Math.min(sc.bins - 1, Math.floor(this.time / 300)); for (let i = 0; i < L; i++) { const p = this.sceneNet!.pieces[sc.links[i].piece], v = sc.level[bin * L + i]; if (p.bridge && !p.isNew && v > (this.lens_ === 'changes' ? 2 : 0)) { const was = out.get(p.key) ?? [0, 0], k = +sc.links[i].back; was[k] = Math.max(was[k], v); out.set(p.key, was); } } }
-    this.kit.layer.traffic(out);
+    this.kit.layer.traffic(out); const c = this.map.getCenter(); if (this.map.getZoom() >= 15) this.holes(this.net.proj.to([c.lng, c.lat]), 1500);
   }
   private houses() {
     this.map.setLight({ anchor: 'viewport', color: '#fff', intensity: this.look.buildings === 'simple' ? 0.28 : 0.4, position: [1.15, 210, 30] });
@@ -341,17 +392,38 @@ export class MapView {
   private raise() {
     if (!this.solid || !this.kit) return; const { layer } = this.kit, sc = this.scene, worst = new Map<number, [number, number]>();
     if (sc) { const L = sc.links.length, bin = Math.min(sc.bins - 1, Math.floor(this.time / 300)); for (let i = 0; i < L; i++) { const w = -this.sceneNet!.pieces[sc.links[i].piece].way; if (w > 0 && Number.isInteger(w)) { const was = worst.get(w) ?? [0, 0], k = +sc.links[i].back; was[k] = Math.max(was[k], sc.level[bin * L + i]); worst.set(w, was); } } }
-    const list: Deck[] = this.adds.filter((q) => raised(q.e.kind)).map(({ e, line }) => ({ id: e.id, kind: e.kind, line, half: this.deckHalf(e), lanes: e.lanes, ends: this.ends(e), from: [this.edge(e, line, 0), this.edge(e, line, 1)], beside: [this.beside(e, line, 0), this.beside(e, line, 1)], oneway: !!e.oneway, level: worst.get(e.id) ?? [0, 0], wet: this.overWater, colour: (e.kind === 'path' ? '#f3b1a8' : this.tone(this.rank(e))) }));
+    const list: Deck[] = this.adds.filter((q) => raised(q.e.kind)).map(({ e, line }) => ({ id: e.id, kind: e.kind, line, half: this.deckHalf(e), lanes: e.lanes, ends: this.ends(e), from: [this.edge(e, line, 0), this.edge(e, line, 1)], beside: [this.beside(e, line, 0), this.beside(e, line, 1)], oneway: !!e.oneway, level: worst.get(e.id) ?? [0, 0], wet: this.overWater, clear: (p) => !this.onRoad(p, 0.6), colour: (e.kind === 'path' ? '#f3b1a8' : this.tone(this.rank(e))) }));
     const key = JSON.stringify(list.map((d) => [d.id, d.kind, d.line[0], d.line.length, d.line[d.line.length - 1], d.lanes, d.colour, d.level, d.ends, d.from])); if (key === this.colours) return; this.colours = key; layer.set(list, this.net.proj.from);
   }
   /** Plays the building works for one new road: piers, then the deck from both ends, then the arch. */
   construct(e: Add) {
     cancelAnimationFrame(this.works); const hit = this.adds.find((q) => q.e.id === e.id); if (!hit || matchMedia('(prefers-reduced-motion: reduce)').matches) return; const total = lineLength(hit.line), t0 = performance.now(), long = 1800 + Math.min(2200, total); let drawn = -1;
+    this.works3(hit, long);
     const others = this.fixed.filter((f) => f.properties.id !== e.id), step = (now: number) => {
       const k = Math.min(1, (now - t0) / long); if (this.kit && this.solid) this.kit.layer.grow(e.id, k);
       const n = Math.floor(k * 24); if (n !== drawn || k === 1) { drawn = n; const part = cutLine(hit.line, Math.max(1, total * k))[0]; this.put('edits', k === 1 ? this.fixed : [...others, ...this.road(e, part).map((f) => ({ ...f, properties: { ...f.properties, name: 'Building…' } }))]); }
       if (k < 1) this.works = requestAnimationFrame(step);
     }; this.works = requestAnimationFrame(step);
+  }
+  /** Diggers, scaffolding, a half-built pier and rubble stand around new works, and leave shortly after the road opens. */
+  private packing = 0;
+  private works3({ e, line }: { e: Add; line: Pt[] }, long: number) {
+    if (!this.kit || !this.solid) return; const { layer } = this.kit, total = lineLength(line), half = this.deckHalf(e), out: Prop[] = [], beside = (s: number, k: number) => { const a = cutLine(line, Math.max(0, s - 2))[2], b = cutLine(line, Math.min(total, s + 2))[2], n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u: Pt = [(b[0] - a[0]) / n, (b[1] - a[1]) / n]; return { x: (a[0] + b[0]) / 2 - u[1] * k, y: (a[1] + b[1]) / 2 + u[0] * k, turn: Math.atan2(u[1], u[0]) }; };
+    const spots = e.kind === 'tunnel' ? [this.dug.get(e.id)?.mouths[0] ?? 0, this.dug.get(e.id)?.mouths[1] ?? total] : [total * 0.25, total * 0.7]; spots.forEach((s, i) => { const d = beside(s, (half + 7) * (i ? 1 : -1)); out.push({ model: 'w_excavator', ...d, turn: d.turn + (i ? -1.9 : 1.9) }); });
+    if (raised(e.kind)) { out.push({ model: 'w_scaffolding', ...beside(total * 0.5, half + 2.5) }); if (e.kind !== 'path') out.push({ model: 'w_bridge_pier', ...beside(total * 0.4, -(half + 9)) }); }
+    for (const s of [Math.min(10, total / 4), total - Math.min(10, total / 4)]) for (let i = 0; i < 4; i++) out.push({ model: 's_cone', ...beside(s + i * 2.5, (half + 1.2) * (s < total / 2 ? 1 : -1)), size: [1.5, 1.5, 1.5] });
+    for (const r of this.razed.filter((r) => r.length && project(line, r[0]).away < half + 40).slice(0, 40)) out.push({ model: 'w_rubble', x: r.reduce((t, p) => t + p[0], 0) / r.length, y: r.reduce((t, p) => t + p[1], 0) / r.length, turn: r[0][0] % 6 });
+    layer.props('works', out); clearTimeout(this.packing); this.packing = window.setTimeout(() => layer.props('works', []), long + 5000);
+  }
+  /** Turns the view to look down into a new tunnel's first opening. */
+  peek(e: Add) { const d = this.dug.get(e.id), l = d && openings(d)[0]; if (!l || this.top) return; const n = lineLength(l), a = cutLine(l, n * 0.35)[2], m = l[l.length - 1]; this.map.easeTo({ center: this.net.proj.from(cutLine(l, n * 0.6)[2]), zoom: 18.7, pitch: 56, bearing: (Math.atan2(m[0] - a[0], m[1] - a[1]) * 180) / Math.PI + 14, duration: 1100 }); }
+  /** The place to look at after building: for a tunnel its first way down, so people see it dive. */
+  best(e: Add): Pt[] { const d = this.dug.get(e.id), l = d && openings(d)[0]; return l ?? this.adds.find((q) => q.e.id === e.id)?.line ?? []; }
+  /** Side view of a road being drawn: metres up or down along it, and the roads it passes. */
+  profile(pts: DrawPt[], road: Add): { total: number; line: [number, number][]; roof: [number, number] | null; /** Ends with no room for a way down. */ tight: [boolean, boolean]; cross: { s: number; name: string; z: number }[] } | null {
+    if (road.kind === 'road' || pts.length < 2) return null; const l = pts.map((d) => this.net.proj.to(d.p)), line = road.curve === false ? l : smooth(l), total = lineLength(line); if (total < 12) return null; const e = { ...road, pts }, dive = road.kind === 'tunnel' ? this.digOf(e, line) : null, up = dive ? (s: number) => (s < dive.start[0] || s > dive.start[1] ? 0 : -depthOf(dive, s)) : heightOf(road.kind, total, this.ends(e)), cross: { s: number; name: string; z: number }[] = [];
+    for (const { p } of this.boxes) { if (!p.mask || !p.name || p.uturn || p.far || p.closed || p.isNew || classInfo(p.cls).rank < 2) continue; let run = 0; for (let i = 1; i < line.length; i++) { for (let j = 1; j < p.line.length; j++) { const x = crossing(line[i - 1], line[i], p.line[j - 1], p.line[j]); if (!x) continue; const s = run + Math.hypot(x[0] - line[i - 1][0], x[1] - line[i - 1][1]); if (s > 4 && s < total - 4 && !cross.some((c) => c.name === p.name && Math.abs(c.s - s) < 60)) cross.push({ s, name: p.name, z: p.tunnel && p.layer < 0 ? -5.6 : liftAt(this.lifted.get(p.key), x) }); } run += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]); } }
+    return { total, line: Array.from({ length: 49 }, (_, i) => [(total * i) / 48, up((total * i) / 48)]), roof: dive ? dive.mouths : null, tight: dive ? [dive.mouths[0] === dive.start[0], dive.mouths[1] === dive.start[1]] : [false, false], cross: cross.sort((a, b) => a.s - b.s) };
   }
   private fixed: Feature[] = [];
   cursor(c: string) { this.map.getCanvas().style.cursor = c; }
@@ -380,10 +452,11 @@ export class MapView {
     line('more', 'changes', ['==', ['get', 'more'], true], { 'line-color': '#7a3be0', 'line-width': grow(4, 8, 17), 'line-offset': beside, 'line-opacity': 0.72 });
     // Traffic on each side of the road: thicker means worse, and slow roads also show their speed, so colour is never the only sign.
     const lane: any = ['interpolate', ['linear'], ['zoom'], 11, ['*', ['get', 'side'], 1.6], 14, ['*', ['get', 'side'], 3], 16, ['*', ['get', 'side'], 5.5], 18, ['*', ['get', 'side'], 13]];
-    line('t1', 'traffic', ['==', ['get', 'level'], 1], { 'line-color': '#43ad72', 'line-width': z(1.7, 3.6, 9), 'line-offset': lane });
-    line('t2', 'traffic', ['==', ['get', 'level'], 2], { 'line-color': '#f0a71f', 'line-width': z(2.5, 5, 13), 'line-offset': lane });
-    line('t3-edge', 'traffic', ['==', ['get', 'level'], 3], { 'line-color': '#7f1712', 'line-width': z(4.4, 8, 18), 'line-offset': lane });
-    line('t3', 'traffic', ['==', ['get', 'level'], 3], { 'line-color': '#d8392e', 'line-width': z(3, 6, 15), 'line-offset': lane });
+    line('t-under', 'traffic', ['get', 'under'], { 'line-color': ['match', ['get', 'level'], 1, '#43ad72', 2, '#f0a71f', '#d8392e'], 'line-width': z(1.7, 3.6, 8), 'line-offset': lane, 'line-opacity': 0.75, 'line-dasharray': [1.6, 1.6] }, { 'line-cap': 'butt' });
+    line('t1', 'traffic', ['all', ['!', ['get', 'under']], ['==', ['get', 'level'], 1]], { 'line-color': '#43ad72', 'line-width': z(1.7, 3.6, 9), 'line-offset': lane });
+    line('t2', 'traffic', ['all', ['!', ['get', 'under']], ['==', ['get', 'level'], 2]], { 'line-color': '#f0a71f', 'line-width': z(2.5, 5, 13), 'line-offset': lane });
+    line('t3-edge', 'traffic', ['all', ['!', ['get', 'under']], ['==', ['get', 'level'], 3]], { 'line-color': '#7f1712', 'line-width': z(4.4, 8, 18), 'line-offset': lane });
+    line('t3', 'traffic', ['all', ['!', ['get', 'under']], ['==', ['get', 'level'], 3]], { 'line-color': '#d8392e', 'line-width': z(3, 6, 15), 'line-offset': lane });
     // New roads use the map's own road colours and widths, and slot in between its layers, so junctions open up like real ones.
     // A soft blue glow and a name in blue are the only signs that a road is new.
     for (const s of ['edits', 'sketch']) {
@@ -397,6 +470,7 @@ export class MapView {
       add('end-high-case', 'bridge', [plain, part('end'), ['get', 'onto']], { 'line-color': '#444', 'line-width': width(3) }); add('end-high', 'bridge', [plain, part('end', 'link'), ['get', 'onto']], { 'line-color': FILL, 'line-width': width() }, 'round');
       add('shade', 'veil', [part('mid'), high], { 'line-color': '#000', 'line-opacity': 0.25, 'line-blur': 5, 'line-translate': [3, 6], 'line-width': width(4) });
       add('high-case', 'veil', [plain, part('mid'), high], { 'line-color': '#444', 'line-width': width(3) }); add('high', 'veil', [plain, part('mid'), high], { 'line-color': FILL, 'line-width': width() }, 'round');
+      add('pit-case', 'veil', [part('pit')], { 'line-color': '#46525e', 'line-width': width(4) }); add('pit', 'veil', [part('pit')], { 'line-color': FILL, 'line-width': width() }); add('mouth', 'veil', [part('mouth')], { 'line-color': '#16222e', 'line-width': z(3, 5, 9) });
       add('path-case', 'veil', [part('all'), path], { 'line-color': '#444', 'line-width': z(4.5, 7, 13) }); add('path-bed', 'veil', [part('all'), path], { 'line-color': '#fff', 'line-width': z(3, 5, 10) }, 'round'); add('path', 'veil', [part('all'), path], { 'line-color': '#fa8072', 'line-width': z(1.4, 2.2, 4), 'line-dasharray': [2, 1.4] });
       if (s === 'edits') m.addLayer({ id: `${s}-name`, type: 'symbol', source: s, filter: ['==', ['get', 'part'], 'all'], layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 11, 17, 14], 'text-max-angle': 60, 'text-allow-overlap': true }, paint: { 'text-color': '#0a3fb8', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
     }
@@ -421,14 +495,17 @@ export class MapView {
     const net = this.net, onto = this.onto(e), total = lineLength(line); if (line.length < 2 || total < 2) return []; const high = e.kind === 'bridge' || e.kind === 'skyway' || e.kind === 'ramp';
     const props = { id: e.id, bad, rank: this.rank(e), link: e.kind === 'ramp', high, under: e.kind === 'tunnel', path: e.kind === 'path', name: `New ${e.kind === 'path' ? 'walk + bike bridge' : e.as ?? e.kind}`, ...(e.oneway ? { dir: 1 } : {}) };
     const f = (l: Pt[], part: string, more = {}): Feature => ({ type: 'Feature', properties: { ...props, part, onto: false, ...more }, geometry: { type: 'LineString', coordinates: l.map(net.proj.from) } }), trim = Math.min(total * 0.3, 22), out = [f(line, 'all')];
-    const [a, rest] = cutLine(line, trim), [mid, b] = cutLine(rest, total - 2 * trim); out.push(f(a, 'end', { onto: !!onto[0]?.bridge }), f(mid, 'mid'), f(b, 'end', { onto: !!onto[1]?.bridge })); return out;
+    const [a, rest] = cutLine(line, trim), [mid, b] = cutLine(rest, total - 2 * trim); out.push(f(a, 'end', { onto: !!onto[0]?.bridge }), f(mid, 'mid'), f(b, 'end', { onto: !!onto[1]?.bridge }));
+    // A tunnel shows its open ways down as solid road, with a dark bar where the roof starts.
+    if (e.kind === 'tunnel') for (const l of openings(this.digOf(e, line))) { const m = l[l.length - 1], q = l[l.length - 2], n = Math.hypot(m[0] - q[0], m[1] - q[1]) || 1, w = this.deckHalf(e) + 1.5, u: Pt = [(-(m[1] - q[1]) / n) * w, ((m[0] - q[0]) / n) * w]; out.push(f(l, 'pit', { wide: this.deckHalf(e) * 2 }), f([[m[0] - u[0], m[1] - u[1]], [m[0] + u[0], m[1] + u[1]]], 'mouth')); }
+    return out;
   }
   /** `touched` are existing roads the idea changes. */
   setNet(net: Network, touched: Set<string> = new Set(), edits: Edit[] = []) {
     this.version++; this.net = net; this.lens = new Map(net.pieces.map((p) => [p, lineLength(p.line)])); for (const p of net.pieces) if (!p.isNew) this.base.set(p.key, p);
     this.boxes = net.pieces.map((p) => ({ p, box: [Math.min(...p.line.map((q) => q[0])), Math.min(...p.line.map((q) => q[1])), Math.max(...p.line.map((q) => q[0])), Math.max(...p.line.map((q) => q[1]))] }));
     if (!this.streams.length) this.streams = (this.data.rivers ?? []).map((l) => l.map(net.proj.to)); if (!this.water.length) this.water = this.data.water.map((r) => { const ring = r.map(net.proj.to), xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]); return { ring, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; });
-    cancelAnimationFrame(this.works); this.adds = edits.flatMap((e) => { if (e.type !== 'add') return []; const l = e.pts.map((d) => net.proj.to(d.p)); return [{ e, line: e.curve ? smooth(l) : l }]; });
+    cancelAnimationFrame(this.works); this.adds = edits.flatMap((e) => { if (e.type !== 'add') return []; const l = e.pts.map((d) => net.proj.to(d.p)); return [{ e, line: e.curve ? smooth(l) : l }]; }); this.dug = new Map(this.adds.filter((q) => q.e.kind === 'tunnel').map(({ e, line }) => [e.id, this.digOf(e, line)]));
     this.fixed = [
       ...this.adds.flatMap(({ e, line }) => this.road(e, line)),
       ...net.pieces.map((p) => (p.closed && !p.name && p.dir && p.line.length > 2 && lineLength(p.line) > 100 && turnsBack(p) ? { ...p, line: p.dir > 0 ? cutLine(p.line, lineLength(p.line) - 70)[1] : cutLine(p.line, 70)[0] } : p)).flatMap((p) => { const as = p.closed ? 'closed' : p.isNew ? (/^[jur]/.test(p.key) ? 'link' : '') : touched.has(p.key) ? 'changed' : ''; return !as ? [] : [this.line(p, as === 'link' ? { part: 'link', rank: 4, link: true, onto: p.bridge, high: false, path: false, under: false } : as === 'changed' ? { part: 'changed', rank: Math.max(Math.floor(classInfo(p.cls).rank + 0.5), p.lanes >= (p.dir ? 2 : 4) ? 4 : 0), link: p.cls.endsWith('_link'), onto: false, high: false, path: false, under: p.bridge || p.tunnel, ...(p.dir ? { dir: 1 } : {}) } : { as }, p.dir < 0)]; }),
@@ -443,7 +520,8 @@ export class MapView {
   }
   /** Buildings in the way (red), and ground already cleared. Both in metres. */
   doomed(shapes: Pt[][]) { this.fill('doomed', shapes); }
-  cleared(ids: number[], shapes: Pt[][]) { if (!this.data.buildings.length) { this.lost = shapes; this.vanish(); this.near(); this.fill('cleared', shapes); return; } if (ids.length === this.gone.length && ids.every((k, i) => k === this.gone[i])) return; this.gone = ids; this.sweep(); this.fill('cleared', shapes); }
+  private razed: Pt[][] = [];
+  cleared(ids: number[], shapes: Pt[][]) { this.razed = shapes; if (!this.data.buildings.length) { this.lost = shapes; this.vanish(); this.near(); this.fill('cleared', shapes); return; } if (ids.length === this.gone.length && ids.every((k, i) => k === this.gone[i])) return; this.gone = ids; this.sweep(); this.fill('cleared', shapes); }
   private fill(id: string, shapes: Pt[][]) { this.put(id, shapes.map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...s, s[0]].map(this.net.proj.from)] } }))); }
   /** Pixels for each metre. */
   get scale() { return this.metre; }
@@ -457,8 +535,8 @@ export class MapView {
     this.pins.forEach((p) => p.remove());
     this.pins = list.map((q) => { const e = document.createElement(q.go ? 'button' : 'div'); e.className = q.soft ? 'pin soft-pin' : 'pin'; e.innerHTML = q.icon; if (!q.go) e.setAttribute('role', 'img'); e.setAttribute('aria-label', q.label); if (q.go) { e.title = `${q.label}. Click to delete it.`; for (const k of ['pointerdown', 'mousedown', 'touchstart', 'dblclick'] as const) e.addEventListener(k, (v) => v.stopPropagation()); e.addEventListener('click', (v) => { v.stopPropagation(); q.go!(); }); } return new gl.Marker({ element: e }).setLngLat(q.p).addTo(this.map); });
   }
-  focus(pts: Pt[], bottom = 40) {
-    if (!pts.length) return; const b = new gl.LngLatBounds(); pts.forEach((p) => b.extend(this.net.proj.from(p))); this.map.fitBounds(b, { padding: { top: 40, left: 40, right: 40, bottom }, maxZoom: 16.6, pitch: this.solid && !this.top ? TILT : 0, duration: 900 });
+  focus(pts: Pt[], bottom = 40, close = 16.6) {
+    if (!pts.length) return; const b = new gl.LngLatBounds(); pts.forEach((p) => b.extend(this.net.proj.from(p))); this.map.fitBounds(b, { padding: { top: 40, left: 40, right: 40, bottom }, maxZoom: close, pitch: this.solid && !this.top ? TILT : 0, duration: 900 });
   }
   /** Closest road to a tap, within a finger's width. */
   hit(at: Pt, ok: (p: Piece) => boolean) { return this.aloft(at, ok) ?? this.level(at, ok); }
@@ -509,7 +587,7 @@ export class MapView {
     const out: Feature[] = [];
     // Free-flowing side streets stay plain, so the map stays calm.
     const least = this.map.getZoom() < 13 ? 4 : this.map.getZoom() < 15 ? 3 : 2;
-    for (let i = 0; i < L; i++) { const level = sc.level[bin * L + i] || (sc.cars[i] ? 1 : 0); if (!level) continue; const l = sc.links[i], p = this.sceneNet!.pieces[l.piece]; if (p.far) continue; if (level === 1 && classInfo(p.cls).rank < least) continue; const kmh = sc.speed[bin * L + i]; out.push(this.line(p, { level, side: p.dir ? 0 : 1, up: p.bridge && !p.isNew, ...(level > 1 && (this.lens.get(p) ?? lineLength(p.line)) > 45 ? { kmh } : {}) }, l.back)); }
+    for (let i = 0; i < L; i++) { const level = sc.level[bin * L + i] || (sc.cars[i] ? 1 : 0); if (!level) continue; const l = sc.links[i], p = this.sceneNet!.pieces[l.piece]; if (p.far) continue; if (level === 1 && classInfo(p.cls).rank < least) continue; const kmh = sc.speed[bin * L + i]; out.push(this.line(p, { level, side: p.dir ? 0 : 1, up: p.bridge && !p.isNew, under: p.tunnel && p.layer < 0, ...(level > 1 && (this.lens.get(p) ?? lineLength(p.line)) > 45 ? { kmh } : {}) }, l.back)); }
     this.put('traffic', this.lens_ === 'changes' ? out.filter((f) => f.properties.level === 3) : out);
   }
   private vehicles() {
@@ -542,10 +620,11 @@ export class MapView {
         let s = Math.max(Math.min(1, len / 2), Math.min(stop, held ? gone * pace : (gone / Math.max(1, b - a)) * len)); const old = before?.get(i); if (old && old[0] === link) s = Math.max(old[1], Math.min(s, old[1] + pace * 1.3 * Math.max(0, step))); now.set(i, [link, s]);
         const along = l.back ? len - s : s, off = slim ? this.inLane(p, (i % (lanes - 1)) + 0.5, lanes) : this.inLane(p, i % lanes, lanes);
         const q = cutLine(p.line, Math.max(0, along - 1.5))[2], r = cutLine(p.line, Math.min(len, along + 1.5))[2], a1 = this.map.project(net.proj.from(q)); if (a1.x < -30 || a1.y < -30 || a1.x > w + 30 || a1.y > h + 30) continue;
-        const turn = Math.atan2(r[1] - q[1], r[0] - q[0]) + (l.back ? Math.PI : 0), at = cutLine(p.line, along)[2];
-        if (full) { cars.push({ v, seed: i, far: this.mood.quality === 'low' || size * k < 3 || Math.hypot(q[0] - eye[0], q[1] - eye[1]) > 320, x: (q[0] + r[0]) / 2 + Math.sin(turn) * off, y: (q[1] + r[1]) / 2 - Math.cos(turn) * off, z: rise(p, at), turn, size }); continue; }
+        const turn = Math.atan2(r[1] - q[1], r[0] - q[0]) + (l.back ? Math.PI : 0), at = cutLine(p.line, along)[2], dive = this.diveOf(p); let sunk = 0;
+        if (full && (dive || (p.tunnel && p.layer < 0))) { const s = dive ? alongOf(dive, at) : 0; if (!dive || roofed(dive, s)) continue; if (s > dive.start[0] && s < dive.start[1]) sunk = depthOf(dive, s); } // out of sight under its roof
+        if (full) { cars.push({ v, seed: i, far: this.mood.quality === 'low' || size * k < 3 || Math.hypot(q[0] - eye[0], q[1] - eye[1]) > 320, x: (q[0] + r[0]) / 2 + Math.sin(turn) * off, y: (q[1] + r[1]) / 2 - Math.cos(turn) * off, z: sunk ? -sunk : rise(p, at), turn, size }); continue; }
         const b1 = this.map.project(net.proj.from(r)), ang = Math.atan2((b1.y - a1.y) / squash, b1.x - a1.x) + (l.back ? Math.PI : 0), x = (a1.x + b1.x) / 2, y = (a1.y + b1.y) / 2 - rise(p, at) * k * Math.sin(lean), z = Math.max(1, 1.9 / k) * k * d;
-        g.setTransform(d, 0, 0, d, 0, 0); g.translate(x - Math.sin(ang) * off * k, y + Math.cos(ang) * off * k * squash); g.scale(1, squash); g.rotate(ang); g.scale(z / d, z / d); this.vehicle(v, i);
+        g.setTransform(d, 0, 0, d, 0, 0); g.translate(x - Math.sin(ang) * off * k, y + Math.cos(ang) * off * k * squash); g.scale(1, squash); g.rotate(ang); g.scale(z / d, z / d); g.globalAlpha = p.tunnel && p.layer < 0 ? 0.35 : 1; this.vehicle(v, i); g.globalAlpha = 1;
       }
     }
     this.kit?.layer.cars(cars);
@@ -558,7 +637,7 @@ export class MapView {
     const c = this.map.getCenter(), net = sc ? this.sceneNet! : this.net, mid = net.proj.to([c.lng, c.lat]), reach = (w / k) * 0.75, gap = Math.max(90, 330 / k), rank = zoom < 13 ? 5 : zoom < 15 ? 4 : zoom < 16.4 ? 3 : 2, out: { x: number; y: number; z: number; turn: number; size: number; level: number }[] = [], size = Math.max(1, Math.min(6, 4.8 / k)), long = 11 * (deep ? size : 4.4 / k);
     const lane = (zoom < 14 ? 1.6 + Math.max(0, zoom - 11) * 0.467 : zoom < 16 ? 3 + (zoom - 14) * 1.25 : 5.5 + Math.min(2, zoom - 16) * 3.75) / k; // the middle of the coloured band
     const add = (p: Piece, back: boolean, level: number) => {
-      if (p.closed || p.tunnel || p.uturn || classInfo(p.cls).rank < rank || out.length > 800) return; const a = p.line[0], b = p.line[p.line.length - 1], len = this.lens.get(p) ?? lineLength(p.line); if (len < long * 0.6 || Math.min(Math.hypot(a[0] - mid[0], a[1] - mid[1]), Math.hypot(b[0] - mid[0], b[1] - mid[1])) > reach + 60) return;
+      if (p.closed || p.tunnel || p.uturn || (deep && this.sunk.has(p.key)) || classInfo(p.cls).rank < rank || out.length > 800) return; const a = p.line[0], b = p.line[p.line.length - 1], len = this.lens.get(p) ?? lineLength(p.line); if (len < long * 0.6 || Math.min(Math.hypot(a[0] - mid[0], a[1] - mid[1]), Math.hypot(b[0] - mid[0], b[1] - mid[1])) > reach + 60) return;
       if (len < gap) { const n = Math.sin(a[0] * 12.9898 + a[1] * 78.233) * 43758.5453; if (n - Math.floor(n) > len / gap) return; } // many short pieces in a row would crowd the road
       const run = sc ? (this.drift * [0, 1, 0.4, 0.08][level]) / k : 0, n = Math.max(1, Math.round(len / gap)), step = len / n, shift = ((run % step) + step) % step, side = p.dir ? 0 : lane;
       for (let i = 0; i < n; i++) { const s = (i * step + (sc ? shift : step / 2)) % len, along = back ? len - s : s, fit = Math.min(1, (Math.min(s, len - s) * 2) / long); if (fit < 0.25) continue; const half = (long * fit) / 2, q = cutLine(p.line, Math.max(0, along - half))[2], r = cutLine(p.line, Math.min(len, along + half))[2], m = cutLine(p.line, along)[2]; if (Math.hypot((q[0] + r[0]) / 2 - m[0], (q[1] + r[1]) / 2 - m[1]) > Math.max(1.5, 2.5 / k)) continue; const turn = Math.atan2(r[1] - q[1], r[0] - q[0]) + (back ? Math.PI : 0), x = (q[0] + r[0]) / 2, y = (q[1] + r[1]) / 2, off = side; out.push({ x: x + Math.sin(turn) * off, y: y - Math.cos(turn) * off, z: this.above(p, [x, y]), turn, size: size * fit, level }); }

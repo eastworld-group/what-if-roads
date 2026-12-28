@@ -31,6 +31,10 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Road check:** `npm run check -- makati evening` compares roads with numbers printed in the news (`tools/known.json`). Busy parts of EDSA carry about 6,000 vehicles an hour each way on the Makati map and 4,400 on the BGC and Balintawak maps. The news gave 6,000 (capacity) to 7,500 (use) in 2017. Commonwealth, Quezon and C-5 are still about a quarter to a third under the low end of their published range. An earlier note said EDSA carried a third to a half; that compared against a daily total that cannot be one spot.
 - **What fixed the big roads:** junction pieces a few metres long used to hold only a few cars and froze everything behind them (`LEAST_ROOM`). Drivers avoid small streets more (`SMALL_STREET`), roads enter the map fuller (`EDGE_USE`), and arrivals cannot be far above what the same road carries further on (`ahead` in `src/sim/demand.ts`). Average speeds are now 13 to 26 km/h by map, a bit faster than the published 15 to 19. More rush-hour cars bring speeds closer but settle worse, so that was not done.
 - **Ramps:** click your own skyway or bridge, or a real raised road, then "Down ramp here" or "On-ramp here". Raised roads are clicked where they appear on screen (`aloft` in `src/ui/mapview.ts`). A ramp must end on a road.
+- **Going underground** (`src/ui/dive.ts`, `pit` in `src/ui/deck.ts`): tunnels and underpasses, new ones and the real ones OpenStreetMap marks as below the street, have an open way down with walls and a dark mouth. Cars drive down and disappear. The hole is cut with the stencil buffer. Depth (5.6 m) and slope are only for looks. A new tunnel must be under before the first street it passes, and buildings standing on its two ramps must be cleared.
+- **Side view:** while drawing a bridge, skyway, ramp or tunnel, the panel shows its climb or dive and the roads it passes (`profile` and `slice`).
+- **The PC's street models:** traffic lights at mapped lights, shelters at mapped bus stops (`public/data/stops.json`, made by `scripts/build_stops.py`), raised stations where a named station has the road running lengthwise below it, barriers and cones on closed roads, a sign at new roads, diggers and rubble while something is built, and the walking bridge from ready-made pieces.
+- **Tools are sorted by what they do** (on the ground, go over, go under, at a junction), with a line of help on hover.
 - **Changing a built road:** click it, then "Change its path or make it longer" (`reshape` in `src/main.ts`). Nothing is built until "Build it" is pressed.
 - **Report:** "Report to print" after a test gives a page for meetings, with a spreadsheet file of road numbers. "Save a picture" saves the view. Clicking a road shows its vehicles an hour and speed in the test.
 - **People within reach:** a new walking bridge shows how many more people live within 15 minutes on foot or 10 by bike (`People` in `src/sim/active.ts`). It counts homes, not customers.
@@ -51,7 +55,7 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Style:** an architect's model: white buildings with their real outlines, flat roofs, quiet map colours. The owner does not want a cute look.
 - **Look:** a first screen over live 3D Makati, a floating panel, a tool dock along the bottom, and Overpass lettering.
 - **Results:** Before and After replay, a verdict from three test days, share links, a short video made in the browser, and sounds (off until turned on).
-- 60 automatic checks pass.
+- 61 automatic checks pass.
 
 ## Results so far
 All from 28 December 2026, last run of the day, with the big-road settings. Evening rush, one test day. Earlier numbers no longer apply.
@@ -105,7 +109,7 @@ One test day is not enough for a verdict. The site always runs three.
 ## Next steps
 1. **Realism (Phase 3):** real lane counts from open data (no requests to MMDA or any LGU), all of EDSA one-way with U-turn slots, jeepney and bus routes if an open licence allows, a faster Metro Manila map.
 2. **More fun:** the PC's building kit, stations and trains, construction vehicles while a road is built, water that moves.
-3. **The PC's models:** street details (`s_*`), walking bridge pieces (`s_walkbridge_*`), building works (`w_*`) and `b_station_short` are in `public/models/` but not used in the site yet. How to place them is in `docs/PC-RESULTS.md`, section 12.
+3. **The PC's models:** street details (`s_*`), walking bridge pieces (`s_walkbridge_*`), building works (`w_*`) and the stations are in the site. Not used yet: footbridge, railing, planter, bench, bollard, stairs and the building kit (`b_*`). How to place them is in `docs/PC-RESULTS.md`, section 12.
 4. **Coverage (Phase 5):** full street detail is done. Next: phones, then decide on Rizal, Cavite, Laguna and Bulacan.
 
 ## Open-source things to try (check each licence first)

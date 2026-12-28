@@ -9,6 +9,8 @@ const ease = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * 
 export function heightOf(kind: Kind, total: number, ends: [number, number]) {
   const top = Math.max(TOP[kind] ?? 0, ...(kind === 'ramp' ? [] : ends)), [a, b] = ends.map((h) => Math.max(0.3, h)), reach = Math.max(1, Math.min(total * 0.42, top * 13));
   if (kind === 'ramp' && Math.abs(a - b) > 1) return (s: number) => a + (b - a) * ease(s / total);
+  // A walking bridge climbs evenly, so its ready-made pieces fit end to end.
+  if (kind === 'path') { const even = (h: number, far: number) => { const from = h > 1 ? h : 0; return from + (top - from) * Math.min(1, Math.max(0, far / reach)); }; return (s: number) => Math.min(even(ends[0], s), even(ends[1], total - s)); }
   return (s: number) => Math.min(a + (top - a) * ease(s / reach), b + (top - b) * ease((total - s) / reach));
 }
 

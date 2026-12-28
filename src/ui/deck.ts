@@ -3,11 +3,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as gl from 'maplibre-gl';
 import type { Kind, Pt } from '../sim/types';
 import { cutLine, lineLength } from '../sim/geo';
+import { depthOf, openings, type Dive } from './dive';
 import { heightOf, type Lift } from './lift';
 import type { Home } from './homes';
 
 /** One new raised road, in metres. `ends` are the heights of what it joins. `wet` says where it is above water, so a bridge gets its arch there. */
-export interface Deck { id: number; kind: Kind; line: Pt[]; half: number; lanes: number; ends: [number, number]; /** How far in from each end the road it joins reaches, so this one starts at that road's edge. */ from: [number, number]; /** Direction of the road it joins at each end, so the joint follows that road's edge. */ beside: [Pt | null, Pt | null]; oneway: boolean; level: [number, number]; wet: (p: Pt) => boolean; colour: string }
+export interface Deck { id: number; kind: Kind; line: Pt[]; half: number; lanes: number; ends: [number, number]; /** How far in from each end the road it joins reaches, so this one starts at that road's edge. */ from: [number, number]; /** Direction of the road it joins at each end, so the joint follows that road's edge. */ beside: [Pt | null, Pt | null]; oneway: boolean; level: [number, number]; wet: (p: Pt) => boolean; /** Whether a pillar may stand at a spot, clear of the streets. */ clear: (p: Pt) => boolean; colour: string }
 /** One existing bridge or flyover to draw. `clear` says whether a pier may stand at a spot. */
 export interface Span { lift: Lift; half: number; colour: string; walk: boolean; clear: (p: Pt) => boolean; /** Places where another road joins, so the side wall opens there. */ gaps: { p: Pt; r: number }[] }
 /** A big building: outline, height, and a number that varies its colour and lit windows. */
@@ -16,6 +17,10 @@ export type Hour = 'day' | 'sunset' | 'night'; export type Quality = 'low' | 'me
 /** `hide` lists the extras someone has switched off. */
 export type Extra = 'trees' | 'lights' | 'shadows' | 'names';
 export interface Mood { hour: Hour; quality: Quality; rain: boolean; hide: Extra[]; /** Looking straight down, with roofs in the colours seen from the air. */ top?: boolean; /** Dark ground, so arrows are drawn white. */ dark?: boolean }
+/** One of our own models standing on the map: its file name, place, direction, and a stretch along, across and up. */
+export interface Prop { model: string; x: number; y: number; z?: number; turn: number; size?: V }
+/** A road that goes underground, with the colour of its surface and how busy it is (0 to 3). */
+export interface Pit { dive: Dive; colour: string; level: number }
 const STEP = 5;
 type V = [number, number, number];
 /** Sun, sky and ground colours for each time of day. `glow` is how strongly lamps and windows shine. */
@@ -26,14 +31,17 @@ const SKY: Record<Hour, { sun: string; power: number; from: V; sky: string; grou
 };
 /** Shared by every material, so one change turns on all lamps and windows. */
 const shine = { value: 0 }, lit = { value: 1 };
+/** Drawn only where an opening in the ground was marked first. */
+const HOLE = { stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 1 };
 /** Plain drawn look with real light: `glow` marks lamps and windows, and `pane` (metres along, metres up, seed) draws windows on tall walls. */
-function matter(panes = false) {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+function matter(panes = false, below = false) {
+  // Things below the street only show through the openings cut for them (see `pits`), so each vehicle on a way down is drawn in two halves.
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, ...(below ? HOLE : {}) });
   m.onBeforeCompile = (s) => {
     s.uniforms.shine = shine; s.uniforms.lit = lit;
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float glow; varying float vGlow; ${panes ? 'attribute vec3 pane; varying vec3 vPane;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvGlow = glow; ${panes ? 'vPane = pane;' : ''}\n#ifdef USE_INSTANCING\nvGlow *= step(0.35, fract(sin(dot(instanceMatrix[3].xy, vec2(12.9898, 78.233))) * 43758.5453)) ;\n#endif`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float shine, lit; varying float vGlow; ${panes ? 'varying vec3 vPane;' : ''}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 lamp = vec3(1.0, 0.78, 0.45) * max(0.0, vGlow) + diffuseColor.rgb * max(0.0, -vGlow) * 0.55; // below zero: shines in its own colour\n${panes ? `if (vPane.y > 0.0) {
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float glow; varying float vGlow, vUp; ${panes ? 'attribute vec3 pane; varying vec3 vPane;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvGlow = glow; ${panes ? 'vPane = pane;' : ''}\nvec4 spot = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nspot = instanceMatrix * spot; vGlow *= step(0.35, fract(sin(dot(instanceMatrix[3].xy, vec2(12.9898, 78.233))) * 43758.5453)) ;\n#endif\nvUp = (modelMatrix * spot).z;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float shine, lit; varying float vGlow, vUp; ${panes ? 'varying vec3 vPane;' : ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nif (${below ? 'vUp > 0.0' : 'vUp < -0.02'}) discard;\nvec3 lamp = vec3(1.0, 0.78, 0.45) * max(0.0, vGlow) + diffuseColor.rgb * max(0.0, -vGlow) * 0.55; // below zero: shines in its own colour\n${panes ? `if (vPane.y > 0.0) {
         vec2 at = vec2(vPane.x / 3.4, (vPane.y - 1.0) / 3.3), cell = floor(at), f = fract(at), w = fwidth(at); float soft = 1.0 - smoothstep(0.18, 0.55, max(w.x, w.y));
         float open = smoothstep(0.16 - w.x, 0.16 + w.x, f.x) * (1.0 - smoothstep(0.84 - w.x, 0.84 + w.x, f.x)) * smoothstep(0.22 - w.y, 0.22 + w.y, f.y) * (1.0 - smoothstep(0.82 - w.y, 0.82 + w.y, f.y)) * step(0.0, at.y);
         float luck = fract(sin(dot(cell + vPane.z * 17.0, vec2(12.9898, 78.233))) * 43758.5453); open = mix(0.4, open, soft);
@@ -43,9 +51,9 @@ function matter(panes = false) {
       diffuseColor.rgb *= vPane.y > 0.0 ? 0.80 + 0.20 * smoothstep(0.0, 9.0, vPane.y) : 1.0;` : ''}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lamp * shine * lit;');
   };
-  m.customProgramCacheKey = () => (panes ? 'panes' : 'plain'); return m;
+  m.customProgramCacheKey = () => (panes ? 'panes' : below ? 'below' : 'plain'); return m;
 }
-const PLAIN = matter(), PANES = matter(true);
+const PLAIN = matter(), PANES = matter(true), BELOW = matter(false, true);
 /** Collects flat-coloured quads. */
 class Shape {
   at: number[] = []; tint: number[] = []; glow: number[] = []; /** How much the next quads shine at night. */ lamp = 0;
@@ -99,9 +107,44 @@ function tree(palm: boolean) {
 /** Across a road there are six strips: three for each direction. Free roads get a thin band, slow ones a wider one, and jammed ones the full width. */
 const STRIPS = [-1, -0.6, -0.36, 0, 0.36, 0.6, 1], LEVELS = ['', '#43ad72', '#f0a71f', '#d8392e'];
 const marked = (level: number, strip: number) => level === 3 || (level === 2 && strip !== 0 && strip !== 5) || (level === 1 && (strip === 1 || strip === 4));
+const WALK = ['s_walkbridge_span', 's_walkbridge_pillar', 's_walkbridge_ramp', 's_walkbridge_ramp_down'];
+/** A walking and cycling bridge from ready-made pieces, about 10 metres each: ramps where it meets the ground, spans between, and pillars clear of water and streets. */
+function walkway(d: Deck, kit: Map<string, THREE.BufferGeometry>, group: THREE.Group): [THREE.InstancedMesh, number, number][] {
+  const total = lineLength(d.line), n = Math.max(2, Math.round(total / 10)), up = heightOf('path', total, d.ends), o = d.line[0], at = Array.from({ length: n + 1 }, (_, i) => { const s = (total * i) / n, p = cutLine(d.line, Math.min(total - 0.01, Math.max(0.01, s)))[2]; return { p, x: p[0] - o[0], y: p[1] - o[1], z: up(s) }; });
+  const put = new Map<string, THREE.Matrix4[]>(WALK.map((w) => [w, []]));
+  for (let i = 0; i < n; i++) {
+    const a = at[i], b = at[i + 1], x = b.x - a.x, y = b.y - a.y, l = Math.hypot(x, y) || 1, first = i === 0 && d.ends[0] < 1, last = i === n - 1 && d.ends[1] < 1, tall = first || last ? Math.max(0.2, Math.max(a.z, b.z) / 0.83) : 1;
+    put.get(first ? WALK[2] : last ? WALK[3] : WALK[0])!.push(new THREE.Matrix4().makeBasis(new THREE.Vector3(x / 10, y / 10, first || last ? 0 : (b.z - a.z) / 10), new THREE.Vector3(-y / l, x / l, 0), new THREE.Vector3(0, 0, tall)).setPosition((a.x + b.x) / 2, (a.y + b.y) / 2, first || last ? 0 : (a.z + b.z) / 2 - 0.5));
+    if (i && a.z > 2 && !d.wet(a.p) && d.clear(a.p)) put.get(WALK[1])!.push(new THREE.Matrix4().makeBasis(new THREE.Vector3(x / l, y / l, 0), new THREE.Vector3(-y / l, x / l, 0), new THREE.Vector3(0, 0, (a.z - 0.5) / 5)).setPosition(a.x, a.y, 0));
+  }
+  return WALK.map((w, k) => { const l = put.get(w)!, m = new THREE.InstancedMesh(kit.get(w)!, PLAIN, Math.max(1, l.length)); l.forEach((q, i) => m.setMatrixAt(i, q)); m.count = l.length; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; group.add(m); return [m, l.length, k === 1 ? 0 : 0.4]; });
+}
+/** The ways down to tunnels and underpasses. `lid` marks the opening in the ground, `inside` is the floor, walls and dark mouth seen through it, and `rim` is the low wall around it. */
+const LID = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp }), INSIDE = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide, ...HOLE }); // only faces that look into the opening, so the near wall stays hidden behind the ground
+function pit({ dive: d, colour, level }: Pit): THREE.Group {
+  const group = new THREE.Group(), lid = new Shape(), inside = new Shape(), rim = new Shape(), o = d.line[0], w = d.half + 0.4;
+  openings(d).forEach((l, e) => {
+    const total = lineLength(l), n = Math.max(3, Math.ceil(total / 4)), far = d.mouths[0] > d.start[0] && e === 0, spots = Array.from({ length: n + 1 }, (_, i) => { const s = (total * i) / n, p = cutLine(l, Math.min(total - 0.01, Math.max(0.01, s)))[2]; return { x: p[0] - o[0], y: p[1] - o[1], z: -depthOf(d, far ? d.start[0] + s : d.start[1] - s) }; });
+    const side = spots.map((_, i) => { const a = spots[Math.max(0, i - 1)], b = spots[Math.min(n, i + 1)], k = Math.hypot(b.x - a.x, b.y - a.y) || 1; return [-(b.y - a.y) / k, (b.x - a.x) / k]; }), at = (i: number, k: number, z: number): V => [spots[i].x + side[i][0] * k, spots[i].y + side[i][1] * k, z], dark = (z: number) => 1 - 0.34 * Math.min(1, -z / 5.6);
+    for (let i = 0; i < n; i++) {
+      const j = i + 1, a = spots[i].z, b = spots[j].z, k = dark((a + b) / 2);
+      lid.quad(at(i, -w, 0.03), at(j, -w, 0.03), at(j, w, 0.03), at(i, w, 0.03), '#000');
+      inside.quad(at(i, -w, a), at(j, -w, b), at(j, w, b), at(i, w, a), colour, k); if (level) for (const [p, q] of level === 3 ? [[-0.62, 0.62]] : level === 2 ? [[-0.66, -0.2], [0.2, 0.66]] : [[-0.6, -0.36], [0.36, 0.6]]) inside.quad(at(i, w * p, a + 0.04), at(j, w * p, b + 0.04), at(j, w * q, b + 0.04), at(i, w * q, a + 0.04), LEVELS[level]);
+      const lanes = Math.max(1, Math.round(d.lanes)); if (i % 2 === 0) for (let q = 1; q < lanes; q++) { const c = -d.half + (2 * d.half * q) / lanes; inside.quad(at(i, c - 0.09, a + 0.07), at(j, c - 0.09, b + 0.07), at(j, c + 0.09, b + 0.07), at(i, c + 0.09, a + 0.07), '#f4f4f0', k); }
+      inside.quad(at(i, -w, 0), at(j, -w, 0), at(j, -w, b), at(i, -w, a), '#d9d5cc', k * 0.8); inside.quad(at(i, w, a), at(j, w, b), at(j, w, 0), at(i, w, 0), '#d9d5cc', k * 0.95);
+      for (const q of [-w, w]) { const out = q + Math.sign(q) * 0.45; rim.quad(at(i, q, 0), at(j, q, 0), at(j, q, 0.95), at(i, q, 0.95), '#cfcac1'); rim.quad(at(i, out, 0), at(j, out, 0), at(j, out, 0.95), at(i, out, 0.95), '#dedad3'); rim.quad(at(i, q, 0.95), at(j, q, 0.95), at(j, out, 0.95), at(i, out, 0.95), '#f2efe9'); }
+    }
+    const z = spots[n].z, roof = Math.max(z + 3.4, -1.1); // the mouth: concrete above, darkness below, with a strip of light under the roof
+    inside.quad(at(n, w, z), at(n, -w, z), at(n, -w, roof), at(n, w, roof), '#1b222a'); inside.quad(at(n, w, roof), at(n, -w, roof), at(n, -w, 0), at(n, w, 0), '#c9c4ba', 0.92);
+    inside.quad(at(n, w * 0.8, roof - 0.5), at(n, -w * 0.8, roof - 0.5), at(n, -w * 0.8, roof - 0.25), at(n, w * 0.8, roof - 0.25), '#ffe3a6');
+    const a = at(n, -w - 0.45, 0.6), b = at(n, w + 0.45, 0.6); rim.beam(a, b, 0.5, '#f2efe9', 1.2);
+  });
+  if (!lid.at.length) return group; const l: THREE.Mesh = lid.mesh(), i: THREE.Mesh = inside.mesh(), r = rim.mesh(); l.material = LID; i.material = INSIDE; l.renderOrder = -10; i.renderOrder = -9; l.castShadow = l.receiveShadow = i.castShadow = i.receiveShadow = false; group.add(l, i, r); group.position.set(o[0], o[1], 0); return group;
+}
 interface Built { deck: Deck; group: THREE.Group; grow: (k: number) => void }
 
-function make(d: Deck): Built {
+function make(d: Deck, kit: Map<string, THREE.BufferGeometry>): Built {
+  const walk = d.kind === 'path' && WALK.every((n) => kit.has(n));
   const whole = lineLength(d.line), start = d.from[0], total = Math.max(6, whole - start - d.from[1]), n = Math.max(4, Math.ceil(total / STEP)), rise = heightOf(d.kind, whole, d.ends), up = (s: number) => rise(s + start), { half } = d, o = d.line[0];
   // The road widens where it meets another one, like a real junction, and has no walls there.
   const flare = (s: number) => 1 + 0.75 * (Math.max(0, 1 - s / 14) ** 2 * +(start > 0) + Math.max(0, 1 - (total - s) / 14) ** 2 * +(d.from[1] > 0)), bare = (s: number) => (start > 0 && s < 9) || (d.from[1] > 0 && total - s < 9);
@@ -120,11 +163,12 @@ function make(d: Deck): Built {
     for (const q of [-half, half]) { s.quad(at(i, q, w), at(j, q, w), at(j, q, -1.3), at(i, q, -1.3), '#b8b3aa'); if (!open) { s.quad(at(i, q, 0.9), at(j, q, 0.9), at(j, q * 0.95, 0.9), at(i, q * 0.95, 0.9), '#dedad3'); s.quad(at(i, q * 0.95, 0.9), at(j, q * 0.95, 0.9), at(j, q * 0.95, 0), at(i, q * 0.95, 0), '#cfcac1'); } }
     if (d.kind !== 'path' && d.lanes > 1 && i % 2 === 0) s.quad(at(i, -0.15, 0.06), at(j, -0.15, 0.06), at(j, 0.15, 0.06), at(i, 0.15, 0.06), '#8a7a5c');
   };
-  for (let i = 0; i < mid; i++) slab(halves[0], i); for (let i = n - 1; i >= mid; i--) slab(halves[1], i);
+  if (!walk) for (let i = 0; i < mid; i++) slab(halves[0], i); if (!walk) for (let i = n - 1; i >= mid; i--) slab(halves[1], i);
   for (let i = 3; i < n - 2; i += 7) {
-    const p = spots[i]; if (p.z < 3) continue; const low = p.z - 1.3;
-    if (d.kind === 'skyway') { legs.beam([p.x, p.y, 0], [p.x, p.y, low - 1], 2.4, '#b9b4ab'); legs.beam(at(i, -half * 0.85, -2), at(i, half * 0.85, -2), 2.2, '#c6c1b8', 1.6); }
-    else for (const q of half > 5 ? [-half * 0.6, half * 0.6] : [0]) { const [x, y] = at(i, q); legs.beam([x, y, 0], [x, y, low], 1.5, '#b9b4ab'); }
+    // A pillar moves a little along the bridge to stay off the street below.
+    if (spots[i].z < 3) continue; const o_ = [0, 1, -1, 2, -2, 3, -3].find((k) => i + k > 2 && i + k < n - 2 && d.clear([spots[i + k].x + o[0], spots[i + k].y + o[1]])); if (o_ === undefined && d.kind !== 'skyway') continue; const q_ = i + (o_ ?? 0), p = spots[q_], low = p.z - 1.3; if (walk) break;
+    if (d.kind === 'skyway') { legs.beam([p.x, p.y, 0], [p.x, p.y, low - 1], 2.4, '#b9b4ab'); legs.beam(at(q_, -half * 0.85, -2), at(q_, half * 0.85, -2), 2.2, '#c6c1b8', 1.6); }
+    else for (const q of half > 5 ? [-half * 0.6, half * 0.6] : [0]) { const [x, y] = at(q_, q); legs.beam([x, y, 0], [x, y, low], 1.5, '#b9b4ab'); }
   }
   // Over a river, a bridge gets an arch on each side with hangers down to the road.
   // A stretch that runs along the water, not across it, stays a plain viaduct.
@@ -137,8 +181,9 @@ function make(d: Deck): Built {
   // A small yellow crane stands beside the works until the road is open.
   const crane = new Shape(), c = at(mid, half + 9), tall = up(total / 2) + 24, reach = across[mid]; crane.beam([c[0], c[1], 0], [c[0], c[1], tall], 1.6, '#f2b705'); crane.beam([c[0] + reach[0] * 9, c[1] + reach[1] * 9, tall], [c[0] - reach[0] * 24, c[1] - reach[1] * 24, tall], 1.3, '#f2b705'); crane.beam([c[0] - reach[0] * 14, c[1] - reach[1] * 14, tall], [c[0] - reach[0] * 14, c[1] - reach[1] * 14, tall * 0.55], 0.3, '#444');
   const group = new THREE.Group(), parts = [...halves, legs, arch, crane].map((s) => s.mesh()); parts.forEach((m) => group.add(m)); group.position.set(o[0], o[1], 0);
+  const pieces = walk ? walkway(d, kit, group) : [];
   const cut = (m: THREE.Mesh, k: number) => m.geometry.setDrawRange(0, Math.round((m.geometry.getAttribute('position').count / 6) * Math.max(0, Math.min(1, k))) * 6);
-  const grow = (k: number) => { parts[2].scale.z = Math.max(0.01, Math.min(1, k / 0.35)); cut(parts[0], (k - 0.25) / 0.5); cut(parts[1], (k - 0.25) / 0.5); cut(parts[3], (k - 0.7) / 0.3); parts[4].visible = k < 1; };
+  const grow = (k: number) => { parts[2].scale.z = Math.max(0.01, Math.min(1, k / 0.35)); cut(parts[0], (k - 0.25) / 0.5); cut(parts[1], (k - 0.25) / 0.5); cut(parts[3], (k - 0.7) / 0.3); parts[4].visible = k < 1; for (const [m, all, from] of pieces) m.count = Math.round(all * Math.max(0, Math.min(1, (k - from) / 0.5))); };
   grow(1); return { deck: d, group, grow };
 }
 
@@ -228,13 +273,39 @@ export class DeckLayer implements gl.CustomLayerInterface {
     shine.value = Math.max(s.glow, m.rain ? 0.35 : 0) * 1.5; const size = m.quality === 'high' ? 4096 : 2048; if (this.sun.shadow.mapSize.x !== size) { this.sun.shadow.mapSize.set(size, size); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     if (this.pen && this.pen.shadowMap.enabled !== soft) { this.pen.shadowMap.enabled = soft; this.sun.castShadow = soft; PLAIN.needsUpdate = PANES.needsUpdate = true; }
     
+    INSIDE.color.set(m.hour === 'night' ? '#6a7284' : m.hour === 'sunset' ? '#e8c9b4' : '#ffffff');
     for (const g of this.night) { g.visible = shine.value > 0; const k = ((g as THREE.Mesh).material as THREE.MeshBasicMaterial); if (k.blending === THREE.AdditiveBlending) k.opacity = m.hour === 'night' ? 0.8 : 0.25; } this.touch();
   }
   private touch() { this.stale = true; this.map?.triggerRepaint(); }
   /** Vehicle models: light ones for far away, and detailed ones that arrive after them. */
   private light: THREE.InstancedMesh[] = []; private full: THREE.InstancedMesh[] = []; private build: [number, number][] = []; private beams: THREE.InstancedMesh | null = null; private tails: THREE.InstancedMesh | null = null; private night: THREE.Object3D[] = []; private busy = false;
   private many(g: THREE.BufferGeometry, m: THREE.Material, n: number) { const f = new THREE.InstancedMesh(g, m, n); f.count = 0; f.frustumCulled = false; this.world.add(f); return f; }
+  /** Our own models, each fetched once, the first time it is needed. */
+  private kit = new Map<string, THREE.BufferGeometry>(); private asked = new Map<string, Promise<void>>(); private base = ''; private fetcher = new GLTFLoader();
+  private want(n: string) { let p = this.asked.get(n); if (!p) this.asked.set(n, p = own(this.fetcher, `${this.base}models/${n}.glb`).then((g) => { this.kit.set(n, g); }).catch((e) => console.warn(e))); return p; }
+  private stands = new Map<string, THREE.InstancedMesh>(); private lists = new Map<string, Prop[]>();
+  /** Places models. `group` names the set being replaced, so street furniture and building works do not disturb each other. */
+  props(group: string, list: Prop[]) {
+    this.lists.set(group, list); const need = [...new Set(list.map((p) => p.model))].filter((n) => !this.kit.has(n)); if (need.length) void Promise.all(need.map((n) => this.want(n))).then(() => { if (this.lists.get(group) === list) this.stand(group); }); this.stand(group);
+  }
+  private stand(group: string) {
+    const by = new Map<string, Prop[]>(); for (const p of this.lists.get(group) ?? []) if (this.kit.has(p.model)) (by.get(p.model) ?? by.set(p.model, []).get(p.model)!).push(p); const at = new THREE.Matrix4(), turn = new THREE.Matrix4(), size = new THREE.Vector3();
+    for (const [k, m] of this.stands) if (k.startsWith(`${group}/`) && !by.has(k.slice(group.length + 1))) m.count = 0;
+    for (const [n, l] of by) {
+      const k = `${group}/${n}`; let m = this.stands.get(k); if (!m || m.instanceMatrix.count < l.length) { if (m) { this.world.remove(m); m.dispose(); } m = this.many(this.kit.get(n)!, PLAIN, Math.ceil(l.length * 1.5) + 8); m.castShadow = m.receiveShadow = true; this.stands.set(k, m); }
+      l.forEach((p, i) => m!.setMatrixAt(i, at.makeTranslation(p.x, p.y, p.z ?? 0).multiply(turn.makeRotationZ(p.turn)).scale(size.set(...(p.size ?? [1, 1, 1]))))); m.count = l.length; m.instanceMatrix.needsUpdate = true;
+    }
+    this.touch();
+  }
+  private holes = new Map<number | string, THREE.Group>(); private holeKey = '';
+  /** Openings in the ground where roads go under. */
+  pits(list: Pit[], key: string) {
+    if (key === this.holeKey) return; this.holeKey = key; for (const g of this.holes.values()) { this.world.remove(g); g.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); } this.holes.clear();
+    for (const p of list) { const g = pit(p); this.holes.set(p.dive.key, g); this.world.add(g); } this.touch();
+  }
+  private low = new Map<number, THREE.InstancedMesh>();
   async load(base: string) {
+    this.base = base; void Promise.all(WALK.map((n) => this.want(n))).then(() => { if (this.built.some((b) => b.deck.kind === 'path')) this.set(this.built.map((b) => b.deck), this.from); });
     const load = new GLTFLoader(), fleet = (gs: THREE.BufferGeometry[], near: boolean) => gs.map((g) => { const f = this.many(g, PLAIN, MOST); f.visible = false; f.castShadow = near; f.receiveShadow = near; return f; });
     const small = await Promise.all(OWN.map((n) => own(load, `${base}models/${n}_far.glb`))); this.build = small.map((g) => { g.computeBoundingBox(); const b = g.boundingBox!; return [b.max.x, b.max.y]; }); this.light = fleet(small, false);
     void Promise.all(OWN.map((n) => own(load, `${base}models/${n}.glb`))).then((gs) => { this.full = fleet(gs, true); this.touch(); }).catch((e) => console.warn(e)); // until then the light ones are used everywhere
@@ -249,12 +320,13 @@ export class DeckLayer implements gl.CustomLayerInterface {
   long(v: number, seed: number) { return (this.build[lookOf(v, seed)]?.[0] ?? 2.3) * 2; }
   /** Places vehicles. An empty list hides them all. */
   cars(list: Car[]) {
-    if (!list.length && !this.busy) return; this.busy = list.length > 0; const at = new THREE.Matrix4(), lamp = new THREE.Matrix4(), turn = new THREE.Matrix4(), size = new THREE.Vector3(), dark = shine.value > 0.4, all = [...this.light, ...this.full]; for (const f of all) f.count = 0; let n = 0;
+    if (!list.length && !this.busy) return; this.busy = list.length > 0; const at = new THREE.Matrix4(), lamp = new THREE.Matrix4(), turn = new THREE.Matrix4(), size = new THREE.Vector3(), dark = shine.value > 0.4, all = [...this.light, ...this.full]; for (const f of all) f.count = 0; for (const f of this.low.values()) f.count = 0; let n = 0;
     for (const c of list) {
       const m = lookOf(c.v, c.seed), f = (c.far ? undefined : this.full[m]) ?? this.light[m]; if (!f || f.count >= MOST) continue; at.makeTranslation(c.x, c.y, c.z + 0.15).multiply(turn.makeRotationZ(c.turn)).scale(size.set(c.size, c.size, c.size)); f.setMatrixAt(f.count++, at);
+      if (c.z < -0.1) { let g = this.low.get(m); if (!g) { g = this.many(f.geometry, BELOW, 80); g.renderOrder = -8; this.low.set(m, g); } if (g.count < 80) g.setMatrixAt(g.count++, at); continue; }
       if (dark && n < LAMPLIT) { const [half, side] = this.build[m], slim = side / 0.95; this.beams?.setMatrixAt(n, lamp.copy(at).multiply(turn.makeTranslation(half - 2.2, 0, 0))); this.tails?.setMatrixAt(n++, lamp.copy(at).multiply(turn.makeTranslation(2.27 - half, 0, 0)).scale(size.set(1, slim, 1))); }
     }
-    for (const f of all) { f.visible = f.count > 0; if (f.count) f.instanceMatrix.needsUpdate = true; } for (const f of [this.beams, this.tails]) if (f) { f.count = n; f.instanceMatrix.needsUpdate = true; }
+    for (const f of [...all, ...this.low.values()]) { f.visible = f.count > 0; if (f.count) f.instanceMatrix.needsUpdate = true; } for (const f of [this.beams, this.tails]) if (f) { f.count = n; f.instanceMatrix.needsUpdate = true; }
   }
   private arrows: THREE.InstancedMesh | null = null;
   /** Arrows on the road that show which way traffic flows. */
@@ -315,8 +387,9 @@ export class DeckLayer implements gl.CustomLayerInterface {
   /** Where the camera looks, so numbers stay small and shadows are sharp there. */
   locate(from: (p: Pt) => Pt, hub?: Pt, reach = 900) { this.from = from; if (hub) this.hub = hub; this.world.position.set(-this.hub[0], -this.hub[1], 0); const c = this.sun.shadow.camera, r = Math.min(1500, Math.max(180, reach)); c.left = c.bottom = -r; c.right = c.top = r; c.near = 10; c.far = r * 6; c.updateProjectionMatrix(); this.far = r; this.touch(); }
   private far = 900;
-  set(decks: Deck[], from: (p: Pt) => Pt) { this.clear(); this.from = from; this.built = decks.filter((d) => lineLength(d.line) > 12).map(make); for (const b of this.built) this.world.add(b.group); this.touch(); }
-  grow(id: number, k: number) { this.built.find((b) => b.deck.id === id)?.grow(k); this.touch(); }
+  set(decks: Deck[], from: (p: Pt) => Pt) { this.clear(); this.from = from; this.built = decks.filter((d) => lineLength(d.line) > 12).map((d) => make(d, this.kit)); for (const b of this.built) this.world.add(b.group); this.touch(); }
+  /** Digs a new way down, or raises a new bridge. */
+  grow(id: number, k: number) { const hole = this.holes.get(`n${id}`); if (hole) hole.scale.z = Math.max(0.02, k); this.built.find((b) => b.deck.id === id)?.grow(k); this.touch(); }
   render(_: unknown, o: gl.CustomRenderMethodInput) {
     if (!this.pen || !this.map || this.map.getZoom() < 14.6) return; const { from, hub, pen } = this;
     // One metre east and one metre north on the map's grid, measured at the place being looked at.
@@ -324,6 +397,6 @@ export class DeckLayer implements gl.CustomLayerInterface {
     this.eye.projectionMatrix.fromArray(o.defaultProjectionData.mainMatrix as unknown as number[]).multiply(new THREE.Matrix4().makeTranslation(m.x, m.y, m.z)).multiply(new THREE.Matrix4().makeScale((e.x - m.x) / 100, (n.y - m.y) / 100, up)); this.eye.projectionMatrixInverse.copy(this.eye.projectionMatrix).invert();
     const s = SKY[this.mood.hour].from, d = this.far * 2.6 / Math.hypot(...s); this.sun.position.set(s[0] * d, s[1] * d, s[2] * d);
     pen.resetState(); const c = this.map.getCanvas(); pen.setViewport(0, 0, c.width, c.height); this.turn++; if (this.stale || (this.busy && (this.mood.quality === 'high' || this.turn % 3 === 0))) { pen.shadowMap.needsUpdate = true; this.stale = false; }
-    pen.render(this.scene, this.eye); pen.resetState();
+    pen.clearStencil(); pen.render(this.scene, this.eye); pen.resetState();
   }
 }
