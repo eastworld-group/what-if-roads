@@ -8,46 +8,52 @@
 
 Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_tiles.py` also needs tippecanoe, which is easiest through WSL on Windows).
 
+## Two sessions work on this project
+- **Cloud:** the site's code, on `main`.
+- **The owner's PC (RTX 3070):** models, sounds, speed checks and long computing runs, on the branch `pc-art`. Its lists are `docs/PC-TASKS.md` and `docs/PC-PHASES.md`, and its results are in `docs/PC-RESULTS.md`. The cloud session merges `pc-art` into `main`.
+
 ## What works now
+- The site is published: https://eastworld-group.github.io/what-if-roads/
 - Nine maps: all Metro Manila (main roads only), Makati, McKinley, Balintawak and QC Circle, Ortigas, C-5 North, BGC and C5, Circuit Makati, Nuvali.
-- Build roads, bridges, tunnels, skyways, ramps and walk or bike bridges by dragging. Close roads, make them one-way, change lanes, limit vehicles, add U-turn slots, undo and reset.
-- Typed requests such as "I want everything one way in Makati", and text to copy into any AI.
-- Before and After replay, a verdict from three test days, and share links.
-- Clean, Colours and Lane lines styles; flat, 3D and detailed buildings.
-- 38 automatic checks pass.
+- **Building:** roads, bridges, tunnels, skyways, ramps, walk or bike bridges, U-turn slots and traffic lights by dragging or clicking. Close roads, one-way, lanes, vehicle limits, ban single turns or every left or right turn, remove or move mapped U-turns, undo and reset.
+- **Typed requests**, such as "no right turn from Ayala Avenue into Makati Avenue" or "no U-turns on EDSA", and text to copy into any AI.
+- **3D:** existing bridges and flyovers are raised (`src/ui/lift.ts` works out believable heights), and cars drive on them. 30,668 buildings have their real height from OpenStreetMap (`scripts/build_heights.py`); the rest are drawn low. Day, sunset, night and rain, shadows, park trees, street lights, headlights and lit windows. The Metro Manila map reads its buildings from the background map.
+- **Detail:** Low, Medium and High. Medium is the default, weak computers start on Low, and a slow replay steps down by itself unless the visitor chose a level. Trees, street lights, shadows and names can be switched off under the eye button.
+- **Look:** a first screen over live 3D Makati, a floating panel, a tool dock along the bottom, and Overpass lettering.
+- **Results:** Before and After replay, a verdict from three test days, share links, a short video made in the browser, and sounds (off until turned on).
+- 46 automatic checks pass.
 
 ## Results so far
 | Idea | Result | Checked |
 |---|---|---|
-| All Makati one-way | trips 9.7% to 11.0% longer (13.7 to 15.1 min) | in the browser, 3 days |
-| McKinley one-way to Ayala | 13.0% longer | 1 day |
-| McKinley one-way to BGC | 3.0% longer | 1 day |
-| Lawton to C-5 bridge | not clear either way (-1.4% to 0.0%) | 3 days, before the latest traffic changes; test again |
+| All Makati one-way | trips 9.7% to 11.0% longer | in the browser, 3 days, before this version |
+| McKinley one-way to Ayala | about 15% longer (13.0% to 18.4%), not fully settled | in the browser, 3 days |
+| McKinley one-way to BGC | 3.0% longer | 1 day, before this version |
+| Lawton to C-5 bridge | 2.1% longer | 1 day, settled |
+| Second Ortigas bridge | 1.6% shorter | 1 day, settled |
+| Tunnel from Balintawak to QC Circle | 8.3% shorter | 1 day, settled |
+| Move the EDSA U-turns | 2.5% longer | 1 day, settled |
+| Close both EDSA U-turns | 80.7% longer | 1 day, settled. Closing only one adds 3% to 4%. With both closed, few places to turn are left on this map and the queue reaches NLEX, so the size is not reliable. The site warns about changes over 40%. |
 
-[UXsim](https://github.com/toruseo/UXsim), a separate open-source simulator, agreed on the direction for McKinley: about 21% longer towards Ayala and 2.5% longer towards BGC. That was also before the latest changes.
+One test day is not enough for a verdict. The site always runs three.
+
+[UXsim](https://github.com/toruseo/UXsim), a separate open-source simulator, agreed on the direction for McKinley in an earlier version.
 
 ## Known problems
-- The C-5 North example (NLEX Segment 8.2) clears about 2,236 buildings and has not been simulated. Fix or remove it.
-- Balintawak only just settles (gap 0.046 to 0.056 in the last rounds). The Metro Manila map is slow and not confirmed to settle.
-- All of Makati takes about 70 seconds on a 4-core machine.
-- Not looked at yet: cars driving on raised bridges in 3D; the eye button after its hover fix.
-- Existing bridges are not 3D yet; only new ones are.
-- San Juan has no city outline, so "everything in San Juan" does not work. `scripts/build_places.py` failed because the map servers were down.
-- Undecided: where the second Ortigas bridge should land. The Circuit Makati test was slow and needs another run.
+- The C-5 North example (NLEX Segment 8.2) clears about 2,236 buildings. One test day: 1.8% shorter, not settled (gap 0.056), with 6% of trips still stuck.
+- High detail has not been seen on a real graphics card. Everything was checked with software graphics only. The PC session does this check.
+- Sounds were wired in but nobody has listened to them inside the site.
+- On phones the site works, but it was only looked at in one size.
+- The Metro Manila map is slow to test and not confirmed to settle. McKinley one-way to Ayala does not fully settle (gap 0.08).
+- Bridge heights are worked out, not measured. Tree and street light positions are only for looks.
+- Undecided: where the second Ortigas bridge should land. The Circuit Makati test needs another run.
 - Confirm the licence of the Meta/CIESIN population data (believed to be CC BY 4.0).
-- This project has no code licence yet. The owner needs to choose one before others can legally reuse the code. The map data stays under ODbL either way.
+- This project has no code licence yet. The owner needs to choose one. The map data stays under ODbL either way.
 
 ## Next steps
-1. **Phase 1, building and look:** 3D for existing bridges, check cars on raised bridges, and the better look below.
-2. **Phase 2, bottlenecks:** remove and move U-turns, easy "one lane" and "no right turn", Balintawak Cloverleaf and Walter Mart examples, a tunnel from Balintawak to QC Circle. EDSA U-turn openings near Balintawak: `1055616890000:0` and `1055616891000:0`.
-3. **Phase 3, realism:** real lane counts from open data (no requests to MMDA or any LGU), all of EDSA one-way with U-turn slots, a faster Metro Manila map.
-4. **Phase 4, sharing:** a short replay showing the percent saved.
-5. **Phase 5:** full detail for all of Metro Manila, then mobile, then decide on other places.
-
-## Game-level look
-The owner wants a top-tier game look. Visitors use ordinary computers, so offer **Low, Medium and High** and pick a safe default. A strong graphics card is good for building and checking High, but test Low without it.
-
-Ideas: soft shadows and ambient shading, day, sunset and night with street and vehicle lights, rain, water reflections, trees, road markings and signs, better jeepneys, buses and tricycles, construction effects and sound.
+1. **Realism (Phase 3):** real lane counts from open data (no requests to MMDA or any LGU), all of EDSA one-way with U-turn slots, jeepney and bus routes if an open licence allows, a faster Metro Manila map.
+2. **More fun:** the PC's building kit, stations and trains, construction vehicles while a road is built, water that moves.
+3. **Coverage (Phase 5):** full street detail for all of Metro Manila, then phones, then decide on Rizal, Cavite, Laguna and Bulacan.
 
 ## Open-source things to try (check each licence first)
 - Used now: MapLibre, PMTiles, three.js, Lucide icons, KayKit city models (CC0), Overture and OpenStreetMap data.

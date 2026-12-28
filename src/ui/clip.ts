@@ -11,7 +11,11 @@ export async function record(layers: () => HTMLCanvasElement[], onFrame: (go: ()
   const draw = () => {
     for (const c of layers()) { const k = Math.max(W / c.width, H / c.height), w = c.width * k, h = c.height * k; if (c.width) g.drawImage(c, (W - w) / 2, (H - h) / 2, w, h); }
     const shade = g.createLinearGradient(0, H - 260, 0, H); shade.addColorStop(0, '#0d182200'); shade.addColorStop(1, '#0d1822e6'); g.fillStyle = shade; g.fillRect(0, H - 260, W, 260); g.textBaseline = 'alphabetic';
-    if (now.big) { g.fillStyle = '#0d1822b8'; g.fillRect(0, 0, W, H); g.fillStyle = '#ffd11a'; const s = fit(now.big, 900, 92, W - 140); g.fillText(now.big, 70, H / 2 + s * 0.2); g.fillStyle = '#fff'; fit(now.small ?? '', 600, 32, W - 140); g.fillText(now.small ?? '', 70, H / 2 + 80); }
+    if (now.big) {
+      // The headline may need two lines.
+      g.fillStyle = '#0d1822b8'; g.fillRect(0, 0, W, H); g.fillStyle = '#ffd11a'; const [first, rest] = now.big.includes(': ') ? now.big.split(/: (.*)/s) : [now.big, ''], s = Math.min(fit(first, 900, 84, W - 140), rest ? fit(rest, 900, 84, W - 140) : 84); font(900, s); let y = H / 2 - (rest ? s * 0.4 : 0); g.fillText(first, 70, y); if (rest) g.fillText(rest[0].toUpperCase() + rest.slice(1), 70, (y += s * 1.1));
+      g.fillStyle = '#fff'; fit(now.small ?? '', 600, 32, W - 140); g.fillText(now.small ?? '', 70, y + 66);
+    }
     else { font(900, 34); const w = g.measureText(now.label).width + 44; g.fillStyle = now.label === 'After' ? '#ffd11a' : '#fff'; g.beginPath(); g.roundRect(48, 48, w, 62, 16); g.fill(); g.fillStyle = '#16222e'; g.fillText(now.label, 70, 92); }
     g.fillStyle = '#fff'; fit(title, 800, 38, W - 420); g.fillText(title, 48, H - 62); g.globalAlpha = 0.85; font(600, 20); g.fillText('A simple estimate, not a traffic study. Map © OpenStreetMap contributors', 48, H - 28); g.textAlign = 'right'; font(900, 26); g.fillText('What If Roads', W - 48, H - 30); g.textAlign = 'left'; g.globalAlpha = 1;
   };

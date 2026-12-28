@@ -7,6 +7,7 @@ The cloud session builds the site: all the code in `src/`, the tests and the exa
 - Change only `art/` (Blender files and scripts), `public/models/`, `public/sounds/`, `public/textures/` and `docs/PC-RESULTS.md`. Do not edit `src/`, `tests/`, `package.json`, `HANDOVER.md` or `CLAUDE.md`. If the code needs a change, write it down in `docs/PC-RESULTS.md`.
 - After each task: update `docs/PC-RESULTS.md`, commit and push `pc-art`.
 - Read each licence before using anything. CC0 first, CC BY with credit second. Nothing non-commercial, unclear, or copied from Google, Waze, real brands or other games.
+- **Do not disturb the owner, who works on this PC.** Run browser checks headless (`headless: true`), never in a visible window. Only the real graphics card speed check may open a window: ask first, open it once, and close it. Close every browser and server you start.
 - Never request data from MMDA, any local government (LGU) or any other government office: no FOI requests, forms, emails, calls or accounts. Do not use the FOI portal at all.
 - Do not commit AI models, raw downloads or virtual environments. Keep the raw downloads in `art/raw/`, which Git ignores.
 
@@ -18,7 +19,7 @@ The cloud session builds the site: all the code in `src/`, the tests and the exa
    - One mesh, one material, colours as vertex colours (`COLOR_0`), no picture textures. At most 1,500 triangles and 100 KB each.
    - Save the `.blend` files, or better the Python scripts that make them, in `art/`.
 3. **City pieces**, same rules, at most 400 triangles each: `tree_round.glb`, `tree_palm.glb`, `streetlight.glb`, `traffic_light.glb`, `crane.glb`. Our own, or CC0 ones from Kenney or Quaternius with their licence file.
-4. **Sounds**, CC0 only, `.mp3` or `.ogg`, at most 300 KB each, in `public/sounds/` with `SOURCES.md` giving link, author and licence: city traffic loop, rain loop, construction loop, short jeepney horn, soft click, success chime.
+4. **Sounds**, CC0 only, `.mp3` or `.ogg` (the site ships them renamed to `.snd`, because download managers grab the usual endings), at most 300 KB each, in `public/sounds/` with `SOURCES.md` giving link, author and licence: city traffic loop, rain loop, construction loop, short jeepney horn, soft click, success chime.
 5. **Speed and look check.** Open the site from the latest `main` in Chrome on the 3070. For Low, Medium and High, in Makati with 3D on and a test replay playing, note frames per second, anything that looks wrong, and take screenshots at 1920x1080. Then repeat Low with Chrome's hardware acceleration turned off. Write plain numbers in `docs/PC-RESULTS.md`. Never guess a number.
 6. **Cancelled by the owner:** MMDA traffic counts. Do not look for them or ask for them.
 
