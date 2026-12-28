@@ -5,13 +5,13 @@ Answers to `docs/PC-TASKS.md`. Work is on the branch `pc-art`.
 | Task | State |
 |---|---|
 | 1. Set up | Done |
-| 2. Philippine vehicles | Done, 5 models |
+| 2. Philippine vehicles | Done, then redone in the new style (section 6) |
 | 3. City pieces | Done, 5 models |
 | 4. Sounds | Done, 6 sounds |
 | 5. Speed and look check | Speed done for Makati. Screenshots come next |
 | 6. MMDA traffic counts | Cancelled by the owner |
 
-**Progress:** speed results are in (section 5). Next: the 33 vehicles in the new style.
+**Progress:** speed results (section 5) and all 33 vehicles (section 6) are done. Next: screenshots of six places on High, by day and by night.
 
 ## 1. Set up (28 December 2026)
 Windows 10, RTX 3070 with 8 GB, graphics driver 560.94. This PC has no winget, so everything came from the makers' own sites, and each download's fingerprint (or signature) was checked. Nothing needed administrator rights.
@@ -29,11 +29,6 @@ All made by us, from simple shapes in our own scripts. No outside models, brands
 
 | File in `public/models/` | Triangles (limit) | Size | Long x high x wide |
 |---|---|---|---|
-| `jeepney.glb` | 1,070 (1,500) | 54.9 KB | 6.64 x 2.56 x 2.38 m |
-| `tricycle.glb` | 1,314 (1,500) | 63.7 KB | 1.95 x 2.16 x 1.90 m |
-| `bus.glb` | 752 (1,500) | 34.3 KB | 12.28 x 3.27 x 3.04 m, mirrors included |
-| `truck.glb` | 702 (1,500) | 33.2 KB | 6.82 x 3.00 x 2.54 m, mirrors included |
-| `motorcycle.glb` | 892 (1,500) | 44.4 KB | 1.95 x 1.81 x 0.74 m |
 | `tree_round.glb` | 264 (400) | 8.1 KB | 4.74 x 6.46 x 4.14 m |
 | `tree_palm.glb` | 228 (400) | 18.6 KB | 5.43 x 7.86 x 5.49 m |
 | `streetlight.glb` | 172 (400) | 10.7 KB | 2.87 x 8.72 x 0.48 m |
@@ -48,7 +43,7 @@ To rebuild: `blender --background --factory-startup --python art/build.py -- veh
 - **Not seen inside the site yet.** They were only viewed in Blender, because the site's code has to change first.
 - `DeckLayer.load` in `src/ui/deck.ts` deletes every attribute except position, normal and uv, and `paint()` reads colours from the picture. For the `.glb` files, keep `color` (from `COLOR_0`, already linear) and multiply it by the same shade.
 - They face +X, unlike the KayKit cars. In the loader use only `rotateX(Math.PI / 2)`: no `rotateZ`, and no scaling to 4.5 m, because they are already real size.
-- They can replace `boxes()` one for one in the same order: jeepney, bus, truck, tricycle, motorcycle. The tricycle has its bike on the left and sidecar on the right, as `boxes()` does. The truck is 6.8 m here and 8.9 m there, and the bus is 12.3 m here and 11 m there, so check the gaps in queues.
+- The five first vehicles were replaced by the new ones in section 6, under the same file names.
 - Trees, poles and the crane have their foot at 0, 0 instead of being centred by their outline, so they can be placed and turned directly.
 - Streetlight: the arm reaches along +X. Traffic light: the lamps face +X, the pole stands on the approaching driver's right-hand kerb, and the arm reaches along +Z in the file. All three lamps are coloured at once; showing one lit needs code. Crane: the long arm points along +X.
 
@@ -78,3 +73,54 @@ What this means:
 - "Test it" on Makati took 72 seconds with the graphics card and 67 without, so the graphics card makes no real difference there.
 - High used about 470 to 590 MB of extra graphics memory, and Low and Medium about 180 to 240 MB. This is the change for the whole card, so other programs affect it.
 - Not measured yet: the Metro Manila map, and any build newer than `decace1`.
+
+## 6. The full set of vehicles (28 December 2026)
+33 vehicles in the architectural style, each with a light `_far` version. Picture of all of them: `art/cars.jpg`. All shapes are our own, made by `art/shell.py` and `art/fleet.py`: no brand's shape, badge or grille, and no readable signs.
+
+| File | Triangles | Size | Long x high x wide | Far version |
+|---|---|---|---|---|
+| `ambulance.glb` | 1,748 | 78.5 KB | 5.46 x 2.54 x 2.18 m | 112 triangles, 7.5 KB |
+| `bicycle.glb` | 844 | 44.1 KB | 1.72 x 1.77 x 0.6 m | 158 triangles, 11.6 KB |
+| `bus.glb` | 1,954 | 78.5 KB | 11.98 x 3.29 x 2.88 m | 198 triangles, 10.8 KB |
+| `bus_double.glb` | 2,174 | 84.9 KB | 10.88 x 4.19 x 2.88 m | 198 triangles, 10.1 KB |
+| `bus_provincial.glb` | 1,740 | 70.8 KB | 11.98 x 3.67 x 2.84 m | 188 triangles, 10.3 KB |
+| `cement_mixer.glb` | 2,100 | 90.8 KB | 8.64 x 3.54 x 2.89 m | 194 triangles, 11.6 KB |
+| `container_truck.glb` | 2,418 | 112.9 KB | 16.19 x 3.93 x 2.92 m | 194 triangles, 11.7 KB |
+| `delivery_rider.glb` | 1,180 | 62.2 KB | 1.97 x 1.71 x 0.66 m | 152 triangles, 10.4 KB |
+| `delivery_van.glb` | 1,788 | 79.2 KB | 5.36 x 2.3 x 2.14 m | 76 triangles, 5.3 KB |
+| `dump_truck.glb` | 2,500 | 106.4 KB | 7.52 x 2.84 x 2.89 m | 190 triangles, 11.6 KB |
+| `etrike.glb` | 1,340 | 68.0 KB | 3.13 x 1.86 x 1.48 m | 166 triangles, 11.4 KB |
+| `fire_truck.glb` | 2,244 | 95.1 KB | 8.24 x 3.21 x 2.89 m | 196 triangles, 11.0 KB |
+| `garbage_truck.glb` | 1,582 | 78.6 KB | 7.94 x 3.09 x 2.84 m | 164 triangles, 9.5 KB |
+| `hatchback.glb` | 1,932 | 82.3 KB | 3.57 x 1.5 x 1.86 m | 76 triangles, 5.4 KB |
+| `jeepney.glb` | 1,317 | 67.7 KB | 6.62 x 2.36 x 2.4 m | 176 triangles, 11.5 KB |
+| `jeepney_modern.glb` | 1,662 | 67.3 KB | 6.88 x 2.85 x 2.4 m | 164 triangles, 9.1 KB |
+| `minivan.glb` | 1,857 | 80.0 KB | 4.32 x 1.69 x 1.93 m | 76 triangles, 5.4 KB |
+| `motorcycle.glb` | 1,228 | 64.2 KB | 1.91 x 1.71 x 0.72 m | 142 triangles, 9.7 KB |
+| `patrol_car.glb` | 1,980 | 84.2 KB | 4.52 x 1.58 x 1.99 m | 112 triangles, 7.5 KB |
+| `pickup.glb` | 1,862 | 81.2 KB | 5.26 x 1.8 x 2.05 m | 116 triangles, 8.1 KB |
+| `scooter.glb` | 1,032 | 54.1 KB | 1.72 x 1.67 x 0.64 m | 164 triangles, 11.0 KB |
+| `sedan_compact.glb` | 1,754 | 73.7 KB | 4.24 x 1.47 x 1.9 m | 76 triangles, 5.3 KB |
+| `sedan_midsize.glb` | 1,900 | 77.8 KB | 4.78 x 1.45 x 2.02 m | 76 triangles, 5.3 KB |
+| `suv_compact.glb` | 1,830 | 79.4 KB | 4.17 x 1.68 x 1.98 m | 76 triangles, 5.4 KB |
+| `suv_large.glb` | 1,719 | 77.2 KB | 4.86 x 1.86 x 2.1 m | 76 triangles, 5.4 KB |
+| `tanker.glb` | 2,204 | 94.0 KB | 8.69 x 3.04 x 2.89 m | 180 triangles, 10.7 KB |
+| `taxi.glb` | 1,796 | 75.3 KB | 4.24 x 1.6 x 1.9 m | 86 triangles, 6.0 KB |
+| `train_car.glb` | 2,474 | 102.4 KB | 20.24 x 3.73 x 2.6 m | 190 triangles, 10.8 KB |
+| `train_end.glb` | 2,416 | 100.0 KB | 20.11 x 3.73 x 2.6 m | 192 triangles, 10.7 KB |
+| `tricycle.glb` | 1,658 | 90.6 KB | 1.91 x 1.8 x 1.88 m | 180 triangles, 12.0 KB |
+| `truck.glb` | 1,115 | 55.8 KB | 7.23 x 3.11 x 2.59 m | 116 triangles, 7.0 KB |
+| `uv_express.glb` | 1,849 | 79.2 KB | 5.21 x 2.16 x 2.09 m | 86 triangles, 6.1 KB |
+| `van.glb` | 1,769 | 77.2 KB | 4.91 x 1.92 x 2.05 m | 76 triangles, 5.4 KB |
+
+All 66 files pass `node art/check.mjs` (at most 2,500 triangles and 120 KB; far versions 200 and 12 KB) and the official glTF validator, with no errors or warnings. Mirrors are included in the width.
+
+Notes:
+- **Shading** is baked with Cycles on the RTX 3070 into the vertex colours (at most 45% darker, about 16% in the far versions). It runs through CUDA, not OptiX: Blender 5.2 needs a newer graphics driver than 560.94 for OptiX. The script now stops if the shading comes out black.
+- **For the cloud session:** same axes as before, +X forward, real size, wheels at height 0, so only `rotateX(Math.PI / 2)` is needed. `jeepney`, `tricycle`, `bus`, `truck` and `motorcycle` keep their file names, so they change in the site as soon as this is merged. The other 28 need adding to the list in `src/ui/deck.ts`.
+- Bus doors and the tricycle's sidecar are on the right-hand side.
+- The colour is part of the file. To vary car colours, tint the white ones.
+- On white far versions the headlights hardly show.
+- Seen in Blender only, not inside the site yet.
+
+To rebuild: `blender --background --factory-startup --python art/make.py -- fleet`, or add names after `fleet` for only those.
