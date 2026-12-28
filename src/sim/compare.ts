@@ -1,5 +1,5 @@
 import type { Edit, MapData, Trip } from './types';
-import { PEOPLE } from './assumptions';
+import { PEOPLE, REAL_CHANGE } from './assumptions';
 import { carry, rounds, type Assignment } from './assign';
 import { runQueues } from './queue';
 import { makeDemand } from './demand';
@@ -122,7 +122,7 @@ export function summarise(days: Day[]): Result {
   days = [...days].sort((p, q) => p.index - q.index);
   const total = (k: keyof Sums) => days.reduce((t, d) => t + d.sum[k], 0), n = days.length, changes = days.map((d) => (d.sum.b ? ((d.sum.a - d.sum.b) / d.sum.b) * 100 : 0));
   const change = ((total('a') - total('b')) / total('b')) * 100, low = Math.min(...changes), high = Math.max(...changes), blocked = total('blocked') / total('all'), settled = days.every((d) => d.settled);
-  const verdict = blocked > 0.01 ? 'blocked' : !settled ? 'unsure' : change < -2 && high < 0 ? 'better' : change > 2 && low > 0 ? 'worse' : Math.abs(change) <= 2 && high - low < 6 ? 'same' : 'unsure';
+  const verdict = blocked > 0.01 ? 'blocked' : !settled ? 'unsure' : change < -REAL_CHANGE && high < 0 ? 'better' : change > REAL_CHANGE && low > 0 ? 'worse' : Math.abs(change) <= REAL_CHANGE && high - low < 6 ? 'same' : 'unsure';
   const hours = new Map<string, number>(); for (const d of days) for (const [k, h] of d.hours) hours.set(k, (hours.get(k) ?? 0) + h / n);
   const by = days[0].by.map((q, v) => days.reduce((t, d) => ({ v, before: t.before + d.by[v].before, after: t.after + d.by[v].after, n: t.n + d.by[v].n }), { ...q, before: 0, after: 0, n: 0 }));
   return { ...days.find((d) => d.scenes)!.scenes!, report: {

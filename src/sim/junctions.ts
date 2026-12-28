@@ -1,4 +1,4 @@
-import { classInfo, LEFT_TURN, RIGHT_TURN, SIGNAL_CYCLE, UTURN_CAPACITY, UTURN_DELAY } from './assumptions';
+import { classInfo, LEFT_TURN, RIGHT_TURN, SIGNAL_CYCLE, UTURN_CAPACITY, UTURN_DELAY, JUNCTION_M } from './assumptions';
 import type { Link, Network } from './network';
 import type { Pt } from './types';
 import { angleDiff, bearing } from './geo';
@@ -25,25 +25,30 @@ export function buildFlow(net: Network): Flow {
   links.forEach((l, i) => {
     free[i] = l.len / (l.speed / 3.6);
     storage[i] = Math.max(1, (l.len * l.lanes) / JAM);
-    capacity[i] = l.uturn ? UTURN_CAPACITY * (pieces[l.piece].far ? 4 : 1) : // beyond the edge there are several places to turn
+    capacity[i] = l.uturn ? (pieces[l.piece].far ? 7200 : UTURN_CAPACITY) : // beyond the edge there are many places to turn, and no queue of ours
       l.lanes * classInfo(pieces[l.piece].cls).perLane;
-    if (l.uturn) delay[i] = UTURN_DELAY;
+    if (l.uturn) delay[i] = UTURN_DELAY; if (pieces[l.piece].far) storage[i] = 1e6;
   });
   const signalAtEnd = (i: number) => net.signal.has(links[i].to);
+  // A big junction is many short links. Whoever already passed its light does not stop again for the other lights, or give way, until they are out on the other side.
+  const past = new Uint8Array(L);
+  for (const node of net.signal) {
+    const best = new Map([[node, 0]]), todo = [node];
+    while (todo.length) { const n = todo.pop()!, d = best.get(n)!; for (const i of outOf.get(n) ?? []) { const l = links[i], e = d + l.len; if (e > JUNCTION_M || l.uturn) continue; past[i] = 1; if (e < (best.get(l.to) ?? Infinity)) { best.set(l.to, e); todo.push(l.to); } } }
+  }
   for (const [node, ins] of into) {
     const outs = outOf.get(node) ?? [];
     const others = new Set([...ins.map((i) => links[i].from), ...outs.map((i) => links[i].to)]);
     const top = Math.max(...ins.map((i) => links[i].rank));
     for (const i of ins) {
       const l = links[i];
-      if (l.uturn) continue;
+      if (l.uturn || past[i]) continue;
       const midSignal = pieces[l.piece].signals.length > 0;
       if (signalAtEnd(i) || midSignal) {
-        // Short links between two signals belong to one big junction, so they are not charged twice.
-        if (l.len < 35 && net.signal.has(l.from)) continue;
         // Approaches facing each other share green time; busier roads get more of it.
         const groups: { dir: number; w: number }[] = [];
         for (const j of ins) {
+          if (past[j]) continue; // it had its green at the first light
           const w = links[j].lanes * (1 + links[j].rank);
           const g = groups.find((q) => Math.abs(Math.sin(angleDiff(q.dir, tail[j]))) < 0.6);
           if (g) g.w = Math.max(g.w, w); else groups.push({ dir: tail[j], w });

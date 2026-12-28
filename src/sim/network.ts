@@ -314,7 +314,7 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
   {
     const [x0, y0] = proj.to([map.bbox[1], map.bbox[0]]), [x1, y1] = proj.to([map.bbox[3], map.bbox[2]]), rim = (n: number) => { const [x, y] = xy[n]; return x < x0 + 60 || x > x1 - 60 || y < y0 + 60 || y > y1 - 60; }, outs = new Set<number>(), ins = new Set<number>(), road = pieces.filter((p) => p.mask > 0 && !p.closed);
     for (const p of road) { if (p.dir >= 0) { outs.add(p.a); ins.add(p.b); } if (p.dir <= 0) { outs.add(p.b); ins.add(p.a); } }
-    const one = road.filter((p) => p.dir !== 0 && p.name && classInfo(p.cls).rank >= 3), leaves = one.flatMap((p) => { const n = p.dir > 0 ? p.b : p.a; return rim(n) && !outs.has(n) ? [{ p, n }] : []; }), comes = one.flatMap((p) => { const n = p.dir > 0 ? p.a : p.b; return rim(n) && !ins.has(n) ? [{ p, n }] : []; });
+    const one = road.filter((p) => p.dir !== 0 && p.name && classInfo(p.cls).rank >= 3 && !p.cls.startsWith('motorway')) /* nobody turns back on an expressway */, leaves = one.flatMap((p) => { const n = p.dir > 0 ? p.b : p.a; return rim(n) && !outs.has(n) ? [{ p, n }] : []; }), comes = one.flatMap((p) => { const n = p.dir > 0 ? p.a : p.b; return rim(n) && !ins.has(n) ? [{ p, n }] : []; });
     leaves.forEach(({ p, n }, i) => { const back = comes.filter((c) => c.p.name === p.name && dist(xy[c.n], xy[n]) < 800).sort((a, b) => dist(xy[a.n], xy[n]) - dist(xy[b.n], xy[n]))[0]; if (back) pieces.push({ ...p, key: `o${i}`, way: -0.25, a: n, b: back.n, line: [xy[n], xy[back.n]], dir: 1, lanes: 1, speed: 25, cls: 'service', mask: p.mask & back.p.mask, walk: false, signals: [], isNew: false, uturn: true, guess: false, far: TURN_BEYOND }); });
   }
   const links: Link[] = [];

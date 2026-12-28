@@ -122,6 +122,11 @@ describe('route choice', () => {
     const { net, flow } = flowOf(cross), d = makeDemand(cross, net, flow, { seed: 3, busy: 1, maxTrips: 800, hours: 1 });
     expect(assign(flow, d.trips, d.weight, 24, 1).tripTime).toEqual(assign(flowOf(cross, []).flow, d.trips, d.weight, 24, 1).tripTime);
   });
+  test('a big junction stops a driver once, not at every light inside it', () => {
+    const m = fakeMap([{ id: 1, name: 'A', cls: 'primary', lanes: 4, oneway: 1, pts: [[-900, 0], [0, 0], [20, 0], [900, 0]] }, { id: 2, name: 'B', cls: 'primary', lanes: 4, oneway: 1, pts: [[0, -900], [0, 0], [0, 900]] }, { id: 3, name: 'B', cls: 'primary', lanes: 4, oneway: 1, pts: [[20, 900], [20, 0], [20, -900]] }]);
+    const net0 = buildNetwork(m); for (const at of [[0, 0], [20, 0]]) m.signals.push(m.nodes.findIndex((n) => { const p = net0.proj.to(n); return Math.hypot(p[0] - at[0], p[1] - at[1]) < 1; })); const { net, flow } = flowOf(m), short = flow.links.findIndex((l) => l.len < 25), first = flow.links.findIndex((l) => l.to === flow.links[short].from && net.pieces[l.piece].name === 'A');
+    expect(flow.delay[first]).toBeGreaterThan(5); expect(flow.delay[short]).toBe(0); expect(flow.capacity[short]).toBeGreaterThan(flow.capacity[first] * 1.5);
+  });
   test('demand includes through and local trips', () => {
     const big = fakeMap([{ id: 1, pts: [[-2000, 0], [-700, 0], [0, 0], [700, 0], [2000, 0]] }, { id: 2, pts: [[-700, 0], [-700, 600], [0, 600], [0, 0]], cls: 'residential' }, { id: 3, pts: [[0, 600], [700, 600], [700, 0]], cls: 'residential' }]);
     const { net, flow } = flowOf(big), d = makeDemand(big, net, flow, { seed: 1, busy: 1, maxTrips: 1000, hours: 1 });

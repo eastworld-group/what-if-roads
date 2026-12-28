@@ -1,4 +1,4 @@
-import { RUSH, TIMES, type When } from './sim/assumptions';
+import { REAL_CHANGE, RUSH, TIMES, type When } from './sim/assumptions';
 import './style.css';
 import areas from '../scripts/areas.json';
 import { ALL_VEHICLES, VEHICLES, bit, openMap, type DrawPt, type Edit, type Kind, type Look as Look_, type MapData, type Pt } from './sim/types';
@@ -512,7 +512,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   /** The result in one line, the same on the page and in a video. */
   const headline = (r: Report) => {
     const pc = Math.abs(r.change).toFixed(0), few = (n: number) => (n * 100 < 1 ? 'under 1%' : `${Math.round(n * 100)}%`);
-    const steady = r.verdict === 'unsure' && !r.settled && r.low * r.high > 0 && Math.min(Math.abs(r.low), Math.abs(r.high)) > 150 * Math.max(r.gapBefore, r.gapAfter) && Math.abs(r.change) > 2;
+    const steady = r.verdict === 'unsure' && !r.settled && r.low * r.high > 0 && Math.min(Math.abs(r.low), Math.abs(r.high)) > 150 * Math.max(r.gapBefore, r.gapAfter) && Math.abs(r.change) > REAL_CHANGE;
     const title = steady ? `Probably ${r.change < 0 ? 'helps' : 'makes it worse'}: trips about ${pc}% ${r.change < 0 ? 'shorter' : 'longer'}` : { better: `Might help: trips about ${pc}% shorter`, worse: `Might make it worse: trips about ${pc}% longer`, same: 'Little or no difference', unsure: 'Not clear either way', blocked: `Blocks ${few(r.blocked)} of trips` }[r.verdict];
     return { title, steady };
   };
