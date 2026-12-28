@@ -41,7 +41,15 @@ export class Land {
     }
   }
   /** Which buildings have been cleared. Their ground becomes free to build on. */
-  setGone(ids: Iterable<number>) { const next = new Set(ids); if (next.size === this.gone.size && [...next].every((n) => this.gone.has(n))) return; this.gone = next; const keep = ~(HOUSE | TIGHT); for (let i = 0; i < this.bits.length; i++) this.bits[i] &= keep; this.shapes.forEach((_, n) => { if (!next.has(n)) this.mark(n); }); }
+  setGone(ids: Iterable<number>) {
+    const next = new Set(ids), diff = [...next].filter((n) => !this.gone.has(n)).concat([...this.gone].filter((n) => !next.has(n))); if (!diff.length) return; this.gone = next; const again = new Set<number>(), keep = ~(HOUSE | TIGHT);
+    // Only the ground around buildings that changed is worked out again.
+    for (const n of diff) {
+      const [a, b, c, d] = this.boxes[n]; for (const m of this.near([a - 30, b - 30, c + 30, d + 30])) if (!next.has(m)) again.add(m);
+      for (let j = Math.max(0, Math.floor((b - 10 - this.y0) / CELL)); j <= Math.min(this.H - 1, Math.floor((d + 10 - this.y0) / CELL)); j++) for (let i = Math.max(0, Math.floor((a - 10 - this.x0) / CELL)); i <= Math.min(this.W - 1, Math.floor((c + 10 - this.x0) / CELL)); i++) this.bits[j * this.W + i] &= keep;
+    }
+    again.forEach((n) => this.mark(n));
+  }
   private near(b: Box): number[] { const out = new Set<number>(); for (let x = Math.floor(b[0] / 200); x <= Math.floor(b[2] / 200); x++) for (let y = Math.floor(b[1] / 200); y <= Math.floor(b[3] / 200); y++) for (const n of this.bins.get(x * 100003 + y) ?? []) { const q = this.boxes[n]; if (q[2] > b[0] && q[0] < b[2] && q[3] > b[1] && q[1] < b[3]) out.add(n); } return [...out]; }
   /** Buildings whose middle lies in a box. */
   within(b: Box): number[] { return this.near(b).filter((n) => { const q = this.boxes[n], x = (q[0] + q[2]) / 2, y = (q[1] + q[3]) / 2; return x > b[0] && x < b[2] && y > b[1] && y < b[3]; }); }

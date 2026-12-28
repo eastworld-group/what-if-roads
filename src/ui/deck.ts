@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as gl from 'maplibre-gl';
 import type { Kind, Pt } from '../sim/types';
 import { cutLine, lineLength } from '../sim/geo';
+import type { Home } from './homes';
 
 /** One raised road, in metres. `wet` says where it is above water, so a bridge gets its arch there. */
 export interface Deck { id: number; kind: Kind; line: Pt[]; lanes: number; high: [boolean, boolean]; wet: (p: Pt) => boolean; colour: string }
@@ -28,6 +31,38 @@ class Shape {
     this.quad(c(b, -1, -1), c(b, 1, -1), c(b, 1, 1), c(b, -1, 1), colour);
   }
   mesh() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.at, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.tint, 3)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.frustumCulled = false; return m; }
+}
+/** One vehicle to draw: which model, where in metres, height, direction and size. */
+export interface Car { model: number; x: number; y: number; z: number; turn: number; size: number }
+const CARS = ['sedan', 'hatchback', 'stationwagon', 'taxi'], MOST = 900;
+/** Vehicles the free model pack does not have, built from boxes, facing along x: jeepney, bus, truck, tricycle, motorcycle. */
+function boxes(): THREE.Mesh[] {
+  const make = (list: [number, number, number, number, number, number, string][]) => { const s = new Shape(); for (const [x0, x1, y, w, z0, z1, c] of list) s.beam([x0, y, (z0 + z1) / 2], [x1, y, (z0 + z1) / 2], w, c, z1 - z0); return s.mesh(); }, wheels = (l: number, w: number): [number, number, number, number, number, number, string][] => [-1, 1].flatMap((i) => [-1, 1].map((j): [number, number, number, number, number, number, string] => [i * l * 0.32 - 0.45, i * l * 0.32 + 0.45, j * (w / 2 - 0.1), 0.3, 0, 0.9, '#26302e']));
+  return [
+    make([...wheels(7, 2.1), [-3.4, 1.7, 0, 2.1, 0.5, 1.25, '#c8ced2'], [-3.4, 1.7, 0, 2.12, 1.25, 1.45, '#d3322d'], [-3.3, 1.6, 0, 1.95, 1.45, 2.05, '#33434d'], [-3.5, 2, 0, 2.2, 2.05, 2.35, '#f0b51f'], [1.7, 3.4, 0, 1.7, 0.5, 1.35, '#c8ced2'], [3.4, 3.55, 0, 1.4, 0.6, 1.2, '#f0b51f']]),
+    make([...wheels(11, 2.7), [-5.5, 5.5, 0, 2.6, 0.5, 1.5, '#f4f6f6'], [-5.5, 5.5, 0, 2.62, 1.5, 2.5, '#2f4650'], [-5.5, 5.5, 0, 2.6, 2.5, 3.1, '#1f8a90']]),
+    make([...wheels(9, 2.5), [2.2, 4.4, 0, 2.3, 0.6, 1.6, '#e8853a'], [2.3, 4.3, 0, 2.2, 1.6, 2.4, '#33434d'], [-4.5, 2, 0, 2.5, 0.8, 3.1, '#e9e6df']]),
+    make([[-1.3, 1.2, 0.45, 0.4, 0.2, 0.9, '#26302e'], [-0.6, 0, 0.45, 0.5, 0.9, 1.6, '#d6493b'], [-1.1, 1.1, -0.5, 1.1, 0.3, 1.1, '#2f7fb8'], [-1.1, 0.8, -0.5, 1.1, 1.6, 1.75, '#f0b51f'], [-1.1, -0.9, -0.5, 1.1, 1.1, 1.6, '#2f7fb8']]),
+    make([[-1, 1, 0, 0.35, 0.15, 0.85, '#26302e'], [-0.45, 0.1, 0, 0.5, 0.85, 1.5, '#3d6fb5'], [-0.3, 0, 0, 0.32, 1.5, 1.8, '#f4f6f6']]),
+  ];
+}
+/** Reads each corner's colour from the pack's palette picture once, with soft shading, so cars draw like the rest of the map. */
+function paint(g: THREE.BufferGeometry, skin: THREE.Texture | null) {
+  const uv = g.getAttribute('uv'), nor = g.getAttribute('normal'), out = new Float32Array(uv.count * 3), c = new THREE.Color('#8899a6'), pic = skin?.image as (CanvasImageSource & { width: number; height: number }) | undefined; let px: Uint8ClampedArray | null = null; const W = pic?.width ?? 0, H = pic?.height ?? 0;
+  if (pic) { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d', { willReadFrequently: true })!; x.drawImage(pic, 0, 0); px = x.getImageData(0, 0, W, H).data; }
+  for (let i = 0; i < uv.count; i++) {
+    if (px) { const x = Math.min(W - 1, Math.max(0, Math.floor(uv.getX(i) * W))), y = Math.min(H - 1, Math.max(0, Math.floor(uv.getY(i) * H))), k = (y * W + x) * 4; c.setRGB(px[k] / 255, px[k + 1] / 255, px[k + 2] / 255, THREE.SRGBColorSpace); }
+    const s = 0.78 + 0.22 * Math.max(0, nor.getZ(i)) + 0.08 * nor.getY(i); out.set([c.r * s, c.g * s, c.b * s], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(out, 3)); g.deleteAttribute('uv'); g.deleteAttribute('normal'); return g;
+}
+const ROOFS = ['#d8b09a', '#c9c3bb', '#d6c3a0'], SHOWN = 9000;
+/** A plain house one metre long, wide and high: pale walls and a pitched roof. */
+function house(roof: string) {
+  const s = new Shape(), wall = '#f3eee7', e = 0.6, o = 0.54, v = (x: number, y: number, z: number): V => [x, y, z];
+  s.quad(v(-0.5, -0.5, 0), v(0.5, -0.5, 0), v(0.5, -0.5, e), v(-0.5, -0.5, e), wall, 0.9); s.quad(v(-0.5, 0.5, 0), v(0.5, 0.5, 0), v(0.5, 0.5, e), v(-0.5, 0.5, e), wall, 0.8);
+  for (const x of [-0.5, 0.5]) { s.quad(v(x, -0.5, 0), v(x, 0.5, 0), v(x, 0.5, e), v(x, -0.5, e), wall, 0.84); s.quad(v(x, -0.5, e), v(x, 0.5, e), v(x, 0, 1), v(x, 0, 1), wall, 0.84); }
+  s.quad(v(-o, -o, e - 0.03), v(o, -o, e - 0.03), v(o, 0, 1), v(-o, 0, 1), roof, 1); s.quad(v(-o, o, e - 0.03), v(o, o, e - 0.03), v(o, 0, 1), v(-o, 0, 1), roof, 0.84); return s.mesh();
 }
 interface Built { deck: Deck; scene: THREE.Scene; origin: Pt; grow: (k: number) => void }
 
@@ -69,16 +104,44 @@ export class DeckLayer implements gl.CustomLayerInterface {
   readonly id = 'decks'; readonly type = 'custom' as const; readonly renderingMode = '3d' as const;
   private built: Built[] = []; private pen: THREE.WebGLRenderer | null = null; private eye = new THREE.Camera(); private map: gl.Map | null = null; private from: (p: Pt) => Pt = (p) => p;
   onAdd(map: gl.Map, context: WebGLRenderingContext | WebGL2RenderingContext) { this.map = map; this.pen = new THREE.WebGLRenderer({ canvas: map.getCanvas(), context: context as WebGL2RenderingContext, antialias: true }); this.pen.autoClear = false; }
+  /** Vehicle models: four cars from the KayKit pack, then the box-built ones. */
+  private fleet: THREE.InstancedMesh[] = []; private road = new THREE.Scene(); private side = new THREE.Group(); private hub: Pt = [0, 0]; private busy = false;
+  async load(base: string) {
+    const load = new GLTFLoader(), sets = await Promise.all(CARS.map(async (n) => {
+      const { scene } = await load.loadAsync(`${base}models/car_${n}.gltf`), parts: THREE.BufferGeometry[] = []; let skin: THREE.Texture | null = null; scene.updateMatrixWorld(true);
+      scene.traverse((o) => { if (o instanceof THREE.Mesh) { const g = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrixWorld); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); parts.push(g); skin ??= (o.material as THREE.MeshStandardMaterial).map; } });
+      const g = mergeGeometries(parts); g.rotateX(Math.PI / 2); g.rotateZ(Math.PI / 2); g.computeBoundingBox(); const b = g.boundingBox!, k = 4.5 / (b.max.x - b.min.x); g.translate(0, 0, -b.min.z); g.scale(k, k, k); return new THREE.InstancedMesh(paint(g, skin), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), MOST);
+    }));
+    this.fleet = [...sets, ...boxes().map((m) => new THREE.InstancedMesh(m.geometry, m.material as THREE.Material, MOST))];
+    for (const f of this.fleet) { f.count = 0; f.frustumCulled = false; this.side.add(f); } this.side.scale.y = -1; this.road.add(this.side); this.map?.triggerRepaint();
+  }
+  /** Places vehicles around `hub`, in metres. An empty list hides them all. */
+  cars(list: Car[], hub: Pt) {
+    this.hub = hub; this.busy = list.length > 0; const at = new THREE.Matrix4(), turn = new THREE.Matrix4(); for (const f of this.fleet) f.count = 0;
+    for (const c of list) { const f = this.fleet[c.model]; if (!f || f.count >= MOST) continue; at.makeTranslation(c.x - hub[0], c.y - hub[1], c.z + 0.15).multiply(turn.makeRotationZ(c.turn)).scale(new THREE.Vector3(c.size, c.size, c.size)); f.setMatrixAt(f.count++, at); }
+    for (const f of this.fleet) f.instanceMatrix.needsUpdate = true;
+  }
+  private town = new THREE.Scene(); private yards = new THREE.Group(); private streets: THREE.InstancedMesh[] = []; private centre: Pt = [0, 0];
+  /** Shows small houses around `centre`; `list` holds the nearest ones. */
+  homes(list: Home[], centre: Pt) {
+    if (!this.streets.length) { this.streets = ROOFS.map((r) => { const m = house(r), f = new THREE.InstancedMesh(m.geometry, m.material as THREE.Material, SHOWN); f.frustumCulled = false; this.yards.add(f); return f; }); this.yards.scale.y = -1; this.town.add(this.yards); }
+    this.centre = centre; const at = new THREE.Matrix4(), turn = new THREE.Matrix4(), size = new THREE.Vector3(); for (const f of this.streets) f.count = 0;
+    for (const h of list) { const f = this.streets[(h.id * 7) % 10 < 5 ? 0 : (h.id * 7) % 10 < 8 ? 1 : 2]; if (f.count >= SHOWN) continue; at.makeTranslation(h.x - centre[0], h.y - centre[1], 0).multiply(turn.makeRotationZ(h.turn)).scale(size.set(h.long, h.wide, 7.5)); f.setMatrixAt(f.count++, at); }
+    for (const f of this.streets) f.instanceMatrix.needsUpdate = true; this.map?.triggerRepaint();
+  }
   onRemove() { this.clear(); this.pen?.dispose(); this.pen = null; }
   private clear() { for (const b of this.built) b.scene.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); this.built = []; }
+  locate(from: (p: Pt) => Pt) { this.from = from; }
   set(decks: Deck[], from: (p: Pt) => Pt) { this.clear(); this.from = from; this.built = decks.filter((d) => lineLength(d.line) > 12).map(make); this.map?.triggerRepaint(); }
   grow(id: number, k: number) { this.built.find((b) => b.deck.id === id)?.grow(k); this.map?.triggerRepaint(); }
   render(_: unknown, o: gl.CustomRenderMethodInput) {
-    if (!this.pen || !this.built.length || !this.map || this.map.getZoom() < 14.6) return;
+    if (!this.pen || (!this.built.length && !this.busy && !this.streets.some((f) => f.count)) || !this.map || this.map.getZoom() < 14.6) return;
     const view = new THREE.Matrix4().fromArray(o.defaultProjectionData.mainMatrix as unknown as number[]); this.pen.resetState();
     for (const b of this.built) {
       const [lon, lat] = this.from(b.origin), m = gl.MercatorCoordinate.fromLngLat([lon, lat], 0), k = m.meterInMercatorCoordinateUnits();
       this.eye.projectionMatrix = view.clone().multiply(new THREE.Matrix4().makeTranslation(m.x, m.y, m.z)).multiply(new THREE.Matrix4().makeScale(k, -k, k)); this.pen.render(b.scene, this.eye);
     }
+    const place = (scene: THREE.Scene, hub: Pt) => { const [lon, lat] = this.from(hub), m = gl.MercatorCoordinate.fromLngLat([lon, lat], 0), k = m.meterInMercatorCoordinateUnits(); this.eye.projectionMatrix = view.clone().multiply(new THREE.Matrix4().makeTranslation(m.x, m.y, m.z)).multiply(new THREE.Matrix4().makeScale(k, k, k)); this.pen!.render(scene, this.eye); };
+    if (this.streets.some((f) => f.count)) place(this.town, this.centre); if (this.busy) place(this.road, this.hub);
   }
 }

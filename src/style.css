@@ -38,3 +38,4 @@ progress { width:100%; height:10px; accent-color:var(--blue) } input[type=range]
 .bubble { position:absolute; left:0; top:0; background:var(--ink); color:#fff; border-radius:7px; padding:5px 9px; font-size:.84rem; font-weight:600; pointer-events:none; white-space:nowrap; z-index:2 } .bubble.yes { background:#1c7c47 } .bubble.no { background:#b3261e }
 @media (hover:none) { .keys,.bubble { display:none } }
 .side .round[aria-pressed=true] { background:var(--ink); color:#fff } .danger { background:#b3261e; color:#fff; border-color:#b3261e; font-weight:600 }
+.looks { position:absolute; right:64px; top:10px; z-index:2; width:330px; max-width:calc(100% - 76px); background:var(--card); border-radius:12px; padding:12px; box-shadow:0 4px 18px #0003; display:grid; gap:10px } .looks-row { display:grid; gap:4px } .looks-row b { font-size:.85rem } .side .round[aria-expanded=true] { background:var(--ink); color:#fff }

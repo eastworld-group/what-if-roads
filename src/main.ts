@@ -8,7 +8,7 @@ import { Land, boxOf, type Leg } from './land';
 import { summarise, type Day, type Report, type Result } from './sim/compare';
 import { decodeIdea, encodeIdea } from './share';
 import { EXAMPLES, type Example } from './examples';
-import { MapView, type Pin } from './ui/mapview';
+import { MapView, type Look, type Pin } from './ui/mapview';
 import { ICON } from './ui/icons';
 import { tilesNear } from './ui/footprints';
 
@@ -37,7 +37,7 @@ const compass = (a: Pt, b: Pt) => ['east', 'north-east', 'north', 'north-west', 
 const slot = h('main', { class: 'sandbox' }), picker = h('select', { 'aria-label': 'Go to an area', onchange: () => open((picker as HTMLSelectElement).value) }, ...areas.map((a) => h('option', { value: a.id }, a.name))) as HTMLSelectElement;
 const about = h('dialog', { class: 'about', 'aria-labelledby': 'about-title' }, h('h2', { id: 'about-title' }, 'About What If Roads'),
   h('p', {}, 'Free to use, with no sign-up and no ads. Change the roads, run the same trips before and after, and see what might happen. Results are estimates from a simple model, not a traffic study.'),
-  h('h3', {}, 'Made with open data and open-source tools'), h('ul', {}, ...['Roads, buildings, parks and names: © OpenStreetMap contributors (ODbL), prepared by Overture Maps Foundation', 'Map colours: OpenStreetMap Carto (CC0)', 'Where people live: Meta and CIESIN High Resolution Settlement Layer (CC BY 4.0)', 'Where businesses are: Overture Places, counted per map square', 'Map engine: MapLibre GL and PMTiles (BSD)', 'Map tiles: Tippecanoe (BSD)', '3D bridges: three.js (MIT). Building heights in the 3D view are not real', 'Icons: Lucide (ISC). Lettering: Noto Sans (OFL)'].map((t) => h('li', {}, t))),
+  h('h3', {}, 'Made with open data and open-source tools'), h('ul', {}, ...['Roads, buildings, parks and names: © OpenStreetMap contributors (ODbL), prepared by Overture Maps Foundation', 'Map colours: OpenStreetMap Carto (CC0)', 'Where people live: Meta and CIESIN High Resolution Settlement Layer (CC BY 4.0)', 'Where businesses are: Overture Places, counted per map square', 'Map engine: MapLibre GL and PMTiles (BSD)', 'Map tiles: Tippecanoe (BSD)', '3D cars: KayKit City Builder Bits by Kay Lousberg (CC0)', '3D bridges: three.js (MIT). Building heights in the 3D view are not real', 'Icons: Lucide (ISC). Lettering: Noto Sans (OFL)'].map((t) => h('li', {}, t))),
   button('Close', () => (about as HTMLDialogElement).close(), { class: 'main' }));
 let current: { close(): void; share(): void; load(e: Example): void } | null = null;
 app.append(h('header', { class: 'site' }, h('strong', {}, 'What If Roads'), picker, h('span', { class: 'gap' }), button('About', () => (about as HTMLDialogElement).showModal(), { class: 'plain about-open' }), button('Share', () => current?.share())), slot, about);
@@ -64,8 +64,20 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const undo = iconButton('undo', 'Undo', () => { if (stops.length) { stops.pop(); legs.pop(); ghost = tip = null; sketch(); return panel(); } const p = past.pop(); if (p) { future.push(edits); edits = p; changed(); } });
   const redo = iconButton('redo', 'Redo', () => { const p = future.pop(); if (p) { past.push(edits); edits = p; changed(); } });
   const reset = iconButton('trash', 'Reset: remove all changes', () => { if (edits.length || stops.length) { if (edits.length) past.push(edits); future = []; edits = []; stop(); changed(); toast('All changes removed. Undo brings them back.'); } });
-  const solid = button('3D', () => { view.solid ? void view.tilt(false) : void view.tilt(true); press(); }, { class: 'round', 'aria-label': '3D view', title: '3D view', 'aria-pressed': false }), press = () => solid.setAttribute('aria-pressed', String(view.solid));
-  const area = h('div', { class: 'map', role: 'region', 'aria-label': `Map of ${map.name}` }, host, h('div', { class: 'side' }, undo, redo, reset, solid), key, clockText, bubble);
+  /** How the map looks is remembered for the next visit. `tilt` stays unset until someone chooses, so new bridges may open in 3D by themselves. */
+  const look: Look & { tilt?: boolean } = { buildings: 'simple', roads: 'map' }; try { const s = JSON.parse(localStorage.getItem('look') ?? '{}'); if (['simple', 'detailed', 'none'].includes(s.buildings)) look.buildings = s.buildings; if (['plain', 'map', 'lanes'].includes(s.roads)) look.roads = s.roads; if (typeof s.tilt === 'boolean') look.tilt = s.tilt; } catch { /* storage is off */ }
+  const keep = () => { try { localStorage.setItem('look', JSON.stringify(look)); } catch { /* storage is off */ } };
+  const tilt = (on: boolean) => { look.tilt = on; keep(); void view.tilt(on); press(); };
+  const solid = button('3D', () => tilt(!view.solid), { class: 'round', 'aria-label': '3D view', title: '3D view', 'aria-pressed': false }), press = () => { solid.setAttribute('aria-pressed', String(view.solid)); looks(); };
+  const card = h('div', { class: 'looks', role: 'group', 'aria-label': 'How the map looks', hidden: true }), eye = iconButton('eye', 'View options', () => { card.hidden = !card.hidden; eye.setAttribute('aria-expanded', String(!card.hidden)); looks(); }); eye.setAttribute('aria-expanded', 'false');
+  const looks = () => {
+    if (card.hidden) return; const row = (name: string, items: [string, boolean, () => void][]) => h('div', { class: 'looks-row' }, h('b', {}, name), h('div', { class: 'seg' }, ...items.map(([n, on, go], i) => button(n, () => { go(); looks(); card.querySelectorAll<HTMLElement>(`[data-row="${name}"]`)[i]?.focus(); }, { 'aria-pressed': on, 'data-row': name }))));
+    const wear = (part: Partial<Look>) => () => { Object.assign(look, part); keep(); void view.dress(look); };
+    card.replaceChildren(row('Map', [['Flat', !view.solid, () => tilt(false)], ['3D', view.solid, () => tilt(true)]]),
+      row('Buildings', [['Simple', look.buildings === 'simple', wear({ buildings: 'simple' })], ['Detailed', look.buildings === 'detailed', wear({ buildings: 'detailed' })], ['Hidden', look.buildings === 'none', wear({ buildings: 'none' })]]),
+      row('Roads', [['Plain', look.roads === 'plain', wear({ roads: 'plain' })], ['Colours', look.roads === 'map', wear({ roads: 'map' })], ['Lane lines', look.roads === 'lanes', wear({ roads: 'lanes' })]]));
+  };
+  const area = h('div', { class: 'map', role: 'region', 'aria-label': `Map of ${map.name}` }, host, h('div', { class: 'side' }, undo, redo, reset, solid, eye), card, key, clockText, bubble);
   slot.replaceChildren(area, box);
   const file = map.id === 'nuvali' ? 'nuvali' : 'metro-manila', view = new MapView(host, map, file);
   let ground: Land | null = null; const loaded = new Set<string>();
@@ -106,7 +118,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     history.replaceState(null, '', edits.length ? link() : `${location.pathname}#a=${map.id}`); panel();
   }
   const commit = (e: Edit) => { past.push(edits); future = []; edits = [...edits, e]; const again = tool && (isKind(tool) || tool === 'clear') ? tool : null; stop(); tool = again; changed();
-    if (e.type === 'add') { const at = e.pts.map((d) => net.proj.to(d.p)); if (HIGH.has(e.kind)) { void view.tilt(true, at).then(() => view.construct(e)); press(); } else { view.focus(at); view.construct(e); } } };
+    if (e.type === 'add') { const at = e.pts.map((d) => net.proj.to(d.p)); if (HIGH.has(e.kind) && (look.tilt ?? true)) { void view.tilt(true, at).then(() => view.construct(e)); press(); } else { view.focus(at); view.construct(e); } } };
   const HIGH = new Set<Kind>(['bridge', 'skyway', 'ramp', 'path']);
   let more = false;
   const points = (withTip = false): DrawPt[] => { const all = withTip && ghost && tip ? [...legs, ghost] : legs, ends = withTip && ghost && tip ? [...stops, tip] : stops; return ends.length ? [ends[0], ...all.flatMap((l, i) => [...l.pts.slice(1, -1).map((p) => ({ p: net.proj.from(p) })), ends[i + 1]])] : []; };
@@ -277,8 +289,9 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       h('details', {}, h('summary', {}, 'How far to trust this'), h('ul', {}, ...['This is a simple estimate, not a traffic study. Use it to compare ideas, not to predict exact minutes.', 'The roads are from OpenStreetMap. The trips are estimated from road sizes and buildings, not from real traffic counts.', 'Where the map has no lane count or speed limit, a typical value for that kind of road is used.', 'Jeepneys and buses pick quick main roads here. Real ones follow fixed routes.', 'It ignores cost, land, flooding, parking, loading stops and new trips a road may attract.', `It tested ${r.trips.toLocaleString()} trips over ${r.tests} days, using the same trips before and after.`].map((t) => h('li', {}, t)))));
   }
   changed();
+  void view.dress(look); if (look.tilt && !edits.length) { void view.tilt(true); press(); }
  const spots = () => { const pts = net.pieces.filter((p) => p.isNew || p.closed).flatMap((p) => p.line); return pts.length ? pts : edits.flatMap((e) => ('at' in e ? [net.proj.to(e.at.p)] : [])); }, focus = () => view.focus(spots());
-  const arrive = () => { if (!edits.some((e) => e.type === 'add' && HIGH.has(e.kind))) return focus(); void view.tilt(true, spots()); press(); };
+  const arrive = () => { if (!(look.tilt ?? edits.some((e) => e.type === 'add' && HIGH.has(e.kind)))) return focus(); void view.tilt(true, spots()); press(); };
   if (edits.length) arrive();
   const load = (e: Example) => { if (edits.length) past.push(edits); future = []; stop(); edits = e.edits; story = e; changed(); arrive(); };
   const keys = (e: KeyboardEvent) => {
