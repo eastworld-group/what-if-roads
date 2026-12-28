@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "day": "rolldown tools/day.ts --platform node -f esm -o .cache/day.mjs && node .cache/day.mjs",
+    "gap": "rolldown tools/gap.ts --platform node -f esm -o .cache/gap.mjs && node .cache/gap.mjs",
+    "jam": "rolldown tools/jam.ts --platform node -f esm -o .cache/jam.mjs && node .cache/jam.mjs"
   },
   "devDependencies": {
     "@types/three": "^0.188.0",

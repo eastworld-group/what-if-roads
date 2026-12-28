@@ -28,3 +28,5 @@ npm run build    # build the site into dist/
 ```
 
 `scripts/build_map.py` rebuilds the road files for the areas in `scripts/areas.json`. `scripts/build_tiles.py` rebuilds the background map and needs `tippecanoe`.
+
+Current state and next steps: [HANDOVER.md](HANDOVER.md).
