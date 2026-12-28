@@ -37,7 +37,7 @@ const compass = (a: Pt, b: Pt) => ['east', 'north-east', 'north', 'north-west', 
 const slot = h('main', { class: 'sandbox' }), picker = h('select', { 'aria-label': 'Go to an area', onchange: () => open((picker as HTMLSelectElement).value) }, ...areas.map((a) => h('option', { value: a.id }, a.name))) as HTMLSelectElement;
 const about = h('dialog', { class: 'about', 'aria-labelledby': 'about-title' }, h('h2', { id: 'about-title' }, 'About What If Roads'),
   h('p', {}, 'Free to use, with no sign-up and no ads. Change the roads, run the same trips before and after, and see what might happen. Results are estimates from a simple model, not a traffic study.'),
-  h('h3', {}, 'Made with open data and open-source tools'), h('ul', {}, ...['Roads, buildings, parks and names: © OpenStreetMap contributors (ODbL), prepared by Overture Maps Foundation', 'Map colours: OpenStreetMap Carto (CC0)', 'Where people live: Meta and CIESIN High Resolution Settlement Layer (CC BY 4.0)', 'Where businesses are: Overture Places, counted per map square', 'Map engine: MapLibre GL and PMTiles (BSD)', 'Map tiles: Tippecanoe (BSD)', 'Icons: Lucide (ISC). Lettering: Noto Sans (OFL)'].map((t) => h('li', {}, t))),
+  h('h3', {}, 'Made with open data and open-source tools'), h('ul', {}, ...['Roads, buildings, parks and names: © OpenStreetMap contributors (ODbL), prepared by Overture Maps Foundation', 'Map colours: OpenStreetMap Carto (CC0)', 'Where people live: Meta and CIESIN High Resolution Settlement Layer (CC BY 4.0)', 'Where businesses are: Overture Places, counted per map square', 'Map engine: MapLibre GL and PMTiles (BSD)', 'Map tiles: Tippecanoe (BSD)', '3D bridges: three.js (MIT). Building heights in the 3D view are not real', 'Icons: Lucide (ISC). Lettering: Noto Sans (OFL)'].map((t) => h('li', {}, t))),
   button('Close', () => (about as HTMLDialogElement).close(), { class: 'main' }));
 let current: { close(): void; share(): void; load(e: Example): void } | null = null;
 app.append(h('header', { class: 'site' }, h('strong', {}, 'What If Roads'), picker, h('span', { class: 'gap' }), button('About', () => (about as HTMLDialogElement).showModal(), { class: 'plain about-open' }), button('Share', () => current?.share())), slot, about);
@@ -64,7 +64,8 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const undo = iconButton('undo', 'Undo', () => { if (stops.length) { stops.pop(); legs.pop(); ghost = tip = null; sketch(); return panel(); } const p = past.pop(); if (p) { future.push(edits); edits = p; changed(); } });
   const redo = iconButton('redo', 'Redo', () => { const p = future.pop(); if (p) { past.push(edits); edits = p; changed(); } });
   const reset = iconButton('trash', 'Reset: remove all changes', () => { if (edits.length || stops.length) { if (edits.length) past.push(edits); future = []; edits = []; stop(); changed(); toast('All changes removed. Undo brings them back.'); } });
-  const area = h('div', { class: 'map', role: 'region', 'aria-label': `Map of ${map.name}` }, host, h('div', { class: 'side' }, undo, redo, reset), key, clockText, bubble);
+  const solid = button('3D', () => { view.solid ? void view.tilt(false) : void view.tilt(true); press(); }, { class: 'round', 'aria-label': '3D view', title: '3D view', 'aria-pressed': false }), press = () => solid.setAttribute('aria-pressed', String(view.solid));
+  const area = h('div', { class: 'map', role: 'region', 'aria-label': `Map of ${map.name}` }, host, h('div', { class: 'side' }, undo, redo, reset, solid), key, clockText, bubble);
   slot.replaceChildren(area, box);
   const file = map.id === 'nuvali' ? 'nuvali' : 'metro-manila', view = new MapView(host, map, file);
   let ground: Land | null = null; const loaded = new Set<string>();
@@ -82,7 +83,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     await fetchLand(edits.flatMap((e) => (e.type === 'add' ? e.pts.map((d) => d.p) : e.type === 'clear' ? [[e.box[0], e.box[1]], [e.box[2], e.box[3]]] as Pt[] : []))); if (mine !== turn) return; const L = land();
     const ids = new Set(boxes.flatMap((e) => (e.type === 'clear' ? L.within(boxOf([net.proj.to([e.box[0], e.box[1]]), net.proj.to([e.box[2], e.box[3]])])) : [])));
     for (const e of adds) if (e.type === 'add') for (const k of L.hits(e.kind, e.pts.map((d) => net.proj.to(d.p)), e.lanes, true)) ids.add(k);
-    const was = gone.length; gone = [...ids]; L.setGone(gone); view.cleared(gone.map((k) => L.shapes[k])); if (was !== gone.length && !result && !workers.length) panel();
+    const was = gone.length; gone = [...ids]; L.setGone(gone); view.cleared(gone, gone.map((k) => L.shapes[k])); if (was !== gone.length && !result && !workers.length) panel();
   }
   const many = (n: number) => `${n.toLocaleString()} building${n === 1 ? '' : 's'}`;
   const toast = (t: string) => { area.querySelector('.toast')?.remove(); const e = h('div', { class: 'toast', role: 'status' }, t); area.append(e); setTimeout(() => e.remove(), 4500); };
@@ -104,21 +105,26 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     const lost = edits.length ? cutOff(baseFlow, buildFlow(net)) : []; cut = lost.length; void clearLand(); view.alerts(lost.map((n) => net.xy[n] as Pt));
     history.replaceState(null, '', edits.length ? link() : `${location.pathname}#a=${map.id}`); panel();
   }
-  const commit = (e: Edit) => { past.push(edits); future = []; edits = [...edits, e]; const again = tool && (isKind(tool) || tool === 'clear') ? tool : null; stop(); tool = again; changed(); };
+  const commit = (e: Edit) => { past.push(edits); future = []; edits = [...edits, e]; const again = tool && (isKind(tool) || tool === 'clear') ? tool : null; stop(); tool = again; changed();
+    if (e.type === 'add') { const at = e.pts.map((d) => net.proj.to(d.p)); if (HIGH.has(e.kind)) { void view.tilt(true, at).then(() => view.construct(e)); press(); } else { view.focus(at); view.construct(e); } } };
+  const HIGH = new Set<Kind>(['bridge', 'skyway', 'ramp', 'path']);
   let more = false;
   const points = (withTip = false): DrawPt[] => { const all = withTip && ghost && tip ? [...legs, ghost] : legs, ends = withTip && ghost && tip ? [...stops, tip] : stops; return ends.length ? [ends[0], ...all.flatMap((l, i) => [...l.pts.slice(1, -1).map((p) => ({ p: net.proj.from(p) })), ends[i + 1]])] : []; };
   const inWay = (withTip = false) => (stops.length ? [...new Set([...legs, ...(withTip && ghost ? [ghost] : [])].flatMap((l) => l.hits))] : []);
+  /** Buildings the player has agreed to clear for the road being drawn. */
+  let agreed = new Set<number>();
+  const blocked = (withTip = false) => inWay(withTip).filter((k) => !agreed.has(k));
   const wet = () => legs.some((l) => l.wet);
-  const sketch = () => { const pts = points(true); view.doomed(inWay(true).map((k) => land().shapes[k])); view.sketch(tip && ghost ? [...stops, tip] : stops, stops, pts.length > 1 ? { id: 0, type: 'add', kind: tool as Kind, pts, lanes, speed, oneway } : undefined); };
+  const sketch = () => { const pts = points(true); const bad = blocked(true); view.doomed(bad.map((k) => land().shapes[k])); if (stops.length) { const ids = [...new Set([...gone, ...agreed])]; view.cleared(ids, ids.map((k) => land().shapes[k])); } view.sketch(tip && ghost ? [...stops, tip] : stops, stops, pts.length > 1 ? { id: 0, type: 'add', kind: tool as Kind, pts, lanes, speed, oneway } : undefined, bad.length > 0 || wet() || !!ghost?.wet); };
   const leg = (a: DrawPt, b: DrawPt) => land().route(tool as Kind, net.proj.to(a.p), net.proj.to(b.p), lanes, straight);
   const reroute = () => { legs = stops.slice(1).map((s, i) => leg(stops[i], s)); };
-  const build = () => { const pts = points(); if (pts.length < 2 || wet() || !mask) return; const t = tool as Kind; commit({ id: nextId(), type: 'add', kind: t, pts, lanes, speed, ...(pts.length > 2 ? { curve: true } : {}), ...(oneway ? { oneway } : {}), ...(t === 'path' ? {} : { mask }) }); };
+  const build = () => { const pts = points(); if (pts.length < 2 || wet() || !mask || blocked().length) return; const t = tool as Kind; commit({ id: nextId(), type: 'add', kind: t, pts, lanes, speed, ...(pts.length > 2 ? { curve: true } : {}), ...(oneway ? { oneway } : {}), ...(t === 'path' ? {} : { mask }) }); };
   /** Fetches buildings if needed, then works the route out again. */
   const settle = (pts: DrawPt[]) => { void fetchLand(pts.map((d) => d.p)).then((more) => { if (more && stops.length && tool && isKind(tool)) { reroute(); sketch(); panel(); } }); };
   /** What a new road may join at this point. */
   const joinAt = (at: Pt, t: Kind) => view.hit(at, (p) => (t === 'path' ? p.walk : p.mask > 0 && !p.uturn) && !p.closed && !((t === 'road' || t === 'path') && (p.bridge || p.tunnel) && project(p.line, at).along > 12 && project([...p.line].reverse(), at).along > 12));
   const snapped = (at: Pt, t: Kind): DrawPt => { const q = joinAt(at, t); return q ? { p: net.proj.from(q.at), on: q.piece.key } : { p: net.proj.from(at) }; };
-  function stop() { tool = null; stops = []; legs = []; ghost = tip = null; chosen = null; bubble.hidden = true; view.sketch([]); view.pick([]); view.doomed([]); }
+  function stop() { tool = null; stops = []; legs = []; ghost = tip = null; chosen = null; bubble.hidden = true; if (agreed.size) { agreed = new Set(); view.cleared(gone, gone.map((k) => land().shapes[k])); } view.sketch([]); view.pick([]); view.doomed([]); }
   const sameRoad = () => net.pieces.filter((p) => p.name === chosen!.name && p.mask > 0);
   const show = () => view.pick(!chosen ? [] : whole && chosen.name ? sameRoad() : net.pieces.filter((p) => p.key === chosen!.key));
   const start = (t: Tool) => { stop(); tool = t; whole = false; dir = 1; mask = t === 'limit' ? bit('car') : t === 'skyway' ? ALL_VEHICLES & ~bit('tricycle') : ALL_VEHICLES; if (isKind(t)) { ({ lanes, speed, oneway } = BUILD[t]); setTimeout(land); } panel(); };
@@ -158,10 +164,10 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   view.onHover = (at, x, y) => {
     last = at && [at, x, y]; if (!tool || !isKind(tool) || result || workers.length) return; if (!at) { bubble.hidden = true; if (ghost) { ghost = tip = null; sketch(); } return; }
     if (waiting) return; waiting = window.setTimeout(() => {
-      waiting = 0; if (!last || !tool || !isKind(tool)) return; const [p, px, py] = last, t0 = performance.now(), q = snapped(p, tool); bubble.style.transform = `translate(${px + 16}px,${py + 18}px)`;
+      waiting = 0; if (!last || !tool || !isKind(tool)) return; const [p, px, py] = last, t0 = performance.now(), q = snapped(p, tool); const wide = area.clientWidth, flip = px > wide - 330; bubble.style.transform = flip ? `translate(${px - 16}px,${py + 18}px) translateX(-100%)` : `translate(${px + 16}px,${py + 18}px)`;
       if (!stops.length) { bubble.hidden = false; bubble.className = 'bubble'; bubble.textContent = q.on ? `Start at ${net.pieces.find((z) => z.key === q.on)?.name ?? 'this road'}` : 'Start on a road'; tip = null; return; }
-      tip = q; ghost = leg(stops[stops.length - 1], q); sketch(); const n = inWay(true).length, long = [...legs, ghost].reduce((s, l) => s + l.length, 0);
-      bubble.hidden = false; bubble.className = `bubble ${ghost.wet || n ? 'no' : 'yes'}`; bubble.textContent = `${far(long)} · ${ghost.wet ? 'water in the way' : n ? `${many(n)} in the way` : 'clear way'}`; slow = performance.now() - t0; settleSoon();
+      tip = q; ghost = leg(stops[stops.length - 1], q); sketch(); const n = blocked(true).length, long = [...legs, ghost].reduce((s, l) => s + l.length, 0);
+      bubble.hidden = false; bubble.className = `bubble ${ghost.wet || n ? 'no' : 'yes'}`; bubble.textContent = `${far(long)} · ${ghost.wet ? `Can't build here: water in the way` : n ? `Can't build here: ${many(n)} in the way` : 'clear way'}`; slow = performance.now() - t0; settleSoon();
     }, Math.min(250, 12 + slow * 1.5));
   };
   let soon = 0; const settleSoon = () => { if (map.buildings.length) return; clearTimeout(soon); soon = window.setTimeout(() => { if (tip && stops.length) void fetchLand([stops[stops.length - 1].p, tip.p]).then((m) => { if (m && last) view.onHover(...last); }); }, 200); };
@@ -172,10 +178,12 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const allow = () => h('div', { class: 'row' }, ...VEHICLES.map((v) => button(LABEL[v], () => { mask ^= bit(v); panel(); }, { class: 'chip', 'aria-pressed': !!(mask & bit(v)) })));
   const choice = (items: [string, boolean, () => void][]) => h('div', { class: 'seg' }, ...items.map(([n, on, go]) => button(n, () => { go(); panel(); }, { 'aria-pressed': on })));
   const facts = (t: Kind): HTMLElement[] => {
-    if (!legs.length) return []; const n = inWay().length, long = far(lineLength(points().map((d) => net.proj.to(d.p))));
+    if (!legs.length) return []; const n = blocked().length, took = inWay().length, long = far(lineLength(points().map((d) => net.proj.to(d.p))));
     if (wet()) return [warn('A street cannot cross water. Undo the last part, or use Bridge.')];
+    if (!n && took) return [h('p', { class: 'fine', role: 'status' }, `${long} long. ${many(took)} cleared, so you can build.`)];
     if (!n) return [h('p', { class: 'fine' }, t === 'tunnel' ? `${long} long, underground, so buildings can stay.` : `${long} long, with a clear way.`)];
-    return [h('p', { class: 'warn', role: 'status' }, `${long} long. There is no clear way here: ${many(n)} would have to go (red). Try another way, use a tunnel, or clear them.`)];
+    return [h('p', { class: 'warn', role: 'status' }, `You can't build here yet: ${many(n)} in the way (red). Try another way, use a tunnel, or clear them first.`),
+      button(`Clear ${many(n)}`, () => { inWay().forEach((k) => agreed.add(k)); sketch(); panel(); toast(`${many(n)} cleared. In real life, the people living there would need new homes first.`); }, { class: 'danger' })];
   };
   const warn = (t: string) => h('p', { class: 'warn' }, t);
 
@@ -194,13 +202,13 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     }
     const t = tool, cancel = button('Cancel', () => { stop(); panel(); }), title = h('h2', {}, NAME[t]), note = (s: string) => h('p', { class: 'soft' }, s);
     if (isKind(t)) {
-      const oneEnd = stops.length > 1 && (!stops[0].on || !stops[stops.length - 1].on), n = inWay().length;
+      const oneEnd = stops.length > 1 && (!stops[0].on || !stops[stops.length - 1].on);
       box.replaceChildren(title, note(!stops.length ? `Press on a road and drag to where it should go. ${BUILD[t].tip}` : stops.length === 1 ? 'Now click where it should go.' : 'Click again to keep going, or drag a dot to change the route.'), ...facts(t), ...(oneEnd ? [warn('An end is not on a road yet, so it will be a dead end.')] : []),
         ...(t === 'tunnel' ? [] : [choice([['Find a way', !straight, () => { straight = false; reroute(); sketch(); }], ['Straight line', straight, () => { straight = true; reroute(); sketch(); }]])]),
         ...(t === 'path' ? [] : [h('details', { ...(more ? { open: '' } : {}), ontoggle: (ev: Event) => { more = (ev.target as HTMLDetailsElement).open; } }, h('summary', {}, `Options: ${lanes} lane${lanes > 1 ? 's' : ''}, ${speed} km/h`), stepper(oneway ? 'Lanes' : 'Lanes, both ways', lanes, '', oneway ? 1 : 2, oneway ? 1 : 2, 12, (n) => { lanes = n; reroute(); sketch(); }), stepper('Speed', speed, ' km/h', 10, 20, 100, (n) => (speed = n)),
           choice([['Two-way', !oneway, () => { oneway = false; lanes = Math.max(2, lanes + (lanes % 2)); }], ['One-way, as drawn', oneway, () => (oneway = true)]]), h('p', { class: 'soft' }, 'Who can use it'), allow())]),
         h('p', { class: 'soft keys' }, 'Enter builds, Esc cancels, right-drag moves the map.'),
-        h('div', { class: 'go two' }, button(stops.length ? 'Cancel' : 'Done', () => { const had = stops.length, t = tool; stop(); if (had) tool = t; panel(); }), stops.length || !edits.length ? button(n ? `Clear ${many(n)} and build` : 'Build it', build, { class: 'main', disabled: stops.length < 2 || !mask || wet() }) : button('Test it', test, { class: 'main' })));
+        h('div', { class: 'go two' }, button(stops.length ? 'Cancel' : 'Done', () => { const had = stops.length, t = tool; stop(); if (had) tool = t; panel(); }), stops.length || !edits.length ? button('Build it', build, { class: 'main', disabled: stops.length < 2 || !mask || wet() || !!blocked().length }) : button('Test it', test, { class: 'main' })));
       return;
     }
     if (t === 'clear') return void box.replaceChildren(title, note('Drag a box over the buildings to clear. Roads stay. In real life, the people living there would need new homes first.'), gone.length ? note(`${many(gone.length)} cleared so far.`) : '', h('div', { class: 'go two' }, button('Done', () => { stop(); panel(); }), button('Test it', test, { class: 'main', disabled: !edits.length })));
@@ -237,7 +245,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
         if (data.error) return fail(data.error);
         if (data.day) { done.push(data.day); share[day] = 1; } else { share[day] = data.share; note.textContent = `Running ${days} test days: ${data.text}`; }
         bar.value = share.reduce((a, b) => a + b, 0) / days;
-        if (done.length === days) { end(); result = summarise(done); view.time = 900; play('after'); }
+        if (done.length === days) { end(); result = summarise(done); press(); view.time = 900; play('after'); }
       };
       w.postMessage({ map: { ...map, buildings: [], water: [] }, edits, busy, day }); return w;
     });
@@ -252,13 +260,14 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   }
   function verdict(r: Report) {
     const pc = Math.abs(r.change).toFixed(0), mins = (n: number) => `${n.toFixed(1)} min`, few = (n: number) => (n * 100 < 1 ? 'under 1%' : `${Math.round(n * 100)}%`);
-    const title = { better: `Might help: trips about ${pc}% shorter`, worse: `Might make it worse: trips about ${pc}% longer`, same: 'Little or no difference', unsure: 'Not clear either way', blocked: `Blocks ${few(r.blocked)} of trips` }[r.verdict];
+    const steady = r.verdict === 'unsure' && !r.settled && r.low * r.high > 0 && Math.min(Math.abs(r.low), Math.abs(r.high)) > 150 * Math.max(r.gapBefore, r.gapAfter) && Math.abs(r.change) > 2;
+    const title = steady ? `Probably ${r.change < 0 ? 'helps' : 'makes it worse'}: trips about ${pc}% ${r.change < 0 ? 'shorter' : 'longer'}` : { better: `Might help: trips about ${pc}% shorter`, worse: `Might make it worse: trips about ${pc}% longer`, same: 'Little or no difference', unsure: 'Not clear either way', blocked: `Blocks ${few(r.blocked)} of trips` }[r.verdict];
     const range = `Across ${r.tests} test days, travel time changed by ${r.low.toFixed(1)}% to ${r.high.toFixed(1)}%.`;
     const slider = h('input', { type: 'range', min: 0, max: 5400, step: 10, value: view.time, 'aria-label': 'Time of the test', oninput: (e: Event) => { view.time = +(e.target as HTMLInputElement).value; view.redraw(); clock(); } });
     box.replaceChildren(h('div', { class: 'row' }, h('div', { class: 'seg' }, button('Before', () => play('before'), { 'aria-pressed': side === 'before' }), button('After', () => play('after'), { 'aria-pressed': side === 'after' })), iconButton(playing ? 'pause' : 'play', playing ? 'Pause' : 'Play', () => { playing = !playing; panel(); })), slider,
       h('div', { class: r.verdict }, h('p', { class: 'big' }, title), h('p', { class: 'soft' }, range)), h('div', { class: 'pair' }, h('div', {}, 'Before', h('b', {}, mins(r.before))), h('div', {}, 'After', h('b', {}, mins(r.after)))),
       ...(r.users ? [h('p', { class: 'users' }, h('b', {}, `About ${(Math.round(r.users.count / 10) * 10).toLocaleString()} vehicles an hour would use it.`), ` Their trip goes from ${mins(r.users.before)} to ${mins(r.users.after)}.`)] : []),
-      h('p', {}, `Of all trips on this map, ${few(r.faster)} get clearly faster and ${few(r.slower)} get clearly slower.`), ...(!r.settled ? [h('p', { class: 'warn' }, `Travel times did not settle after ${r.rounds} rounds, so do not rely on this result. Drivers could still save ${(Math.max(r.gapBefore, r.gapAfter) * 100).toFixed(0)}% by switching routes.`)] : []),
+      h('p', {}, `Of all trips on this map, ${few(r.faster)} get clearly faster and ${few(r.slower)} get clearly slower.`), ...(!r.settled ? [h('p', { class: 'warn' }, `Travel times did not fully settle after ${r.rounds} rounds, so ${steady ? 'trust the direction, not the exact number' : 'do not rely on this result'}. Drivers could still save ${(Math.max(r.gapBefore, r.gapAfter) * 100).toFixed(0)}% by switching routes.`)] : []),
       ...(r.unfinished > 0.02 ? [h('p', { class: 'warn' }, `${few(r.unfinished)} of trips were still stuck when the test ended, so the real delay is higher than shown.`)] : []), ...[...new Set(r.warnings)].map((w) => h('p', { class: 'warn' }, w)), ...(r.blocked && r.verdict !== 'blocked' ? [h('p', { class: 'warn' }, `${few(r.blocked)} of trips can no longer be made.`)] : []),
       ...(edits.some((e) => e.type === 'add' && e.kind === 'path') ? r.walk : []).map((w) => h('p', {}, w.before === null ? `Walking across the new link takes ${mins(w.after)}. There was no mapped walking route before.` : `Walking between its two ends: ${mins(w.before)} before, ${mins(w.after)} after.`)), ...(r.switched ? [h('p', {}, `About ${r.switched} short trips switch to walking or cycling.`)] : []),
       ...(gone.length ? [h('p', { class: 'warn' }, `The price: ${many(gone.length)} cleared to make room.`)] : []),
@@ -268,14 +277,15 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       h('details', {}, h('summary', {}, 'How far to trust this'), h('ul', {}, ...['This is a simple estimate, not a traffic study. Use it to compare ideas, not to predict exact minutes.', 'The roads are from OpenStreetMap. The trips are estimated from road sizes and buildings, not from real traffic counts.', 'Where the map has no lane count or speed limit, a typical value for that kind of road is used.', 'Jeepneys and buses pick quick main roads here. Real ones follow fixed routes.', 'It ignores cost, land, flooding, parking, loading stops and new trips a road may attract.', `It tested ${r.trips.toLocaleString()} trips over ${r.tests} days, using the same trips before and after.`].map((t) => h('li', {}, t)))));
   }
   changed();
- const focus = () => { const pts = net.pieces.filter((p) => p.isNew || p.closed).flatMap((p) => p.line); view.focus(pts.length ? pts : edits.flatMap((e) => ('at' in e ? [net.proj.to(e.at.p)] : []))); };
-  if (edits.length) focus();
-  const load = (e: Example) => { if (edits.length) past.push(edits); future = []; stop(); edits = e.edits; story = e; changed(); focus(); };
+ const spots = () => { const pts = net.pieces.filter((p) => p.isNew || p.closed).flatMap((p) => p.line); return pts.length ? pts : edits.flatMap((e) => ('at' in e ? [net.proj.to(e.at.p)] : [])); }, focus = () => view.focus(spots());
+  const arrive = () => { if (!edits.some((e) => e.type === 'add' && HIGH.has(e.kind))) return focus(); void view.tilt(true, spots()); press(); };
+  if (edits.length) arrive();
+  const load = (e: Example) => { if (edits.length) past.push(edits); future = []; stop(); edits = e.edits; story = e; changed(); arrive(); };
   const keys = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input,select,dialog') || (about as HTMLDialogElement).open || workers.length || result) return; const z = (e.ctrlKey || e.metaKey) && e.key.toLowerCase();
     if (z === 'z') { e.preventDefault(); (e.shiftKey ? redo : undo).click(); } else if (z === 'y') { e.preventDefault(); redo.click(); }
     else if (e.key === 'Escape' && tool) { const t = tool, had = stops.length || chosen; stop(); if (had) tool = t; panel(); }
-    else if (e.key === 'Enter' && stops.length > 1 && !(e.target as HTMLElement).closest('button')) { if (inWay().length) toast('Buildings are in the way. Use the blue button if you want to clear them.'); else build(); }
+    else if (e.key === 'Enter' && stops.length > 1 && !(e.target as HTMLElement).closest('button')) { if (blocked().length) toast('Buildings are in the way. Clear them first, or try another way.'); else build(); }
   };
   addEventListener('keydown', keys);
   return { close() { removeEventListener('keydown', keys); end(); cancelAnimationFrame(frame); result = null; view.remove(); }, share, load };
