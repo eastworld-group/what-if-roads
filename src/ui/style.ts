@@ -5,13 +5,19 @@ const LAND = '#f2efe9', WATER = '#aad3df';
 const byRank = (c: Record<number, string>, other: string): E => ['match', ['get', 'rank'], ...Object.entries(c).flatMap(([k, v]) => [+k, v]), other] as unknown as E;
 export const FILL = byRank({ 7: '#e892a2', 6: '#f9b29c', 5: '#fcd6a4', 4: '#f7fabf', 3: '#ffffff', 2: '#ffffff', 1: '#ffffff' }, '#ffffff');
 export const CASE = byRank({ 7: '#dc2a67', 6: '#c84e2f', 5: '#a06b00', 4: '#707d05', 3: '#8f8f8f' }, '#bbbbbb');
-/** The clean look: pale ground and grey roads, darker and wider the bigger the road, so its kind is plain at a glance. */
-export const CLEAN_FILL = byRank({ 7: '#5d6b7e', 6: '#7d8b9d', 5: '#98a5b3', 4: '#b1bcc7', 3: '#c5cdd5', 2: '#d3d9df' }, '#dfe4e8'), CLEAN_CASE = '#ffffff';
+/** The clean look, like an architect's site plan: warm white ground, white streets with a fine edge, and cooler, deeper blue-greys for bigger roads. Our own colours. */
+export const CLEAN_FILL = byRank({ 7: '#8797ad', 6: '#a7b4c5', 5: '#c6d0da', 4: '#dde3e9', 3: '#ffffff', 2: '#ffffff' }, '#ffffff'), CLEAN_CASE = '#c2c8cd';
 export const CLEAN: Record<string, Record<string, unknown>> = {
-  ground: { 'background-color': '#f6f8f7' }, land: { 'fill-color': ['match', ['get', 'kind'], ['park', 'green', 'wood', 'pitch'], '#d9ecd4', ['campus', 'hospital', 'shops', 'industry', 'airport', 'sand'], '#ebeeef', '#f6f8f7'] },
-  water: { 'fill-color': '#a6dbf2' }, streams: { 'line-color': '#a6dbf2' }, paths: { 'line-color': '#c3b39a' }, veil: { 'background-color': '#f6f8f7' },
+  ground: { 'background-color': '#f1f0ec' }, land: { 'fill-color': ['match', ['get', 'kind'], ['park', 'green', 'wood', 'pitch'], '#d5dfcd', ['campus', 'hospital', 'shops', 'industry', 'airport', 'sand'], '#e9e8e3', '#f1f0ec'] },
+  water: { 'fill-color': '#b4cdd8' }, streams: { 'line-color': '#b4cdd8' }, paths: { 'line-color': '#c9c2b4' }, veil: { 'background-color': '#f1f0ec' },
   'road-names': { 'text-color': '#414a54' }, 'water-names': { 'text-color': '#2f7fa6' }, spots: { 'text-color': ['match', ['get', 'kind'], 'park', '#4d8453', 'hospital', '#b4483f', '#7d8790'] }, districts: { 'text-color': '#75828f' }, cities: { 'text-color': '#38566f' },
-  blocks: { 'fill-color': '#e2e5e6' }, 'blocks-3d': { 'fill-extrusion-color': '#eef0f0' },
+  blocks: { 'fill-color': '#e0ded9' }, 'blocks-3d': { 'fill-extrusion-color': '#eef0f0' },
+};
+/** The top view: colours as seen from the air. Drawn by us from the map, not taken from any photo. */
+export const AIR_FILL = byRank({ 7: '#6a6d71', 6: '#707377', 5: '#777a7d', 4: '#7f8184', 3: '#8a8b8c', 2: '#949491' }, '#9d9b95'), AIR_CASE = '#b3ada0';
+export const AIR: Record<string, Record<string, unknown>> = {
+  ground: { 'background-color': '#aeaa98' }, land: { 'fill-color': ['match', ['get', 'kind'], ['park', 'green'], '#7f9465', 'wood', '#5f7a4f', 'pitch', '#7fa066', 'sand', '#d2c39b', ['campus', 'hospital', 'shops', 'industry', 'airport'], '#b5b0a2', '#aeaa98'] },
+  water: { 'fill-color': '#5d7a72' }, streams: { 'line-color': '#5d7a72' }, paths: { 'line-color': '#c8bfa8' }, veil: { 'background-color': '#8f8d82' }, blocks: { 'fill-color': '#a39e91' }, 'near-lane': { 'line-color': '#e9e7df' },
 };
 /** Road width in pixels by zoom, one value per rank; `add` widens it for the outline. */
 export const width = (add = 0): E => {

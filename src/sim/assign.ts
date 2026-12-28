@@ -10,7 +10,7 @@ type Paths = (number[] | null)[];
 /** What drivers know when a run starts: their usual route and the usual travel times. */
 export interface Habit { paths: Paths; times: Times }
 export interface Assignment extends QueueResult { paths: Paths; rounds: number; settled: boolean; gap: number; habit: Habit }
-export interface AssignOptions { rounds?: number; exact?: boolean; target?: number; start?: Habit; record?: Set<number>; onRound?: (k: number, gap: number) => void }
+export interface AssignOptions { rounds?: number; exact?: boolean; target?: number; start?: Habit; record?: Set<number>; onRound?: (k: number, gap: number) => void; /** Keep every round's result, so it can be shown while drivers are still adapting. */ live?: boolean }
 const SLICE = 1800; // drivers leaving the same place in the same half hour look at the same travel times
 
 /**
@@ -21,7 +21,7 @@ export function assign(f: Flow, trips: Trip[], weight: number, bins: number, see
   const run = rounds(f, trips, weight, bins, seed, opt); for (;;) { const r = run.next(); if (r.done) return r.value; }
 }
 /** The same, one round at a time, so a worker can do it in the background and still listen. */
-export function* rounds(f: Flow, trips: Trip[], weight: number, bins: number, seed: number, opt: AssignOptions = {}): Generator<{ k: number; gap: number; paths: Paths }, Assignment> {
+export function* rounds(f: Flow, trips: Trip[], weight: number, bins: number, seed: number, opt: AssignOptions = {}): Generator<{ k: number; gap: number; paths: Paths; out: QueueResult }, Assignment> {
   const L = f.links.length, most = opt.rounds ?? 24, target = opt.target ?? 0.05, rand = rng(seed ^ 0x51ab), as = searchAs(f);
   const free = () => { const t = new Float32Array(bins * L); for (let i = 0; i < t.length; i++) t[i] = f.free[i % L] + f.delay[i % L]; return t; };
   const times: Times = { bins, t: opt.start ? opt.start.times.t.slice() : free() };
@@ -67,12 +67,12 @@ export function* rounds(f: Flow, trips: Trip[], weight: number, bins: number, se
       if (r.cost < c * 0.98) paths[i] = r.path;
     });
     gap = now ? (now - best) / now : 0;
-    out = runQueues(f, trips, paths, weight, bins);
-    opt.onRound?.(k, gap); yield { k, gap, paths };
+    out = runQueues(f, trips, paths, weight, bins, opt.live ? opt.record : undefined);
+    opt.onRound?.(k, gap); yield { k, gap, paths, out };
     calm = gap < target ? calm + 1 : 0;
     if (calm >= 2 && !opt.exact) break;
   }
-  if (opt.record) out = runQueues(f, trips, paths, weight, bins, opt.record);
+  if (opt.record && !opt.live) out = runQueues(f, trips, paths, weight, bins, opt.record);
   return { ...out, paths, rounds: Math.min(k, most), settled: opt.exact ? gap < target : calm >= 2, gap, habit: { paths, times } };
 }
 

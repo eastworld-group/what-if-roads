@@ -2,6 +2,7 @@ import { ALL_VEHICLES, type Edit, type Pt } from './sim/types';
 import { alongRoad, type Network, type Piece } from './sim/network';
 import { lineLength } from './sim/geo';
 import { PLACES, covered } from './places';
+import { middle as centre, spotAt, spotBox } from './region';
 import { openings, turnsOff } from './turns';
 
 /** What was understood. `missed` says, in plain words, what was not. Everything runs in the browser: there is no AI service behind this. */
@@ -28,14 +29,15 @@ function names(length: Map<string, number>): [string, string][] {
 const lengths = (net: Network) => { const out = new Map<string, number>(); for (const p of net.pieces) if (p.name && p.mask > 0 && !p.isNew) out.set(p.name, (out.get(p.name) ?? 0) + lineLength(p.line)); return out; };
 /** The map that suits a request best, or null to stay. `index` holds metres of each road on each map. */
 export function bestMap(words: string, index: Record<string, Record<string, number>>, areas: { id: string; bbox: number[]; detail: string }[], here: string): string | null {
-  const t = ` ${plain(words).replace(/\n/g, ' ')} `, size = (a: { bbox: number[] }) => (a.bbox[2] - a.bbox[0]) * (a.bbox[3] - a.bbox[1]), full = areas.filter((a) => a.detail === 'full').sort((a, b) => size(a) - size(b)), now = areas.find((a) => a.id === here)!;
+  const t = ` ${plain(words).replace(/\n/g, ' ')} `, size = (a: { bbox: number[] }) => (a.bbox[2] - a.bbox[0]) * (a.bbox[3] - a.bbox[1]), full = areas.filter((a) => a.detail === 'full').sort((a, b) => size(a) - size(b)), now = areas.find((a) => a.id === here) ?? { id: here, detail: 'full', bbox: spotBox(here) ?? areas[0].bbox };
   const all = new Map<string, number>(); for (const a of areas) for (const [n, m] of Object.entries(index[a.id] ?? {})) all.set(n, Math.max(all.get(n) ?? 0, m));
   let rest = t; const roads: string[] = []; for (const [n, name] of names(all)) { const i = has(rest, n); if (i >= 0) { roads.push(name); rest = rest.slice(0, i) + ' # ' + rest.slice(i + n.length); } }
   // Only the roads being changed matter. "To Ayala" is where the traffic heads, and that may be a place on any map.
   const holds = (a: { id: string }) => (roads.length ? roads.reduce((s, n) => s + (index[a.id]?.[n] ?? 0) / all.get(n)!, 0) / roads.length : 0);
   if (roads.length) { const good = full.filter((a) => holds(a) >= 0.85); if (now.detail === 'full' && holds(now) >= 0.85) return null; if (good.length) return good[0].id; return holds(now) >= 0.3 || now.id === areas[0].id ? null : areas[0].id; }
   const place = PLACES.find((p) => [p.name, ...p.also].some((n) => has(t, plain(n)) >= 0)); if (!place) return null;
-  if (now.detail === 'full' && covered(place, now.bbox) >= 0.85) return null; const good = full.find((a) => covered(place, a.bbox) >= 0.85) ?? areas.find((a) => covered(place, a.bbox) >= 0.85); return good && good.id !== here ? good.id : null;
+  if (now.detail === 'full' && covered(place, now.bbox) >= 0.85) return null; const good = full.find((a) => covered(place, a.bbox) >= 0.85); if (!good && place.name !== 'BGC') { const spot = spotAt(centre(place.name)), box = spotBox(spot); if (box && covered(place, box) >= 0.85) return spot === here ? null : spot; }
+  const wide = good ?? areas.find((a) => covered(place, a.bbox) >= 0.85); return wide && wide.id !== here ? wide.id : null;
 }
 const middle = (ps: Piece[]): Pt => { const all = ps.flatMap((p) => p.line); return [all.reduce((s, p) => s + p[0], 0) / all.length, all.reduce((s, p) => s + p[1], 0) / all.length]; };
 

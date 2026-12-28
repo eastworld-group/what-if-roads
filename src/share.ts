@@ -1,5 +1,6 @@
 import { ALL_VEHICLES, KINDS, type DrawPt, type Edit } from './sim/types';
 import areas from '../scripts/areas.json';
+import { spotBox } from './region';
 /** Limits on a shared idea, so a link from a stranger cannot freeze the page. */
 const LONGEST = 60000, MOST_POINTS = 1500, MARGIN = 0.02;
 export interface Idea { area: string; edits: Edit[]; map?: string | null }
@@ -23,7 +24,7 @@ export function decodeIdea(code: string): Idea | null {
     const bytes = Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
     const [version, area, map, list] = JSON.parse(new TextDecoder().decode(bytes));
     if (version !== 1 || !Array.isArray(list) || list.length > 200) return null;
-    const home = areas.find((a) => a.id === area)?.bbox, near = ([x, y]: number[]) => { if (home && !(y >= home[0] - MARGIN && y <= home[2] + MARGIN && x >= home[1] - MARGIN && x <= home[3] + MARGIN)) throw new Error('outside the map'); }; let points = 0;
+    const home = areas.find((a) => a.id === area)?.bbox ?? (typeof area === 'string' ? spotBox(area) : null), near = ([x, y]: number[]) => { if (home && !(y >= home[0] - MARGIN && y <= home[2] + MARGIN && x >= home[1] - MARGIN && x <= home[3] + MARGIN)) throw new Error('outside the map'); }; let points = 0;
     const edits = list.map((e: any): Edit => {
       const id = int(e.id, 1, 1e6), dir = e.dir === -1 ? -1 : 1;
       switch (e.type) {

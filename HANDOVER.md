@@ -15,15 +15,24 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 ## What works now
 - The site is published: https://eastworld-group.github.io/what-if-roads/
 - Nine maps: all Metro Manila (main roads only), Makati, McKinley, Balintawak and QC Circle, Ortigas, C-5 North, BGC and C5, Circuit Makati, Nuvali.
+- **Every street in Metro Manila** (271,090 roads): stored in 248 small squares in `public/streets/` (`scripts/build_streets.py`). `src/region.ts` joins the squares around a point into a full map about 5 km across. People get there with the search box (26,939 street names), the city list, or "Open every street" when they zoom in. The whole-Metro map still tests main roads only.
+- **Live traffic:** cars move as soon as a map opens. Three workers follow every change. Each round is shown as a day in which drivers adapt, so a first number appears within seconds. The final verdict is the same as a normal test.
 - **Building:** roads, bridges, tunnels, skyways, ramps, walk or bike bridges, U-turn slots and traffic lights by dragging or clicking. Close roads, one-way, lanes, vehicle limits, ban single turns or every left or right turn, remove or move mapped U-turns, undo and reset.
+- **Saving** (`src/saves.ts`): Save keeps an idea in the browser under "My ideas", its WIR- code opens it on any computer, and New idea starts clean (Undo brings the last one back).
+- **Click a road** with no tool chosen and a menu opens there: one-way, lanes, speed, vehicles, close.
+- **Cars:** each vehicle in the test stands for several real ones. Up close they are all drawn, so roads look as full as the test says.
+- **Old tabs:** `version.json` lets an open tab notice a newer build and offer "Update now".
 - **Typed requests**, such as "no right turn from Ayala Avenue into Makati Avenue" or "no U-turns on EDSA", and text to copy into any AI.
 - **3D:** existing bridges and flyovers are raised (`src/ui/lift.ts` works out believable heights), and cars drive on them. 30,668 buildings have their real height from OpenStreetMap (`scripts/build_heights.py`); the rest are drawn low. Day, sunset, night and rain, shadows, park trees, street lights, headlights and lit windows. The Metro Manila map reads its buildings from the background map.
 - **Roads:** zoomed in, streets are drawn at their real width in metres (`pave` in `src/ui/mapview.ts`). Roads side by side share the room between them, and new raised roads are cut to the edge of the road they join. Moving arrows show which way traffic flows.
 - **Drawing:** click the start and the end, then drag the road to bend it. A guide on the map shows Build it (Enter) and Cancel (Esc).
 - **Detail:** Low, Medium and High. Medium is the default, weak computers start on Low, and a slow replay steps down by itself unless the visitor chose a level. Trees, street lights, shadows and names can be switched off under the eye button.
+- **Top view:** the Top button looks straight down in colours seen from the air. It is drawn from our own 3D city.
+- **Satellite photo** (`public/sat/`, made by `scripts/build_satellite.py`): real Sentinel-2 pictures blended from clear days, 10 metres to a dot, under the roads in Flat, 3D or Top. Sharper photos would need an account and a key (Esri).
+- **Style:** an architect's model: white buildings with their real outlines, flat roofs, quiet map colours. The owner does not want a cute look.
 - **Look:** a first screen over live 3D Makati, a floating panel, a tool dock along the bottom, and Overpass lettering.
 - **Results:** Before and After replay, a verdict from three test days, share links, a short video made in the browser, and sounds (off until turned on).
-- 46 automatic checks pass.
+- 51 automatic checks pass.
 
 ## Results so far
 | Idea | Result | Checked |
@@ -43,6 +52,7 @@ One test day is not enough for a verdict. The site always runs three.
 
 ## Known problems
 - The C-5 North example (NLEX Segment 8.2) clears about 2,236 buildings. One test day: 1.8% shorter, not settled (gap 0.056), with 6% of trips still stuck.
+- Some areas are hard to settle. San Juan has a gap of 0.13 before any change, so its numbers are rough, and the site says so.
 - High detail has not been seen on a real graphics card. Everything was checked with software graphics only. The PC session does this check.
 - Sounds were wired in but nobody has listened to them inside the site.
 - On phones the site works, but it was only looked at in one size.
@@ -57,7 +67,7 @@ One test day is not enough for a verdict. The site always runs three.
 ## Next steps
 1. **Realism (Phase 3):** real lane counts from open data (no requests to MMDA or any LGU), all of EDSA one-way with U-turn slots, jeepney and bus routes if an open licence allows, a faster Metro Manila map.
 2. **More fun:** the PC's building kit, stations and trains, construction vehicles while a road is built, water that moves.
-3. **Coverage (Phase 5):** full street detail for all of Metro Manila, then phones, then decide on Rizal, Cavite, Laguna and Bulacan.
+3. **Coverage (Phase 5):** full street detail is done. Next: phones, then decide on Rizal, Cavite, Laguna and Bulacan.
 
 ## Open-source things to try (check each licence first)
 - Used now: MapLibre, PMTiles, three.js, Lucide icons, KayKit city models (CC0), Overture and OpenStreetMap data.
