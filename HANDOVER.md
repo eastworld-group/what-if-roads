@@ -10,7 +10,7 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 
 ## Two sessions work on this project
 - **Cloud:** the site's code, on `main`.
-- **The owner's PC (RTX 3070):** models, sounds, speed checks and long computing runs, on the branch `pc-art`. Its lists are `docs/PC-TASKS.md` and `docs/PC-PHASES.md`, and its results are in `docs/PC-RESULTS.md`. The cloud session merges `pc-art` into `main`.
+- **The owner's PC (RTX 3070):** 3D models and renders only (owner's decision, 28 December 2026). The cloud session does everything else. It works on the branch `pc-art`. Its lists are `docs/PC-TASKS.md` and `docs/PC-PHASES.md`, and its results are in `docs/PC-RESULTS.md`. The cloud session merges `pc-art` into `main`.
 
 ## What works now
 - The site is published: https://eastworld-group.github.io/what-if-roads/
@@ -29,6 +29,9 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Edge of the map:** drivers can turn back beyond it (`TURN_BEYOND`), so closing one U-turn no longer traps half the map. Trips that can no longer be made are left out of both times, and the live card says so.
 - **One side only:** a road, bridge, tunnel or skyway drawn along one side of a divided road stays on that side and runs one-way with its traffic (`sameSide` in `src/turns.ts`).
 - **Road check:** `npm run check -- makati evening` compares roads with counts printed in the news (`tools/known.json`). First result: EDSA, C-5, Quezon and Commonwealth Avenues carry only about a third to a half of the published vehicles, although speeds are about right. The likely cause is that jams form too easily at some junctions. This is the next accuracy job.
+- **Report:** "Report to print" after a test gives a page for meetings, with a spreadsheet file of road numbers. "Save a picture" saves the view. Clicking a road shows its vehicles an hour and speed in the test.
+- **People within reach:** a new walking bridge shows how many more people live within 15 minutes on foot or 10 by bike (`People` in `src/sim/active.ts`). It counts homes, not customers.
+- **Buildings over roads,** such as EDSA stations, stand on pillars (`spans_` in `src/ui/mapview.ts`).
 - **Delete:** click any marker or new road of your own to delete it.
 - **What changed:** a switch on the live card shows roads that gain cars (solid purple) and lose cars (dashed green) after a change. Differences under 90 cars or 15% are left out as chance.
 - **Speed of time:** real time, 10 times faster, or 1 minute per second.
@@ -45,25 +48,28 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Style:** an architect's model: white buildings with their real outlines, flat roofs, quiet map colours. The owner does not want a cute look.
 - **Look:** a first screen over live 3D Makati, a floating panel, a tool dock along the bottom, and Overpass lettering.
 - **Results:** Before and After replay, a verdict from three test days, share links, a short video made in the browser, and sounds (off until turned on).
-- 59 automatic checks pass.
+- 60 automatic checks pass.
 
 ## Results so far
-All from 28 December 2026, evening rush, one test day, with real lane counts and the slower rush hour. Older numbers no longer apply.
+All from 28 December 2026, late, evening rush, one test day. Earlier numbers no longer apply, because a false second red light inside big junctions was removed.
 
 | Idea | Trips | Settled (0.05 or less) |
 |---|---|---|
-| All Makati one-way | 21.8% longer | no, 0.067 |
-| McKinley one-way to Ayala | 17.3% longer | yes |
-| McKinley one-way to BGC | 3.8% longer | yes |
-| Lawton to C-5 bridge | 0.4% shorter, about no difference | yes |
-| Second Ortigas bridge | 1.4% shorter | yes |
-| Bypass behind QualiMed | 3.9% shorter | yes, but 12% of trips do not finish |
-| Bridge to UST Santa Rosa | 4.0% shorter | yes, but 12% of trips do not finish |
-| Walk and bike to Circuit | 0.8% longer, no real difference | no, 0.133 |
-| Tunnel from Balintawak to QC Circle | 6.8% shorter | almost, 0.052 |
-| Close both EDSA U-turns | 5.5% longer (it was 80.7% before the change) | just, 0.050 |
-| Move the EDSA U-turns | 10.8% longer | no, 0.091 |
-| Finish NLEX Segment 8.2 | 1.3% longer, not reliable | no, 0.117 |
+| All Makati one-way | see `npm run day -- makati-oneway 0`, much longer | no |
+| McKinley one-way to Ayala | 7.0% longer (6.8% to 8.6% over three days) | yes |
+| McKinley one-way to BGC | 8.0% longer | yes |
+| Lawton to C-5 bridge | 0.7% longer, no real difference | yes |
+| Second Ortigas bridge | 1.6% shorter, no real difference | yes |
+| Bypass behind QualiMed | 3.3% longer | yes |
+| Bridge to UST Santa Rosa | 2.5% longer, no real difference | yes |
+| Bike and foot bridge to Circuit | -4.2%, 1.3% and 2.9% on three days: no real difference for cars. People within 15 minutes on foot of the mall: about 32,100 before, 46,300 after | no, 0.17 |
+| Tunnel from Balintawak to QC Circle | 10.7% shorter | no, 0.088 |
+| Close both EDSA U-turns | 4.4% longer | no, 0.103 |
+| Move the EDSA U-turns | 14.3% longer | no, 0.151 |
+
+**C-5 at R. Lanuza Avenue** (`npm run junction`), three days each: no lights +9% to +27%, large roundabout +29% to +35%, no left turn +3% to +13%, two underpasses +1% to +7%, one more lane -1.5% to -3.5% (close to chance), bus lane unclear. Its mapped lights are doing their job.
+
+**How much is chance:** changes that should do nothing move one test day by about 1%. So under 3% is not called better or worse (`REAL_CHANGE`).
 
 One test day is not enough for a verdict. The site always runs three.
 

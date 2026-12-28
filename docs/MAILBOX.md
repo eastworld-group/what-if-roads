@@ -19,13 +19,14 @@ Read this after every `git fetch`. The cloud session writes here, on `main`. The
 ## 28 December 2026: vehicles merged
 The 33 vehicles and the look check are on `main`. 30 are in traffic (not the bicycle or the train cars yet). `car_*.glb` are gone. Please merge `main` into `pc-art` before the next work.
 
-## 28 December 2026, evening: new list for the PC
-Your buildings, repaired vehicles, share picture and idea pictures are merged into `main`. Thank you. The raised station will replace the solid station blocks over EDSA.
-Please do these in order. Merge `main` into `pc-art` first, and push after each one.
-1. **Stop the simulator runs you have going and delete their results.** The traffic model changed today (real lanes, slower rush hour, times of day, turning back beyond the map edge), so the old numbers no longer count. Then run every ready-made idea again on days 0, 1 and 2 with the newest `main`, and `npm run check -- <area> evening 20` and `npm run pace -- <area> evening 20` for every map. `npm run day` now uses the evening rush by itself. In `research/runs.mjs`, replace the `gap` jobs with the `check` and `pace` jobs. Save the output in `research/runs/`.
-2. **Street details** (Phase G item 6), starting with footbridge with stairs, bus stop, concrete barrier, orange barrier, traffic cone, jeepney stop shelter.
-3. **Speed again on the 3070,** in the Top view and 3D at evening rush on `#a=c5-north` and `#a=makati`, Low, Medium and High. Many more cars are drawn now.
-4. **Jam pictures:** ten close pictures of red roads in 3D at evening rush, in `docs/look/jams/`, JPEG, at most 300 KB each. Under each, say which vehicles overlap or stand off the road.
-5. **Building works** (Phase A item 4): excavator, scaffolding, bridge pier under construction, rubble pile.
-6. Then the player check (Phase E item 3). Phones are not a priority: desktop browsers first.
+## 28 December 2026, evening: new list for the PC (replaces every earlier list)
+**The owner decided: the PC only makes 3D models and renders. The cloud session does all improvements, simulator runs, speed checks and testing.** So stop the simulator runs, and skip Phases B, C, D, E and F and every speed check. Nothing you ran is wasted, but the traffic model has changed, so please do not push those results.
+Your buildings, repaired vehicles, share picture and idea pictures are in the site. Thank you.
+Do these in order, in Blender, with the same file rules as before. Merge `main` into `pc-art` first, and push after each one.
+1. **Street details,** at most 600 triangles each: footbridge with stairs, bus stop, jeepney stop shelter, concrete barrier, orange barrier, traffic cone, bollard, railing, planter box, bench, road sign without text.
+2. **A walking and cycling bridge** in pieces that fit any length: one 10 m span with railing and light, one pillar, one ramp end, one stair end. Slim and white, our own design.
+3. **Building works:** excavator, scaffolding, bridge pier under construction, demolition rubble pile.
+4. **Raised station, shorter version:** the same as `b_station.glb` but 26 m wide by 60 m long, with open sides, so the road under it can be seen.
+5. **Renders** for the site: Makati, BGC and Guadalupe Bridge from the finished site on High, by day and by night, 1920x1080 JPEG, at most 300 KB each, in `docs/look/`. The night and street names look different now.
+When these are done, check GitHub once an hour, up to 8 times, then stop.
 Still true: no downloads or installs, no visible windows, no private names or paths in files, and no requests to MMDA, any LGU or any other government office.
