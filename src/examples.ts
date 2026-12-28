@@ -20,8 +20,9 @@ export const EXAMPLES: Example[] = [
   { id: 'nuvali', title: 'Bypass behind QualiMed for SM Nuvali', about: 'Private vehicles take a new road. Jeepneys, tricycles, buses and trucks keep this stretch of Santa Rosa-Tagaytay Road.', area: 'nuvali', edits: [
     { id: 1, type: 'add', kind: 'road', lanes: 4, speed: 40, curve: true, mask: PRIVATE, pts: [{ p: [121.05375, 14.23224], on: '894226888000:0' }, { p: [121.0534, 14.2312] }, { p: [121.0522, 14.2306] }, { p: [121.05067, 14.22936], on: '13853700057:3' }] },
     ...[0, 1, 3].map((k): Edit => ({ id: 2 + k, type: 'limit', target: `13853700057:${k}`, mask: ALL_VEHICLES & ~PRIVATE }))] },
-  { id: 'circuit', title: 'Walk and bike to Circuit Makati', about: 'A walking and cycling bridge over the Pasig River, from Mandaluyong to Circuit.', area: 'makati-circuit', edits: [
-    { id: 1, type: 'add', kind: 'path', lanes: 1, speed: 15, pts: [{ p: [121.0212, 14.57608], on: '330800821005:1' }, { p: [121.02265, 14.57733], on: '612314867004:0' }] }] },
+  { id: 'circuit', title: 'Bike and foot bridge to Circuit Makati', about: 'A walking and cycling bridge over the Pasig River, from the corner of Riverfront and Symphony Drive, with two landings on J. P. Rizal Street in Mandaluyong.', area: 'makati-circuit', edits: [
+    { id: 1, type: 'add', kind: 'path', lanes: 1, speed: 15, curve: true, pts: [{ p: [121.0212, 14.57608], on: '330800821005:1' }, { p: [121.02195, 14.57695] }, { p: [121.02199, 14.57789], on: '612314867002:7' }] },
+    { id: 2, type: 'add', kind: 'path', lanes: 1, speed: 15, curve: true, pts: [{ p: [121.02195, 14.57695], on: 'n1' }, { p: [121.0228, 14.5768] }, { p: [121.02383, 14.57657], on: '29373833002:0' }] }] },
   { id: 'ust', title: 'The missing bridge to UST Santa Rosa', about: 'Joins the road that stops at the river in Eton City to the road beside the campus.', area: 'nuvali', edits: [
     { id: 1, type: 'add', kind: 'bridge', lanes: 2, speed: 40, mask: ALL_VEHICLES, pts: [{ p: [121.09095, 14.25594], on: '889454745000:0' }, { p: [121.09117, 14.25459], on: '863338089000:0' }] }] },
   { id: 'balintawak-uturn', title: 'Close the EDSA U-turns near Walter Mart', about: 'The two U-turn openings on EDSA between Balintawak and Muñoz are closed. Drivers have to turn back somewhere else.', area: 'balintawak-circle', edits: [
