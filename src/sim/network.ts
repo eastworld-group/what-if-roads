@@ -1,5 +1,5 @@
 import { ALL_VEHICLES, bit, type Edit, type MapData, type Pt, type Target } from './types';
-import { PATH_CLASSES, classInfo, WIDE } from './assumptions';
+import { PATH_CLASSES, classInfo, WIDE, STREET_PACE } from './assumptions';
 import { inside, placeNamed } from '../places';
 import { oneWayPlan } from './grid';
 import { Projection, bearing, angleDiff, crossing, cutLine, dist, lineLength, project, smooth } from './geo';
@@ -8,7 +8,7 @@ import { Projection, bearing, angleDiff, crossing, cutLine, dist, lineLength, pr
 export interface Piece {
   key: string; way: number; a: number; b: number; line: Pt[]; name: string | null; cls: string; dir: number;
   lanes: number; speed: number; mask: number; walk: boolean; bridge: boolean; tunnel: boolean; layer: number;
-  signals: number[]; isNew: boolean; uturn: boolean; closed: boolean;
+  signals: number[]; isNew: boolean; uturn: boolean; closed: boolean; /** The map has no lane count here, so a typical one is used. */ guess?: boolean;
 }
 export interface Link { piece: number; from: number; to: number; back: boolean; len: number; lanes: number; speed: number; mask: number; rank: number; uturn: boolean }
 export interface Network {
@@ -36,7 +36,7 @@ export function basePieces(map: MapData, proj: Projection): Piece[] {
         key: `${r.id}:${s}`, way: r.id, a: ids[0], b: ids[ids.length - 1], line, name: r.name, cls: r.class, dir: r.oneway,
         lanes: Math.max(1, lanes), speed: r.speed ?? info.speed, mask,
         walk: r.foot !== 'no' && !r.class.startsWith('motorway') && !(r.access === 'private' && !r.foot),
-        bridge: r.bridge, tunnel: r.tunnel, layer: r.layer, signals, isNew: false, uturn: false, closed: false,
+        bridge: r.bridge, tunnel: r.tunnel, layer: r.layer, signals, isNew: false, uturn: false, closed: false, guess: r.lanes === null,
       });
       s = i;
     }
@@ -218,7 +218,7 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
     const hit = select(e.target);
     if (!hit.length) { warnings.push('One change points to a road that is no longer on this map, so it was skipped.'); continue; }
     if (e.type === 'close') for (const p of hit) p.closed = true;
-    else if (e.type === 'lanes') for (const p of hit) p.lanes = Math.max(1, e.lanes);
+    else if (e.type === 'lanes') for (const p of hit) { p.lanes = Math.max(1, e.lanes); p.guess = false; }
     else if (e.type === 'limit') for (const p of hit) p.mask = e.target.startsWith('in:') ? p.mask & e.mask : e.mask;
     else if (e.type === 'speed') for (const p of hit) p.speed = Math.max(5, e.speed);
     else if (e.target.startsWith('in:')) { const r = oneWayPlan(xy.length, pieces, hit, e.dir); plan.made += r.made; plan.kept += r.kept; }
@@ -273,7 +273,7 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
   const links: Link[] = [];
   pieces.forEach((p, i) => {
     if (p.closed || !p.mask) return;
-    const len = Math.max(1, lineLength(p.line)), base = { piece: i, len, speed: p.speed, mask: p.mask, rank: classInfo(p.cls).rank, uturn: p.uturn };
+    const len = Math.max(1, lineLength(p.line)), base = { piece: i, len, speed: p.cls.startsWith('motorway') ? p.speed : p.speed * STREET_PACE, mask: p.mask, rank: classInfo(p.cls).rank, uturn: p.uturn };
     const lanes = p.dir === 0 ? Math.max(1, p.lanes / 2) : p.lanes;
     if (p.dir >= 0) links.push({ ...base, from: p.a, to: p.b, back: false, lanes });
     if (p.dir <= 0) links.push({ ...base, from: p.b, to: p.a, back: true, lanes });

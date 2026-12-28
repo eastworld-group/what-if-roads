@@ -16,6 +16,10 @@ describe('a map of every street around any spot', () => {
     const flow = buildFlow(buildNetwork(map)), next = new Map<number, number[]>(); for (const l of flow.links) (next.get(l.from) ?? next.set(l.from, []).get(l.from)!).push(l.to);
     const seen = new Set([flow.links.find((l) => l.rank >= 5)!.from]), todo = [...seen]; while (todo.length) for (const n of next.get(todo.pop()!) ?? []) if (!seen.has(n)) { seen.add(n); todo.push(n); } expect(seen.size / new Set(flow.links.flatMap((l) => [l.from, l.to])).size).toBeGreaterThan(0.85);
   });
+  test('main roads carry the lane counts people mapped, and the rest say they are estimates', () => {
+    const big = map.roads.filter((r) => ['trunk', 'primary', 'secondary'].includes(r.class)), known = big.filter((r) => r.lanes); expect(known.length / big.length).toBeGreaterThan(0.8); expect(known.every((r) => Number.isInteger(r.lanes) && r.lanes! > 0 && r.lanes! <= 16)).toBe(true);
+    const p = buildNetwork(map).pieces; expect(p.find((q) => q.way === known[0].id)!.guess).toBe(false); const none = map.roads.find((r) => r.class === 'residential' && !r.lanes)!; expect(p.find((q) => q.way === none.id)!.guess).toBe(true);
+  });
   test('squares give the same map in any order', () => { const back = open(id, true); expect(back.roads.map((r) => r.id)).toEqual(map.roads.map((r) => r.id)); });
   test('spots stay inside Metro Manila, and links to them are checked', () => {
     expect(spotBox(spotAt([100, 5]))).not.toBeNull(); for (const bad of ['near:121.03,20.1', 'near:0,0', 'near:abc', 'near:121.0355,14.6019/../x', 'makati']) expect(spotBox(bad)).toBeNull();

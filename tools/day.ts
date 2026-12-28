@@ -2,6 +2,7 @@
 import { readFileSync } from 'fs';
 import { openMap } from '../src/sim/types';
 import { testDay } from '../src/sim/compare';
+import { RUSH } from '../src/sim/assumptions';
 import * as ideas from '../src/examples';
 
 const [, , id, index] = process.argv;
@@ -10,6 +11,6 @@ const idea = list.find((e) => e.id === id);
 if (!idea) { console.log('Choose one of:', list.map((e) => e.id).join(', ')); process.exit(1); }
 const map = openMap(JSON.parse(readFileSync(`public/data/${idea.area}.json`, 'utf8')));
 const t = Date.now();
-const d = testDay({ ...map, buildings: [], water: [] }, idea.edits, { busy: 0.45, index: +index || 0 }, () => {});
+const d = testDay({ ...map, buildings: [], water: [] }, idea.edits, { busy: RUSH.busy, out: RUSH.out, index: +index || 0 }, () => {});
 console.log(`${idea.title}: ${(((d.sum.a - d.sum.b) / d.sum.b) * 100).toFixed(1)}% change in travel time, ${(d.sum.b / d.sum.w / 60).toFixed(1)} min before`);
 console.log(`rounds ${d.rounds}, gap before ${d.gapBefore.toFixed(3)}, gap after ${d.gapAfter.toFixed(3)} (0.05 or less is settled), blocked ${d.sum.blocked}, unfinished ${d.sum.unfinished.toFixed(3)}, took ${((Date.now() - t) / 1000).toFixed(1)}s`);

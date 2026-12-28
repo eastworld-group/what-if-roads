@@ -1,5 +1,5 @@
 import type { Trip } from './types';
-import { CAR_SPACE, STUCK_AFTER, TOP_SPEED } from './assumptions';
+import { CAR_SPACE, CROWD, STUCK_AFTER, TOP_SPEED } from './assumptions';
 import type { Flow } from './junctions';
 import { BIN, type Times } from './router';
 
@@ -55,7 +55,8 @@ export function runQueues(f: Flow, trips: Trip[], paths: (number[] | null)[], we
   const join = (v: number, q: number, t: number) => {
     since[v] = t; used[q] += space[v];
     if (q < L) {
-      ready[v] = t + Math.max(free[q], len[q] / top[kind[v]]) + delay[q];
+      const packed = Math.min(1, (used[q] - space[v]) / Math.max(storage[q], 6 * weight)); // the fuller the road, the slower everyone drives
+      ready[v] = t + Math.max(free[q], len[q] / top[kind[v]]) / (1 - CROWD * packed) + delay[q];
       const share = Math.min(1, used[q] / storage[q]); if (share > peakQueue[q]) peakQueue[q] = share;
       const k = Math.min(bins - 1, (t / BIN) | 0) * L + q; if (share > fill[k]) fill[k] = share;
       if (record && entered[v]) entered[v]![step[v]] = t;

@@ -17,4 +17,4 @@ Read this after every `git fetch`. The cloud session writes here, on `main`. The
 
 
 ## 28 December 2026: vehicles merged
-The 33 vehicles and the look check are on `main`. 31 are in traffic (not the bicycle or the train cars yet). `car_*.glb` are gone. Please merge `main` into `pc-art` before the next work.
+The 33 vehicles and the look check are on `main`. 30 are in traffic (not the bicycle or the train cars yet). `car_*.glb` are gone. Please merge `main` into `pc-art` before the next work.

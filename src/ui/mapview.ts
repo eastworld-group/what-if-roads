@@ -23,7 +23,7 @@ const DECK_FILL: Record<number, string> = { 7: '#e892a2', 5: '#fcd6a4', 4: '#f7f
 type Add = Extract<Edit, { type: 'add' }>;
 /** How the map looks. It never changes a test result. */
 export interface Look { buildings: 'simple' | 'detailed' | 'none'; roads: 'plain' | 'map' | 'lanes' }
-export interface Pin { p: Pt; icon: string; label: string; /** A quieter dot, for something already on the map. */ soft?: boolean }
+export interface Pin { p: Pt; icon: string; label: string; /** A quieter dot, for something already on the map. */ soft?: boolean; /** What a click does. */ go?: () => void }
 type Feature = { type: 'Feature'; properties: Record<string, unknown>; geometry: { type: 'LineString' | 'Point' | 'Polygon'; coordinates: any } };
 const collect = (features: Feature[]) => ({ type: 'FeatureCollection' as const, features }) as any;
 
@@ -442,7 +442,7 @@ export class MapView {
   alerts(pts: Pt[]) { this.put('alerts', pts.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: this.net.proj.from(p) } }))); }
   setPins(list: Pin[]) {
     this.pins.forEach((p) => p.remove());
-    this.pins = list.map((q) => { const e = document.createElement('div'); e.className = q.soft ? 'pin soft-pin' : 'pin'; e.innerHTML = q.icon; e.setAttribute('role', 'img'); e.setAttribute('aria-label', q.label); return new gl.Marker({ element: e }).setLngLat(q.p).addTo(this.map); });
+    this.pins = list.map((q) => { const e = document.createElement(q.go ? 'button' : 'div'); e.className = q.soft ? 'pin soft-pin' : 'pin'; e.innerHTML = q.icon; if (!q.go) e.setAttribute('role', 'img'); e.setAttribute('aria-label', q.label); if (q.go) { e.title = `${q.label}. Click to delete it.`; for (const k of ['pointerdown', 'mousedown', 'touchstart', 'dblclick'] as const) e.addEventListener(k, (v) => v.stopPropagation()); e.addEventListener('click', (v) => { v.stopPropagation(); q.go!(); }); } return new gl.Marker({ element: e }).setLngLat(q.p).addTo(this.map); });
   }
   focus(pts: Pt[], bottom = 40) {
     if (!pts.length) return; const b = new gl.LngLatBounds(); pts.forEach((p) => b.extend(this.net.proj.from(p))); this.map.fitBounds(b, { padding: { top: 40, left: 40, right: 40, bottom }, maxZoom: 16.6, pitch: this.solid && !this.top ? TILT : 0, duration: 900 });

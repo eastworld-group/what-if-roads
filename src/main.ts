@@ -1,3 +1,4 @@
+import { RUSH, TIMES, type When } from './sim/assumptions';
 import './style.css';
 import areas from '../scripts/areas.json';
 import { ALL_VEHICLES, VEHICLES, bit, openMap, type DrawPt, type Edit, type Kind, type MapData, type Pt } from './sim/types';
@@ -107,18 +108,18 @@ function startQuality(): Mood['quality'] {
 
 function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: string) {
   let net: Network = buildNetwork(map, edits); const baseNet = buildNetwork(map), baseFlow = buildFlow(baseNet), stale = !!mapDate && mapDate !== map.osmTimestamp;
-  let past: Edit[][] = [], future: Edit[][] = [], tool: Tool | null = null, stops: DrawPt[] = [], legs: Leg[] = [], tip: DrawPt | null = null, ghost: Leg | null = null, straight = false, lanes = 2, speed = 40, mask = ALL_VEHICLES, oneway = false, whole = false, chosen: Piece | null = null, cut = 0, busy = 0.45, dir: 1 | -1 = 1;
+  let past: Edit[][] = [], future: Edit[][] = [], tool: Tool | null = null, stops: DrawPt[] = [], legs: Leg[] = [], tip: DrawPt | null = null, ghost: Leg | null = null, straight = false, lanes = 2, speed = 40, mask = ALL_VEHICLES, oneway = false, whole = false, chosen: Piece | null = null, cut = 0, when: When = RUSH, dir: 1 | -1 = 1;
   let story: Example | null = null;
   let result: Result | null = null, workers: Worker[] = [], frame = 0, side: 'before' | 'after' = 'after', playing = true;
   /** One worker for each test day. They start as soon as the map opens and follow every change, so traffic is always live and a result is often ready before anyone asks. */
-  let crew: Worker[] = [], ahead = 0, turn_ = 0, days: Day[] = [], parts: number[] = [], today: Live | null = null, live: Live | null = null, track: number[] = [], broken = ''; const DAYS = 3;
+  let crew: Worker[] = [], ahead: When | null = null, turn_ = 0, days: Day[] = [], parts: number[] = [], today: Live | null = null, live: Live | null = null, track: number[] = [], broken = ''; const DAYS = 3;
   const fire = () => { crew.forEach((w) => w.terminate()); crew = []; };
   const end = () => { workers = []; };
   const say = (w: Worker, m: Ask) => w.postMessage(m);
   /** Sends the newest idea to every test day. Work on an older idea is dropped. */
   const follow = () => { turn_++; days = []; parts = new Array(DAYS).fill(0); live = null; track = []; broken = ''; crew.forEach((w) => say(w, { edits, turn: turn_ })); };
   const prepare = () => {
-    if (crew.length && ahead === busy) return; fire(); ahead = busy; today = null;
+    if (crew.length && ahead === when) return; fire(); ahead = when; today = null;
     crew = Array.from({ length: DAYS }, (_, day) => {
       const w = new Worker(new URL('./sim/worker.ts', import.meta.url), { type: 'module' }), fail = (m: string) => { broken = m; if (workers.length) { end(); panel(); } meter(); };
       w.onerror = (e) => fail(e.message || 'the page ran out of room');
@@ -127,7 +128,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
         if ('live' in data) { live = data.live; track.push(live.after); if (!result) flow(); } else if ('day' in data) { days.push(data.day); parts[day] = 1; } else parts[day] = data.share;
         if (days.length === DAYS && workers.length) return reveal(); meter();
       };
-      say(w, { map: { ...map, buildings: [], water: [], rivers: [] }, busy, day }); return w;
+      say(w, { map: { ...map, buildings: [], water: [], rivers: [] }, busy: when.busy, out: when.out, day }); return w;
     }); follow();
   };
   const host = h('div', { class: 'gl' }), box = h('section', { class: 'panel', 'aria-label': 'Toolbox' }), key = h('div', { class: 'key', hidden: true }), clockText = h('div', { class: 'clock', hidden: true }), bubble = h('div', { class: 'bubble', hidden: true, 'aria-hidden': 'true' }), guide = h('div', { class: 'guide', hidden: true, role: 'status' });
@@ -163,7 +164,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   };
   const area = h('div', { class: 'map', role: 'region', 'aria-label': `Map of ${map.name}` }, host, h('div', { class: 'side' }, undo, redo, reset, solid, above, photo, left, right, eye, ear), card, key, clockText, bubble, guide);
   /** Every tool along the bottom, as in a city-building game, with the big button at the end. */
-  let shelf = 0; const kindRow = h('div', { class: 'kind', role: 'group', 'aria-label': 'Tools' }), toolRow = h('div', { class: 'tools' }), testIt = button('Test it', () => test(), { class: 'main' }), rush = h('select', { 'aria-label': 'How busy the roads are', onchange: () => { busy = +(rush as HTMLSelectElement).value; prepare(); meter(); } }, ...([['0.3', 'Light traffic'], ['0.45', 'Busy hour'], ['0.6', 'Very busy']] as const).map(([v, n]) => h('option', { value: v, selected: v === '0.45' }, n))) as HTMLSelectElement;
+  let shelf = 0; const kindRow = h('div', { class: 'kind', role: 'group', 'aria-label': 'Tools' }), toolRow = h('div', { class: 'tools' }), testIt = button('Test it', () => test(), { class: 'main' }), rush = h('select', { 'aria-label': 'Time of day', title: 'Time of day', onchange: () => { when = TIMES.find((t) => t.id === (rush as HTMLSelectElement).value) ?? RUSH; look.hour = when.sky; keep(); view.setMood(mood()); prepare(); meter(); clock(); } }, ...TIMES.map((t) => h('option', { value: t.id, selected: t === RUSH }, `${t.name}, ${t.at}`))) as HTMLSelectElement;
   const dock = h('nav', { class: 'dock', 'aria-label': 'Building tools' }, kindRow, toolRow, h('div', { class: 'go' }, testIt, rush));
   const stock = () => {
     dock.hidden = !!result || workers.length > 0; testIt.toggleAttribute('disabled', !edits.length); testIt.title = edits.length ? '' : 'Change a road first';
@@ -235,8 +236,8 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   };
   const pins = (): Pin[] => edits.flatMap((e): Pin[] => {
 
-      if (e.type === 'uturn' || e.type === 'block' || e.type === 'light') return [{ p: e.at.p, icon: ICON[e.type === 'light' ? (e.on ? 'light' : 'nolight') : e.type], label: describe(e) }];
-      if (e.type === 'ban') { const a = net.pieces.find((p) => p.key === e.from), b = net.pieces.find((p) => p.key === e.to), n = a && b && [a.a, a.b].find((q) => q === b.a || q === b.b); return n ? [{ p: net.proj.from(net.xy[n]), icon: ICON.ban, label: describe(e) }] : []; }
+      if (e.type === 'uturn' || e.type === 'block' || e.type === 'light') return [{ p: e.at.p, icon: ICON[e.type === 'light' ? (e.on ? 'light' : 'nolight') : e.type], label: describe(e), go: () => mineMenu(e, net.proj.to(e.at.p)) }];
+      if (e.type === 'ban') { const a = net.pieces.find((p) => p.key === e.from), b = net.pieces.find((p) => p.key === e.to), n = a && b && [a.a, a.b].find((q) => q === b.a || q === b.b); return n ? [{ p: net.proj.from(net.xy[n]), icon: ICON.ban, label: describe(e), go: () => mineMenu(e, net.xy[n]) }] : []; }
       return [];
   });
   function changed() {
@@ -307,7 +308,15 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   /** Click any road, with no tool chosen, and change it right there. */
   const menu = h('div', { class: 'roadmenu', role: 'dialog', 'aria-label': 'Change this road', hidden: true }); area.append(menu);
   const shut = () => { if (menu.hidden) return; menu.hidden = true; if (!tool) { chosen = null; view.pick([]); } }; view.onMove = shut;
+  const place = (at: Pt) => { menu.hidden = false; bubble.hidden = true; const [x, y] = view.screen(at), W = area.clientWidth, H = area.clientHeight, w = menu.offsetWidth, k = menu.offsetHeight, left = W > 760 ? 380 : 8; menu.style.left = `${Math.max(left, Math.min(W - w - 70, x + 16))}px`; menu.style.top = `${Math.max(76, Math.min(H - k - (W > 760 ? 116 : 8), y - 40))}px`; };
+  const drop = (e: Edit) => { menu.hidden = true; past.push(edits); future = []; edits = edits.filter((q) => q !== e); changed(); toast(`Deleted: ${describe(e)}. Undo brings it back.`); };
+  /** Click anything you added, a marker or a new road, to delete it. */
+  function mineMenu(e: Edit, at: Pt) {
+    if (result || workers.length) return; if (tool) { stop(); panel(); } chosen = null;
+    menu.replaceChildren(h('div', { class: 'head' }, h('b', {}, describe(e)), iconButton('x', 'Close this menu', shut)), h('span', { class: 'soft' }, 'Part of your idea'), h('button', { type: 'button', class: 'remove', onclick: () => drop(e) }, glyph('trash'), 'Delete it')); place(at);
+  }
   function roadMenu(at: Pt) {
+    const own = view.zoom >= 12 ? view.hit(at, (p) => p.isNew && p.way < 0)?.piece : null, made = own && edits.find((e) => e.id === Math.round(-own.way - 0.1)); if (made) return mineMenu(made, at);
     const hit = view.zoom >= 12 ? view.hit(at, (p) => p.mask > 0 && !p.uturn && !p.isNew) : null; if (!hit) return shut(); const p = hit.piece; chosen = p;
     // A short road is changed as a whole. A very long one, such as EDSA, starts with the part that was clicked.
     whole = !!p.name && sameRoad().reduce((m, q) => m + lineLength(q.line), 0) < 6000; let part: 'home' | 'oneway' | 'who' = 'home'; let [n, v] = [p.lanes, Math.round(p.speed / 5) * 5]; mask = p.mask;
@@ -315,14 +324,14 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     const item = (icon: keyof typeof ICON, label: string, go: () => void) => h('button', { type: 'button', onclick: go }, glyph(icon), label), way = () => { if (whole && p.name) { const r = alongRoad(sameRoad()); return [r.start, r.end]; } return [p.line[0], p.line[p.line.length - 1]]; };
     const draw = () => {
       show(); const [a, b] = way(), back = item('back', 'Back', () => { part = 'home'; draw(); });
-      menu.replaceChildren(h('div', { class: 'head' }, h('b', {}, p.name ?? 'Unnamed road'), iconButton('x', 'Close this menu', shut)), h('span', { class: 'soft' }, `${p.dir ? 'One-way' : 'Two-way'}, ${p.lanes} lane${p.lanes > 1 ? 's' : ''}, ${Math.round(p.speed)} km/h${p.closed ? ', closed' : ''}`),
+      menu.replaceChildren(h('div', { class: 'head' }, h('b', {}, p.name ?? 'Unnamed road'), iconButton('x', 'Close this menu', shut)), h('span', { class: 'soft' }, `${p.dir ? 'One-way' : 'Two-way'}, ${p.lanes} lane${p.lanes > 1 ? 's' : ''}${p.guess ? ' (our estimate)' : ''}, ${Math.round(p.speed)} km/h${p.closed ? ', closed' : ''}`),
         ...(p.name ? [h('div', { class: 'seg' }, button('Whole road', () => { whole = true; draw(); }, { 'aria-pressed': whole }), button('This part', () => { whole = false; draw(); }, { 'aria-pressed': !whole }))] : []),
         ...(part === 'oneway' ? [item('oneway', `One-way towards ${compass(a, b)}`, () => done({ type: 'oneway', dir: 1 }, `now runs one-way towards the ${compass(a, b)}`)), item('back', `One-way towards ${compass(b, a)}`, () => done({ type: 'oneway', dir: -1 }, `now runs one-way towards the ${compass(b, a)}`)), back]
           : part === 'who' ? [h('div', { class: 'row' }, ...VEHICLES.map((k) => button(LABEL[k], () => { mask ^= bit(k); draw(); }, { class: 'chip', 'aria-pressed': !!(mask & bit(k)) }))), button('Apply', () => done({ type: 'limit', mask }, 'has new vehicle limits'), { class: 'main', disabled: !mask }), back]
           : [item('oneway', p.dir ? 'Change direction' : 'Make it one-way', () => { part = 'oneway'; draw(); }), adjust('Lanes', n, '', 1, 1, 12, (k) => { n = k; draw(); }, n !== p.lanes ? () => done({ type: 'lanes', lanes: n }, `now has ${n} lane${n > 1 ? 's' : ''}`) : null), adjust('Speed', v, ' km/h', 5, 10, 100, (k) => { v = k; draw(); }, v !== Math.round(p.speed / 5) * 5 ? () => done({ type: 'speed', speed: v }, `now has a ${v} km/h limit`) : null), item('limit', 'Who can use it', () => { part = 'who'; draw(); }), item('close', 'Close it', () => done({ type: 'close' }, 'is closed'))]));
     };
     const adjust = (label: string, value: number, unit: string, step: number, lo: number, hi: number, set: (k: number) => void, apply: (() => void) | null) => h('div', { class: 'step' }, h('span', {}, label), h('div', {}, button('−', () => set(Math.max(lo, value - step)), { 'aria-label': `Less: ${label}`, disabled: value <= lo }), h('output', {}, `${value}${unit}`), button('+', () => set(Math.min(hi, value + step)), { 'aria-label': `More: ${label}`, disabled: value >= hi }), apply ? button('Set', apply, { class: 'main' }) : ''));
-    menu.hidden = false; bubble.hidden = true; draw(); const [x, y] = view.screen(at), W = area.clientWidth, H = area.clientHeight, w = menu.offsetWidth, k = menu.offsetHeight, left = W > 760 ? 380 : 8; menu.style.left = `${Math.max(left, Math.min(W - w - 70, x + 16))}px`; menu.style.top = `${Math.max(76, Math.min(H - k - (W > 760 ? 116 : 8), y - 40))}px`;
+    draw(); place(at);
   }
   /** Working out a route can take a moment, so while a dot is dragged only the newest place counts. */
   let pull: [number, Pt] | null = null;
@@ -464,7 +473,9 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; const p = h('div', { class: 'party', 'aria-hidden': 'true' }, ...Array.from({ length: 70 }, (_, i) => h('i', { style: `left:${(i * 61.8) % 100}%;background:${['#ffd11a', '#0b57ff', '#e4483d', '#2f9e5b', '#fff'][i % 5]};animation-duration:${2.2 + ((i * 37) % 20) / 10}s;animation-delay:${((i * 53) % 90) / 100}s;--spin:${360 + ((i * 97) % 720)}deg` })));
     slot.append(p); setTimeout(() => p.remove(), 5600);
   }
-  const clock = () => { const t = `${Math.floor(view.time / 60)} min into the busy hour`; if (paceText.textContent !== t) paceText.textContent = t; };
+  /** The clock on the wall: the test hour starts at the chosen time. */
+  const clockAt = (at: string, s: number) => { const [n, half] = at.split(' '), m = Math.floor(s / 60), h = (+n + Math.floor(m / 60) - 1) % 12 + 1; return `${h}:${String(m % 60).padStart(2, '0')} ${half === 'noon' ? 'PM' : half === 'midnight' ? 'AM' : half}`; };
+  const clock = () => { const t = `${when.name}, ${clockAt(when.at, view.time)}`; if (paceText.textContent !== t) paceText.textContent = t; };
   let lens: 'traffic' | 'changes' = 'traffic';
   const legend = (moved = false) => key.replaceChildren(...((moved ? [['More cars than before', '#7a3be0', 'solid', 7], ['Fewer cars than before', '#0b8f7a', 'dashed', 5], ['Jammed', '#d8392e', 'solid', 9]] : [['Moving', '#43ad72', 'solid', 4], ['Slow', '#f0a71f', 'solid', 6], ['Jammed', '#d8392e', 'solid', 9]]) as [string, string, string, number][]).map(([n, c, st, w]) => h('span', {}, h('i', { style: `border-top:${w}px ${st} ${c}` }), n)));
   function play(which: 'before' | 'after') {
@@ -518,7 +529,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       h('div', { class: 'row fill' }, button('Keep editing', () => { result = null; key.hidden = clockText.hidden = true; playing = true; view.setNet(net, new Set(), edits); view.setPins(pins()); flow(); panel(); }), button('Share', share, { class: 'main' })), h('div', { class: 'row fill' }, button('Save', keepIdea), button('New idea', fresh)), canRecord() ? button('Make a short video', film) : '',
       h('details', {}, h('summary', {}, 'By vehicle'), h('table', {}, h('tr', {}, ...['Average trip', 'Before', 'After'].map((t) => h('th', {}, t))), ...r.byVehicle.map((v) => h('tr', {}, h('td', {}, LABEL[VEHICLES[v.v]]), h('td', {}, mins(v.before)), h('td', {}, mins(v.after)))))),
       ...(r.roads.length ? [h('details', {}, h('summary', {}, 'Roads that change most'), h('ul', {}, ...r.roads.map((q) => h('li', {}, `${q.name}: ${Math.abs(q.hours).toFixed(0)} vehicle-hours ${q.hours < 0 ? 'less' : 'more'} waiting`))))] : []),
-      h('details', {}, h('summary', {}, 'How far to trust this'), h('ul', {}, ...['This is a simple estimate, not a traffic study. Use it to compare ideas, not to predict exact minutes.', 'The roads are from OpenStreetMap. The trips are estimated from road sizes and buildings, not from real traffic counts.', 'Where the map has no lane count or speed limit, a typical value for that kind of road is used.', 'Jeepneys and buses pick quick main roads here. Real ones follow fixed routes.', 'It ignores cost, land, flooding, parking, loading stops and new trips a road may attract.', `It tested ${r.trips.toLocaleString()} trips over ${r.tests} days, using the same trips before and after.`].map((t) => h('li', {}, t)))));
+      h('details', {}, h('summary', {}, 'How far to trust this'), h('ul', {}, ...['This is a simple estimate, not a traffic study. Use it to compare ideas, not to predict exact minutes.', 'The roads are from OpenStreetMap. The trips are estimated from road sizes and buildings, not from real traffic counts.', 'Lane counts come from OpenStreetMap where people have mapped them. Elsewhere, and for missing speed limits, a typical value for that kind of road is used. Click a road to see which.', 'Jeepneys and buses pick quick main roads here. Real ones follow fixed routes.', 'It ignores cost, land, flooding, parking, loading stops and new trips a road may attract.', `It tested ${r.trips.toLocaleString()} trips over ${r.tests} days, using the same trips before and after.`].map((t) => h('li', {}, t)))));
   }
   view.setMood(mood()); view.onSlow = () => { if (level === 'low' || look.quality) return; level = level === 'high' ? 'medium' : 'low'; view.setMood(mood()); looks(); toast(`3D detail is now ${level === 'low' ? 'Low' : 'Medium'}, so the replay stays smooth. Change it under the eye button.`); };
   changed(); setTimeout(() => { if (host.isConnected) { prepare(); meter(); } }, 400);

@@ -26,9 +26,9 @@ const HOURS = 1, BINS = 36;
 const scene = (f: Flow, a: Pick<Assignment, 'fill' | 'times' | 'entered' | 'paths' | 'count'>, trips: Trip[], weight: number): Scene => {
   const L = f.links.length, level = new Uint8Array(BINS * L), speed = new Uint8Array(BINS * L);
   for (let b = 0; b < BINS; b++) for (let l = 0; l < L; l++) {
-    speed[b * L + l] = Math.min(255, Math.round((f.links[l].len / Math.max(1, a.times.t[b * L + l])) * 3.6)); const i = b * L + l, normal = f.free[l] + f.delay[l], r = normal / a.times.t[i];
-    // 0 means nobody used it; 1 moving, 2 slow, 3 jammed. Tiny waits on short roads do not count as jams.
-    level[i] = !a.fill[i] ? 0 : a.times.t[i] - normal < 8 || r > 0.6 ? 1 : r > 0.3 ? 2 : 3;
+    speed[b * L + l] = Math.min(255, Math.round((f.links[l].len / Math.max(1, a.times.t[b * L + l])) * 3.6)); const i = b * L + l, t = a.times.t[i], queue = t - f.free[l] - f.delay[l], r = f.free[l] / t;
+    // 0 means nobody used it; 1 moving, 2 slow, 3 jammed. Held against an open road, so red lights show as slow, but only a queue counts as a jam. Tiny waits do not count.
+    level[i] = !a.fill[i] ? 0 : t - f.free[l] < 8 || r > 0.65 ? 1 : r > 0.3 || queue < 15 ? 2 : 3;
   }
   const moving: Moving[] = [];
   a.entered?.forEach((at, i) => { if (at && a.paths[i]) moving.push({ v: trips[i].vehicle, path: Int32Array.from(a.paths[i]!), at }); });
@@ -44,7 +44,7 @@ interface Sums { users: number; ub: number; ua: number; b: number; a: number; w:
 /** One test day. Plain data, so it can be sent back from a worker. */
 export interface Day { index: number; sum: Sums; by: { v: number; before: number; after: number; n: number }[]; hours: [string, number][]; settled: boolean; gapBefore: number; gapAfter: number; rounds: number;
   walk: Report['walk']; warnings: string[]; cutOff: [number, number][]; scenes?: Pick<Result, 'before' | 'after'> }
-export interface DayOptions { busy: number; index: number; maxTrips?: number }
+export interface DayOptions { busy: number; out?: number; index: number; maxTrips?: number }
 
 const ROUNDS = 24, TARGET = 0.05;
 /** Today's traffic for one test day. It does not depend on the idea, so it can be worked out while someone is still building, and kept for the next test. */
@@ -56,7 +56,7 @@ export class Today {
     this.net = buildNetwork(map); this.flow = buildFlow(this.net);
     // Each day has other trips and is a little lighter or busier. Before and After always share the same trips.
     this.seed = 101 + o.index * 977; const busy = o.busy * [1, 0.9, 1.1][o.index % 3], large = map.detail === 'major';
-    const { trips, weight } = makeDemand(map, this.net, this.flow, { seed: this.seed, busy, hours: HOURS, maxTrips: o.maxTrips ?? (large ? 24000 : 7000) }); this.trips = trips; this.weight = weight;
+    const { trips, weight } = makeDemand(map, this.net, this.flow, { seed: this.seed, busy, out: o.out, hours: HOURS, maxTrips: o.maxTrips ?? (large ? 24000 : 7000) }); this.trips = trips; this.weight = weight;
     if (!trips.length) throw new Error('This map has no trips to test.');
     const r = rng(this.seed); this.record = o.index ? undefined : new Set(trips.flatMap((_, i) => (r() < 3000 / trips.length ? [i] : [])));
     this.run = rounds(this.flow, trips, weight, BINS, this.seed, { rounds: ROUNDS });
@@ -135,5 +135,5 @@ export function summarise(days: Day[]): Result {
   } };
 }
 /** All days one after another; used by the tests. */
-export const compare = (map: MapData, edits: Edit[], opt: { busy: number; tests?: number; maxTrips?: number }): Result =>
+export const compare = (map: MapData, edits: Edit[], opt: { busy: number; out?: number; tests?: number; maxTrips?: number }): Result =>
   summarise(Array.from({ length: opt.tests ?? 3 }, (_, index) => testDay(map, edits, { ...opt, index })));

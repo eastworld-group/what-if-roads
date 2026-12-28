@@ -114,3 +114,4 @@ kbd { padding:1px 7px; border:1px solid #ffffff55; border-bottom-width:3px; bord
 .clock { display:grid; gap:6px } .pace { display:flex; gap:2px; padding:2px; border-radius:9px; background:var(--wash) } .pace button { min-height:30px; padding:2px 9px; border:0; border-radius:7px; background:none; font-size:.8rem } .pace button[aria-pressed=true] { background:var(--ink); color:#fff }
 @media (max-width:760px) { .key { top:154px } .pace button { padding:2px 7px; font-size:.74rem } }
 .pace button[aria-pressed=true]:hover,.dock .kind button[aria-pressed=true]:hover { background:#2b3b4b!important }
+button.pin { padding:0; min-height:0; pointer-events:auto; cursor:pointer } button.pin:hover { background:var(--ink)!important; color:#fff } .roadmenu .remove { color:#b3261e; font-weight:700 }

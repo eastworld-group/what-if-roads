@@ -4,7 +4,7 @@ import { core, reach, type Flow } from './junctions';
 import type { Network } from './network';
 import { dist, rng } from './geo';
 
-export interface DemandOptions { seed: number; busy: number; maxTrips: number; hours: number }
+export interface DemandOptions { seed: number; busy: number; maxTrips: number; hours: number; /** Share of local trips going from homes to jobs. */ out?: number }
 export interface Demand { trips: Trip[]; weight: number }
 interface Place { node: number; w: number }
 const space = (mix: number[]) => mix.reduce((s, m, v) => s + m * CAR_SPACE[v], 0) / mix.reduce((a, b) => a + b, 0);
@@ -56,8 +56,9 @@ export function makeDemand(map: MapData, net: Network, flow: Flow, o: DemandOpti
     if (rand() < pGate) {
       from = enter(); through = rand() < passing; to = through ? leave() : job();
       if (from < 0 || to < 0 || (through && dist(net.xy[from], net.xy[to]) < width * 0.25)) continue;
+      if (!through && large && rand() > Math.exp(-dist(net.xy[from], net.xy[to]) / (TRIP_REACH_M * 2))) continue; // few people cross the whole city to work
     } else {
-      const out = rand() < 0.65; from = out ? home() : job(); // not everybody is heading to work
+      const out = rand() < (o.out ?? 0.65); from = out ? home() : job(); // not everybody is heading to work
       to = rand() < outside ? leave() : out ? job() : home();
       if (from < 0 || to < 0 || rand() > Math.exp(-dist(net.xy[from], net.xy[to]) / TRIP_REACH_M)) continue;
     }
