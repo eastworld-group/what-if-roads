@@ -1,0 +1,48 @@
+# A planner's audit, 28 December 2026
+
+Written as a licensed urban planner and traffic engineer trying the sandbox for fun. Role-play only: nobody at MMDA, an LGU or any other office was contacted.
+
+## Verdict
+Good for comparing ideas and for explaining them to people. Not good enough to design or approve a real project.
+
+## Test: C-5 at R. Lanuza Avenue, evening rush, three days each
+| Fix | Trips on the whole map | Reading |
+|---|---|---|
+| Two underpasses for C-5 | 0.4% to 1.8% shorter | too small to call |
+| One more lane on C-5 | 0.5% shorter to 1.3% longer | no real difference |
+| Bus lane on C-5 | 0.9% shorter to 1.5% longer | no real difference |
+| No traffic lights | 3.2% to 6.8% longer | worse |
+| Underpasses and no lights | 3.9% to 15.4% longer | worse |
+| No left turn from C-5 | 5.1% to 20.7% longer | worse |
+| Large roundabout | 31% to 49% longer | much worse |
+
+All settled (gap under 0.05). The order makes sense to a planner: a roundabout cannot carry a road this busy.
+
+## Fixed during this audit
+1. **Tunnel ramps were too steep,** up to about 15%. They now take 85 m when there is room, about 7%. A JICA report citing the DPWH Road Safety Design Manual gives 6% as recommended and 7% as the limit for ramps.
+2. **No slope was shown.** The side view now gives the steepest part and warns above about 7%, or 8% for walking bridges.
+3. **No level of service.** Clicking a road now shows how much of its room is used and a letter from A to F. Bands A to D are from DPWH Department Order 22 of 2013; E and F follow the usual reading and were not checked against the order.
+4. **Trains and stations were missing** from the 3D view.
+
+## Still missing, most useful first
+1. **Number coding.** It takes a share of cars off the road at rush hour, and nobody can test it here.
+2. **Jeepneys and buses that stop.** Now they drive like cars, so the kerb lane never blocks. This is likely why jams feel too light.
+3. **Traffic light timing.** Every light uses the same 100-second cycle, and nobody can change it or link lights together.
+4. **People crossing the road.** They do not slow anyone down yet.
+5. **Results in people, not only vehicles.** A bus lane may look bad for cars and still move more people.
+6. **Trains carry nobody in the test.** A new road or line does not change how people choose to travel.
+7. **Cost and homes.** Show a rough price range and the number of homes cleared beside every result.
+8. **Flooding.** An underpass in a flood-prone street is a bad idea, and the sandbox does not say so.
+9. **More cars later.** New roads attract more traffic after a few years. The test only looks at today.
+10. **Big roads still carry too little.** EDSA on the BGC map: about 4,300 an hour each way at its busy parts against 6,000 to 7,500 published. C-5: about 3,800 against 5,000 to 7,200.
+11. **Turning space and merging length** for trucks and buses are not checked.
+
+## Open-source material looked at
+| What | Licence | Use |
+|---|---|---|
+| Jeepney and bus routes in OpenStreetMap | ODbL, as our roads | real routes and stops. Best next step; how complete they are was not checked |
+| [suncalc](https://github.com/mourner/suncalc) | BSD-2-Clause | real sun and shadows for Manila at any hour |
+| [n8ao](https://github.com/N8python/n8ao) | CC0 | soft contact shadows, a more architectural look. Heavy for weak computers |
+| [osm2streets](https://github.com/a-b-street/osm2streets) | Apache-2.0 | real lane and junction shapes. Its interface is not stable yet |
+| Project NOAH flood maps | reported as ODbL, not confirmed | flood warnings. It is a state university project, so the owner decides first |
+| [sakayph/gtfs](https://github.com/sakayph/gtfs) | not open: government terms, last changed 2015 | do not use |

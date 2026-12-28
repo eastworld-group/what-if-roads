@@ -5,6 +5,7 @@ import type { Kind, Pt } from '../sim/types';
 import { cutLine, lineLength } from '../sim/geo';
 import { depthOf, openings, type Dive } from './dive';
 import { heightOf, type Lift } from './lift';
+import type { Coach, Track } from './rails';
 import type { Home } from './homes';
 
 /** One new raised road, in metres. `ends` are the heights of what it joins. `wet` says where it is above water, so a bridge gets its arch there. */
@@ -15,7 +16,7 @@ export interface Span { lift: Lift; half: number; colour: string; walk: boolean;
 export interface Block { id: number; ring: Pt[]; high: number; seed: number; /** Height of the underside, for something that stands over a road, such as a station. */ over?: number }
 export type Hour = 'day' | 'sunset' | 'night'; export type Quality = 'low' | 'medium' | 'high';
 /** `hide` lists the extras someone has switched off. */
-export type Extra = 'trees' | 'lights' | 'shadows' | 'names';
+export type Extra = 'trees' | 'trains' | 'lights' | 'shadows' | 'names';
 export interface Mood { hour: Hour; quality: Quality; rain: boolean; hide: Extra[]; /** Looking straight down, with roofs in the colours seen from the air. */ top?: boolean; /** Dark ground, so arrows are drawn white. */ dark?: boolean }
 /** One of our own models standing on the map: its file name, place, direction, and a stretch along, across and up. */
 export interface Prop { model: string; x: number; y: number; z?: number; turn: number; size?: V }
@@ -140,6 +141,21 @@ function pit({ dive: d, colour, level }: Pit): THREE.Group {
     const a = at(n, -w - 0.45, 0.6), b = at(n, w + 0.45, 0.6); rim.beam(a, b, 0.5, '#f2efe9', 1.2);
   });
   if (!lid.at.length) return group; const l: THREE.Mesh = lid.mesh(), i: THREE.Mesh = inside.mesh(), r = rim.mesh(); l.material = LID; i.material = INSIDE; l.renderOrder = -10; i.renderOrder = -9; l.castShadow = l.receiveShadow = i.castShadow = i.receiveShadow = false; group.add(l, i, r); group.position.set(o[0], o[1], 0); return group;
+}
+/** Train tracks near a place: a slim viaduct on pillars where they are raised, and a gravel bed on the ground. */
+function railway(list: Track[], mid: Pt, reach: number, clear: (p: Pt) => boolean): THREE.Mesh | null {
+  const s = new Shape(), piers: Pt[] = [];
+  for (const t of list) {
+    let last = -99; for (let i = 1; i < t.at.length; i++) {
+      const a = t.at[i - 1], b = t.at[i]; if (Math.abs(a[0] - mid[0]) > reach || Math.abs(a[1] - mid[1]) > reach || Math.max(t.z[i - 1], t.z[i]) < 0) continue;
+      const side = (k: number) => { const p = t.at[Math.max(0, k - 1)], q = t.at[Math.min(t.at.length - 1, k + 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [-(q[1] - p[1]) / l, (q[0] - p[0]) / l]; }, n = side(i - 1), m = side(i), up = t.z[i] > 1.6, at = (k: 0 | 1, w: number, h: number): V => { const p = k ? b : a, u = k ? m : n; return [p[0] - mid[0] + u[0] * w, p[1] - mid[1] + u[1] * w, Math.max(0.05, t.z[k ? i : i - 1] + h)]; };
+      const w = up ? 2.15 : 1.7; s.quad(at(0, -w, 0), at(1, -w, 0), at(1, w, 0), at(0, w, 0), up ? '#dcd9d2' : '#c9c3b8');
+      for (const r of [-0.72, 0.72]) s.quad(at(0, r - 0.09, 0.12), at(1, r - 0.09, 0.12), at(1, r + 0.09, 0.12), at(0, r + 0.09, 0.12), '#5d666e');
+      if (!up) continue; for (const k of [-w, w]) s.quad(at(0, k, 0.55), at(1, k, 0.55), at(1, k, -1.3), at(0, k, -1.3), '#cbc7be'); s.quad(at(0, -w, -1.3), at(1, -w, -1.3), at(1, w, -1.3), at(0, w, -1.3), '#a5a19a');
+      if (t.run[i] - last < 32 || !clear(b)) continue; last = t.run[i]; if (piers.some((p) => Math.hypot(p[0] - b[0], p[1] - b[1]) < 15)) continue; piers.push(b); s.beam([b[0] - mid[0], b[1] - mid[1], 0], [b[0] - mid[0], b[1] - mid[1], t.z[i] - 1.3], 1.5, '#c2beb5');
+    }
+  }
+  if (!s.at.length) return null; const mesh = s.mesh(); mesh.position.set(mid[0], mid[1], 0); return mesh;
 }
 interface Built { deck: Deck; group: THREE.Group; grow: (k: number) => void }
 
@@ -302,6 +318,17 @@ export class DeckLayer implements gl.CustomLayerInterface {
   pits(list: Pit[], key: string) {
     if (key === this.holeKey) return; this.holeKey = key; for (const g of this.holes.values()) { this.world.remove(g); g.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); } this.holes.clear();
     for (const p of list) { const g = pit(p); this.holes.set(p.dive.key, g); this.world.add(g); } this.touch();
+  }
+  private line: THREE.Mesh | null = null; private lineKey = '';
+  /** Train tracks around a place, built again when someone moves far enough. */
+  rails(list: Track[], mid: Pt, reach: number, clear: (p: Pt) => boolean) {
+    const at: Pt = [Math.round(mid[0] / 400) * 400, Math.round(mid[1] / 400) * 400], key = `${list.length},${at},${Math.round(reach / 300)}`; if (key === this.lineKey) return; this.lineKey = key;
+    if (this.line) { this.world.remove(this.line); this.line.geometry.dispose(); } this.line = railway(list, at, reach + 400, clear); if (this.line) this.world.add(this.line); this.touch();
+  }
+  private coaches: THREE.InstancedMesh[] = [];
+  trains(list: Coach[]) {
+    if (!list.length && !this.coaches.some((m) => m.count)) return; if (!this.coaches.length) { const names = ['train_car', 'train_end']; if (names.some((n) => !this.kit.has(n))) { for (const n of names) void this.want(n); return; } this.coaches = names.map((n) => { const m = this.many(this.kit.get(n)!, PLAIN, 120); m.castShadow = m.receiveShadow = true; return m; }); }
+    const at = new THREE.Matrix4(), turn = new THREE.Matrix4(); for (const m of this.coaches) m.count = 0; for (const c of list) { const m = this.coaches[+c.end]; if (m.count < 120) m.setMatrixAt(m.count++, at.makeTranslation(c.x, c.y, c.z + 0.15).multiply(turn.makeRotationZ(c.turn)).multiply(new THREE.Matrix4().makeRotationY(-c.tilt))); } for (const m of this.coaches) m.instanceMatrix.needsUpdate = true;
   }
   private low = new Map<number, THREE.InstancedMesh>();
   async load(base: string) {

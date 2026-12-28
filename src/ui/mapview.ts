@@ -3,6 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { Protocol } from 'pmtiles';
 import type { DrawPt, Edit, MapData, Pt } from '../sim/types';
+import { coaches, tracks, type Track } from './rails';
 import { classInfo } from '../sim/assumptions';
 import { crossing, cutLine, lineLength, project, smooth } from '../sim/geo';
 import { buildNetwork, type Network, type Piece } from '../sim/network';
@@ -63,7 +64,7 @@ export class MapView {
     this.over = document.createElement('canvas'); this.over.className = 'vehicles'; host.append(this.over); this.g = this.over.getContext('2d')!;
     this.dragging();
     this.map.on('click', (ev) => { if (performance.now() > this.quiet) this.onTap(this.net.proj.to([ev.lngLat.lng, ev.lngLat.lat])); });
-    this.map.on('render', () => { this.pace(); this.vehicles(); }); if (location.hostname === 'localhost') Object.assign(window, { __map: this.map }); this.map.on('movestart', () => this.onMove()); this.map.on('moveend', () => { this.near(); this.fresh = true; this.onStay(this.centre); }); this.map.on('idle', () => { if (this.fresh) { this.fresh = false; if (this.solid) this.near(); } });
+    this.map.on('render', () => { this.pace(); this.vehicles(); }); if (location.hostname === 'localhost') Object.assign(window, { __map: this.map, __view: this }); this.map.on('movestart', () => this.onMove()); this.map.on('moveend', () => { this.near(); this.fresh = true; this.onStay(this.centre); }); this.map.on('idle', () => { if (this.fresh) { this.fresh = false; if (this.solid) this.near(); } });
     this.ready = new Promise((done) => this.map.once('style.load', () => { this.layers(); done(); }));
   }
   private dragging() {
@@ -102,6 +103,7 @@ export class MapView {
       await Promise.all([this.three, this.survey()]); if (!this.solid) return;
     }
     if (this.kit) m.setLayoutProperty('decks', 'visibility', on ? 'visible' : 'none'); if (m.getLayer('decks') && m.getLayer('road-names')) m.moveLayer('road-names', on ? 'decks' : FIRST_LABEL); if (m.getLayer('doomed-3d')) m.setLayoutProperty('doomed-3d', 'visibility', on ? 'visible' : 'none'); this.houses();
+    for (const id of ['rail', 'rail-dash']) if (m.getLayer(id)) m.setLayerZoomRange(id, id === 'rail' ? 0 : 13, on && this.rail.length ? 15 : 24);
     for (const id of flat) m.setLayerZoomRange(id, 0, on ? NEAR : 24); for (const id of ['case', 'case-mid', 'end-case', 'end', 'mid', 'end-high-case', 'end-high', 'shade', 'path-case', 'path-bed', 'path']) m.setLayerZoomRange(`edits-${id}`, 0, on ? 15.8 : 24); m.setFilter('edits-glow', ['all', ['has', 'part'], ['in', ['get', 'part'], ['literal', ['all', 'changed']]], ...(on ? [['!', ['get', 'high']], ['!', ['get', 'path']]] : [])] as any); this.colours = ''; this.raise(); this.apart(on); this.names();
   }
   /** Changes how buildings and roads are drawn. */
@@ -200,6 +202,7 @@ export class MapView {
         const rows: [number, number, number][] = await (await fetch('./data/heights.json')).json(), at = new Map(rows.map(([x, y, h]) => [`${x},${y}`, h])); this.mapped = at;
         this.data.buildings.forEach((ring, id) => this.height(id, ring));
       } catch (e) { console.warn('Building heights could not be loaded', e); }
+      try { this.rail = tracks((await (await fetch('./data/rails.json')).json()).lines, this.net.proj.to); } catch (e) { console.warn('Train lines could not be loaded', e); }
       try { const { stops } = (await (await fetch('./data/stops.json')).json()) as { stops: [number, number, number][] }, [s, w, n, e] = this.data.bbox; this.stops = stops.filter(([x, y]) => x > w * 1e5 && x < e * 1e5 && y > s * 1e5 && y < n * 1e5).map(([x, y, kind]) => ({ at: this.net.proj.to([x / 1e5, y / 1e5]), kind })); this.town3 = null; } catch (e) { console.warn('Bus stops could not be loaded', e); }
     })());
   }
@@ -242,7 +245,7 @@ export class MapView {
     return out;
   }
   /** Raised train stations at their real places, instead of the plain block. */
-  private platforms: Prop[] = []; private trains = new Map<string, Pt>();
+  private rail: Track[] = []; /** Where trains are now, for tests. */ get running() { const c = this.map.getCenter(); return coaches(this.rail, performance.now() / 1000, this.net.proj.to([c.lng, c.lat]), 4000).map((t) => this.net.proj.from([t.x, t.y])); } private platforms: Prop[] = []; private trains = new Map<string, Pt>();
   /** Train stations named on the background map. */
   private rails() { const was = this.trains.size; for (const f of this.map.querySourceFeatures('map', { sourceLayer: 'spots', filter: ['==', ['get', 'kind'], 'station'] })) if (f.geometry.type === 'Point') { const p = f.geometry.coordinates as Pt; this.trains.set(p.map((v) => v.toFixed(4)).join(), this.net.proj.to(p)); } if (this.trains.size !== was) this.town3 = null; }
   private station(ring: Pt[]): Prop | null {
@@ -250,7 +253,10 @@ export class MapView {
     let best = { long: 0, turn: 0 }; ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], long = Math.hypot(b[0] - a[0], b[1] - a[1]); if (long > best.long) best = { long, turn: Math.atan2(b[1] - a[1], b[0] - a[0]) }; }); const c = Math.cos(best.turn), s = Math.sin(best.turn), u = ring.map((p) => p[0] * c + p[1] * s), v = ring.map((p) => p[1] * c - p[0] * s), long = Math.max(...u) - Math.min(...u), wide = Math.max(...v) - Math.min(...v); if (long < 40 || long > 190 || wide < 10 || wide > 66 || long < wide * 1.8) return null;
     // A raised station has the road running lengthwise below it. A mall or a walkway only crosses the road.
     const below = [0.15, 0.3, 0.5, 0.7, 0.85].filter((t) => { const a = Math.min(...u) + long * t, b = (Math.max(...v) + Math.min(...v)) / 2; return this.onRoad([a * c - b * s, a * s + b * c], Math.min(12, wide / 2)); }).length; if (below < 4) return null;
-    const mu = (Math.max(...u) + Math.min(...u)) / 2, mv = (Math.max(...v) + Math.min(...v)) / 2, short = long < 80; return { model: short ? 'b_station_short' : 'b_station', x: mu * c - mv * s, y: mu * s + mv * c, turn: best.turn, size: [long / (short ? 60 : 104), Math.max(0.75, Math.min(1.35, wide / 26)), 1] };
+    const mu = (Math.max(...u) + Math.min(...u)) / 2, mv = (Math.max(...v) + Math.min(...v)) / 2, short = long < 80; let x = mu * c - mv * s, y = mu * s + mv * c, high = 8.9;
+    // It is moved onto the real tracks, and lifted to their height.
+    const near: { p: Pt; z: number }[] = []; for (const t of this.rail) { let b = { d: 25, p: [0, 0] as Pt, z: 0 }; t.at.forEach((q, i) => { const d = Math.hypot(q[0] - x, q[1] - y); if (d < b.d) b = { d, p: q, z: t.z[i] }; }); if (b.d < 25) near.push(b); } if (near.length) { const k = near.map((n) => (n.p[1] - y) * c - (n.p[0] - x) * s).reduce((a, b) => a + b, 0) / near.length; x -= k * s; y += k * c; high = Math.max(...near.map((n) => n.z)); } if (high < 6) return null;
+    return { model: short ? 'b_station_short' : 'b_station', x, y, turn: best.turn, size: [long / (short ? 60 : 104), Math.max(0.75, Math.min(1.35, wide / 26)), high / 8.9] };
   }
   /** Finds the mapped height of a building by its middle. */
   private height(id: number, ring: Pt[]) {
@@ -308,11 +314,11 @@ export class MapView {
       const out = new Set(this.gone); layer.homes(m.getZoom() < 15 ? [] : this.town!.filter((h) => h.small && close(h.x, h.y) && !out.has(h.id) && !((this.tall.get(h.id) ?? 0) > 11)).sort((a, b) => Math.hypot(a.x - mid[0], a.y - mid[1]) - Math.hypot(b.x - mid[0], b.y - mid[1])).slice(0, low ? 9000 : high ? 60000 : 32000).map((h) => ({ ...h, high: this.tall.get(h.id) })));
       layer.blocks(new Map([...this.group()].filter(([, g]) => close(g.at[0] + 250, g.at[1] + 250, Math.max(reach, low ? 1500 : 3200) + 250))));
     }
-    if (!shown || m.getZoom() < 15) { layer.bridges([], mid, 0, ''); layer.trees([]); layer.lamps([]); layer.props('street', []); layer.pits([], ''); return; }
+    if (!shown || m.getZoom() < 15) { layer.bridges([], mid, 0, ''); layer.trees([]); layer.lamps([]); layer.props('street', []); layer.pits([], ''); layer.rails([], mid, 0, () => false); layer.trains([]); return; }
     for (const s of this.spans) s.colour = s.walk ? '#e2dfd8' : this.tone(classInfo(s.lift.piece.cls).rank); const joins = this.joins(); for (const s of this.spans) s.gaps = joins.filter((g) => g.key === s.lift.piece.key);
     layer.bridges(this.spans, mid, Math.max(900, reach), `${this.look.roads}${+this.air}:${joins.map((g) => `${g.key}${g.p.map(Math.round)}`).join(';')}`); this.jams();
     layer.trees(low || this.mood.hide.includes('trees') ? [] : this.plants(mid, Math.min(high ? 1500 : 900, reach))); layer.lamps((low && this.mood.hour === 'day') || this.mood.hide.includes('lights') ? [] : this.lights(mid, Math.min(high ? 1100 : 750, reach)));
-    this.holes(mid, 1500); layer.props('street', [...(on ? this.platforms.filter((p) => close(p.x, p.y)) : []), ...(low ? this.furniture(mid, 350) : this.furniture(mid, Math.min(high ? 1100 : 700, reach)))]);
+    layer.rails(this.rail, mid, Math.min(low ? 900 : 1500, reach), (p) => !this.onRoad(p, 0)); this.holes(mid, 1500); layer.props('street', [...(on ? this.platforms.filter((p) => close(p.x, p.y)) : []), ...(low ? this.furniture(mid, 350) : this.furniture(mid, Math.min(high ? 1100 : 700, reach)))]);
   };
   /** Where new raised roads join existing ones, on both sides of a divided road. */
   private joins() {
@@ -420,10 +426,11 @@ export class MapView {
   /** The place to look at after building: for a tunnel its first way down, so people see it dive. */
   best(e: Add): Pt[] { const d = this.dug.get(e.id), l = d && openings(d)[0]; return l ?? this.adds.find((q) => q.e.id === e.id)?.line ?? []; }
   /** Side view of a road being drawn: metres up or down along it, and the roads it passes. */
-  profile(pts: DrawPt[], road: Add): { total: number; line: [number, number][]; roof: [number, number] | null; /** Ends with no room for a way down. */ tight: [boolean, boolean]; cross: { s: number; name: string; z: number }[] } | null {
+  profile(pts: DrawPt[], road: Add): { total: number; line: [number, number][]; roof: [number, number] | null; /** Ends with no room for a way down. */ tight: [boolean, boolean]; /** The steepest part, in percent. */ steep: number; cross: { s: number; name: string; z: number }[] } | null {
     if (road.kind === 'road' || pts.length < 2) return null; const l = pts.map((d) => this.net.proj.to(d.p)), line = road.curve === false ? l : smooth(l), total = lineLength(line); if (total < 12) return null; const e = { ...road, pts }, dive = road.kind === 'tunnel' ? this.digOf(e, line) : null, up = dive ? (s: number) => (s < dive.start[0] || s > dive.start[1] ? 0 : -depthOf(dive, s)) : heightOf(road.kind, total, this.ends(e)), cross: { s: number; name: string; z: number }[] = [];
     for (const { p } of this.boxes) { if (!p.mask || !p.name || p.uturn || p.far || p.closed || p.isNew || classInfo(p.cls).rank < 2) continue; let run = 0; for (let i = 1; i < line.length; i++) { for (let j = 1; j < p.line.length; j++) { const x = crossing(line[i - 1], line[i], p.line[j - 1], p.line[j]); if (!x) continue; const s = run + Math.hypot(x[0] - line[i - 1][0], x[1] - line[i - 1][1]); if (s > 4 && s < total - 4 && !cross.some((c) => c.name === p.name && Math.abs(c.s - s) < 60)) cross.push({ s, name: p.name, z: p.tunnel && p.layer < 0 ? -5.6 : liftAt(this.lifted.get(p.key), x) }); } run += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]); } }
-    return { total, line: Array.from({ length: 49 }, (_, i) => [(total * i) / 48, up((total * i) / 48)]), roof: dive ? dive.mouths : null, tight: dive ? [dive.mouths[0] === dive.start[0], dive.mouths[1] === dive.start[1]] : [false, false], cross: cross.sort((a, b) => a.s - b.s) };
+    let steep = 0; const step = Math.max(4, total / 200); for (let q = 0; q + 12 <= total; q += step) if (!dive || (!roofed(dive, q) && !roofed(dive, q + 12))) steep = Math.max(steep, Math.abs(up(q + 12) - up(q)) / 0.12);
+    return { total, steep, line: Array.from({ length: 49 }, (_, i) => [(total * i) / 48, up((total * i) / 48)]), roof: dive ? dive.mouths : null, tight: dive ? [dive.mouths[0] === dive.start[0], dive.mouths[1] === dive.start[1]] : [false, false], cross: cross.sort((a, b) => a.s - b.s) };
   }
   private fixed: Feature[] = [];
   cursor(c: string) { this.map.getCanvas().style.cursor = c; }
@@ -593,7 +600,7 @@ export class MapView {
   private vehicles() {
     const c = this.over, r = this.map.getContainer(), d = Math.min(2, devicePixelRatio || 1), w = r.clientWidth, h = r.clientHeight, g = this.g;
     if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); const sc = this.scene; this.arrows(w, h, d); if (this.mood.rain && this.solid) this.rain(w, h, d); if (!sc) { this.kit?.layer.cars([]); return; }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); const sc = this.scene; this.arrows(w, h, d); if (this.kit) { const c = this.map.getCenter(); this.kit.layer.trains(this.solid && this.map.getZoom() >= 15 && !this.mood.hide.includes('trains') ? coaches(this.rail, performance.now() / 1000, this.net.proj.to([c.lng, c.lat]), Math.min(1600, w / this.metre + 200)) : []); } if (this.mood.rain && this.solid) this.rain(w, h, d); if (!sc) { this.kit?.layer.cars([]); return; }
     const net = this.sceneNet!, k = this.metre, near = k > 0.95 || (this.solid && k > 0.5); if (!near) { this.kit?.layer.cars([]); return; }
     const lean = (this.map.getPitch() * Math.PI) / 180, squash = Math.cos(lean), kit = this.solid && this.map.getZoom() >= NEAR ? this.kit : null;
     const mine = new Map(kit ? this.adds.filter((q) => raised(q.e.kind)).map((q) => [q.e.id, { line: q.line, up: heightOf(q.e.kind, lineLength(q.line), this.ends(q.e)) }]) : []);

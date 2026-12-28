@@ -32,6 +32,8 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **What fixed the big roads:** junction pieces a few metres long used to hold only a few cars and froze everything behind them (`LEAST_ROOM`). Drivers avoid small streets more (`SMALL_STREET`), roads enter the map fuller (`EDGE_USE`), and arrivals cannot be far above what the same road carries further on (`ahead` in `src/sim/demand.ts`). Average speeds are now 13 to 26 km/h by map, a bit faster than the published 15 to 19. More rush-hour cars bring speeds closer but settle worse, so that was not done.
 - **Ramps:** click your own skyway or bridge, or a real raised road, then "Down ramp here" or "On-ramp here". Raised roads are clicked where they appear on screen (`aloft` in `src/ui/mapview.ts`). A ramp must end on a road.
 - **Going underground** (`src/ui/dive.ts`, `pit` in `src/ui/deck.ts`): tunnels and underpasses, new ones and the real ones OpenStreetMap marks as below the street, have an open way down with walls and a dark mouth. Cars drive down and disappear. The hole is cut with the stencil buffer. Depth (5.6 m) and slope are only for looks. A new tunnel must be under before the first street it passes, and buildings standing on its two ramps must be cleared.
+- **Trains** (`src/ui/rails.ts`, `public/data/rails.json`, made by `scripts/build_rails.py`): real tracks from OpenStreetMap, raised or underground where it says so. Trains run on LRT-1, LRT-2 and MRT-3, evenly spaced and only for looks. MRT-7 has tracks but no trains until it opens (last reported target: second quarter of 2027). They can be switched off under the eye button.
+- **Level of service:** clicking a road shows a letter from A to F and how much of its room is used.
 - **Side view:** while drawing a bridge, skyway, ramp or tunnel, the panel shows its climb or dive and the roads it passes (`profile` and `slice`).
 - **The PC's street models:** traffic lights at mapped lights, shelters at mapped bus stops (`public/data/stops.json`, made by `scripts/build_stops.py`), raised stations where a named station has the road running lengthwise below it, barriers and cones on closed roads, a sign at new roads, diggers and rubble while something is built, and the walking bridge from ready-made pieces.
 - **Tools are sorted by what they do** (on the ground, go over, go under, at a junction), with a line of help on hover.
@@ -75,7 +77,7 @@ All from 28 December 2026, last run of the day, with the big-road settings. Even
 | Move the EDSA U-turns | 2.1% longer, no real difference | no, 0.101 |
 | Finish NLEX Segment 8.2 | 10.9% shorter; 9% of trips unfinished | almost, 0.053 before |
 
-**C-5 at R. Lanuza Avenue** (`npm run junction`), three days each, before the big-road settings, so run it again before quoting it: no lights +9% to +27%, large roundabout +29% to +35%, no left turn +3% to +13%, two underpasses +1% to +7%, one more lane -1.5% to -3.5% (close to chance), bus lane unclear. Its mapped lights are doing their job.
+**C-5 at R. Lanuza Avenue** (`npm run junction`), three days each: see `docs/AUDIT-PLANNER.md`. Two underpasses, one more lane and a bus lane make no real difference. No lights, no left turn and a large roundabout are worse.
 
 **How much is chance:** changes that should do nothing move one test day by about 1%. So under 3% is not called better or worse (`REAL_CHANGE`).
 
@@ -107,6 +109,7 @@ One test day is not enough for a verdict. The site always runs three.
 7. **Phones, last:** the owner wants the desktop website first. Basic layout is fixed; drawing roads by touch still needs a real test.
 
 ## Next steps
+Start with the list in `docs/AUDIT-PLANNER.md`: number coding, stopping jeepneys, light timing.
 1. **Realism (Phase 3):** real lane counts from open data (no requests to MMDA or any LGU), all of EDSA one-way with U-turn slots, jeepney and bus routes if an open licence allows, a faster Metro Manila map.
 2. **More fun:** the PC's building kit, stations and trains, construction vehicles while a road is built, water that moves.
 3. **The PC's models:** street details (`s_*`), walking bridge pieces (`s_walkbridge_*`), building works (`w_*`) and the stations are in the site. Not used yet: footbridge, railing, planter, bench, bollard, stairs and the building kit (`b_*`). How to place them is in `docs/PC-RESULTS.md`, section 12.

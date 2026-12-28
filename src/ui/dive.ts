@@ -2,8 +2,8 @@ import type { Piece } from '../sim/network';
 import type { Pt } from '../sim/types';
 import { cutLine, lineLength, project } from '../sim/geo';
 
-/** How far below the street a tunnel runs, how steep its way down may be, and the most metres one ramp takes. The map does not say how deep real tunnels are, so this is only for looks. */
-export const DEEP = 5.6, STEEP = 0.15, RAMP = 60;
+/** How far below the street a tunnel runs, how steep its way down may be at most, and the metres one ramp takes when there is room (about 7%, the most road guides want). The map does not say how deep real tunnels are, so this is only for looks. */
+export const DEEP = 5.6, STEEP = 0.15, RAMP = 85;
 /** One road that goes underground. `mouths` is where the roof starts and ends: outside it the way down lies open. An end with no room for a ramp has none. */
 export interface Dive { key: string; line: Pt[]; total: number; half: number; lanes: number; oneway: boolean; start: [number, number]; mouths: [number, number]; pieces: string[]; isNew: boolean }
 
