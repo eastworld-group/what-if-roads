@@ -20,10 +20,16 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Building:** roads, bridges, tunnels, skyways, ramps, walk or bike bridges, U-turn slots and traffic lights by dragging or clicking. Close roads, one-way, lanes, vehicle limits, ban single turns or every left or right turn, remove or move mapped U-turns, undo and reset.
 - **Saving** (`src/saves.ts`): Save keeps an idea in the browser under "My ideas", its WIR- code opens it on any computer, and New idea starts clean (Undo brings the last one back).
 - **Traffic on the map** (the owner dislikes many small moving arrows): smooth green, amber and red bands on each side of the road, thicker where it is worse, with the speed written on slow roads. A few long white arrows, centred on the bands, show direction; keep them few and calm. Cars appear only up close. Our own colours, not copied from any map app.
+- **Lanes:** real counts from OpenStreetMap, put into the finished files by `scripts/apply_lanes.py` without changing any road. 80 to 100% of main roads in the detailed maps have one. "Our estimate" shows in the road menu elsewhere.
+- **Speeds:** cars slow down as a road fills (`CROWD`), and streets are slower than their limit (`STREET_PACE`). The evening rush was set against the published 15 to 19 km/h average for Manila in 2025; check with `npm run pace -- makati evening`. The Metro Manila map has main roads only, so it gets more trips (`MAIN_ONLY`). Its streets average about 21 km/h, and it does not settle.
+- **Time of day:** morning rush, midday, evening rush, late evening, midnight (`TIMES` in `src/sim/assumptions.ts`). Only the evening rush was set against a published number.
+- **Queues:** `gather` in `src/ui/mapview.ts` draws cars driving up to a queue, stopping behind the one ahead and moving up. The number drawn follows the test, up to 16 for each recorded vehicle on High.
+- **More tools:** roundabout (a real one-way ring, `size` in metres), bus lane (one lane each way for buses and jeepneys), and three shortcuts: Avenue, Underpass and Wider road (`AS` in `src/main.ts`). A wider road does not count the land it needs.
+- **Delete:** click any marker or new road of your own to delete it.
 - **What changed:** a switch on the live card shows roads that gain cars (solid purple) and lose cars (dashed green) after a change. Differences under 90 cars or 15% are left out as chance.
 - **Speed of time:** real time, 10 times faster, or 1 minute per second.
 - **Click a road** with no tool chosen and a menu opens there: one-way, lanes, speed, vehicles, close.
-- **Cars:** each vehicle in the test stands for several real ones. Up close they are all drawn, so roads look as full as the test says. 31 vehicle looks from the PC (`LOOKS` in `src/ui/deck.ts`; the mix is our own guess and only changes looks, not results). Light `_far` files load first and are used far away and on Low; detailed ones follow. The bicycle and train files are not used yet.
+- **Cars:** each vehicle in the test stands for several real ones. Up close they are all drawn, so roads look as full as the test says. 30 vehicle looks from the PC (`LOOKS` in `src/ui/deck.ts`; the mix is our own guess and only changes looks, not results). Light `_far` files load first and are used far away and on Low; detailed ones follow. The bicycle and train files are not used yet.
 - **Old tabs:** `version.json` lets an open tab notice a newer build and offer "Update now".
 - **Typed requests**, such as "no right turn from Ayala Avenue into Makati Avenue" or "no U-turns on EDSA", and text to copy into any AI.
 - **3D:** existing bridges and flyovers are raised (`src/ui/lift.ts` works out believable heights), and cars drive on them. 30,668 buildings have their real height from OpenStreetMap (`scripts/build_heights.py`); the rest are drawn low. Day, sunset, night and rain, shadows, park trees, street lights, headlights and lit windows. The Metro Manila map reads its buildings from the background map.
@@ -35,19 +41,24 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Style:** an architect's model: white buildings with their real outlines, flat roofs, quiet map colours. The owner does not want a cute look.
 - **Look:** a first screen over live 3D Makati, a floating panel, a tool dock along the bottom, and Overpass lettering.
 - **Results:** Before and After replay, a verdict from three test days, share links, a short video made in the browser, and sounds (off until turned on).
-- 51 automatic checks pass.
+- 56 automatic checks pass.
 
 ## Results so far
-| Idea | Result | Checked |
+All from 28 December 2026, evening rush, one test day, with real lane counts and the slower rush hour. Older numbers no longer apply.
+
+| Idea | Trips | Settled (0.05 or less) |
 |---|---|---|
-| All Makati one-way | trips 9.7% to 11.0% longer | in the browser, 3 days, before this version |
-| McKinley one-way to Ayala | about 15% longer (13.0% to 18.4%), not fully settled | in the browser, 3 days |
-| McKinley one-way to BGC | 3.0% longer | 1 day, before this version |
-| Lawton to C-5 bridge | 2.1% longer | 1 day, settled |
-| Second Ortigas bridge | 1.6% shorter | 1 day, settled |
-| Tunnel from Balintawak to QC Circle | 8.3% shorter | 1 day, settled |
-| Move the EDSA U-turns | 2.5% longer | 1 day, settled |
-| Close both EDSA U-turns | 80.7% longer | 1 day, settled. Closing only one adds 3% to 4%. With both closed, few places to turn are left on this map and the queue reaches NLEX, so the size is not reliable. The site warns about changes over 40%. |
+| All Makati one-way | 21.8% longer | no, 0.067 |
+| McKinley one-way to Ayala | 17.3% longer | yes |
+| McKinley one-way to BGC | 3.8% longer | yes |
+| Lawton to C-5 bridge | 0.4% shorter, about no difference | yes |
+| Second Ortigas bridge | 1.4% shorter | yes |
+| Bypass behind QualiMed | 3.9% shorter | yes, but 12% of trips do not finish |
+| Bridge to UST Santa Rosa | 4.0% shorter | yes, but 12% of trips do not finish |
+| Walk and bike to Circuit | 0.8% longer, no real difference | no, 0.133 |
+| Tunnel from Balintawak to QC Circle | 6.8% shorter | almost, 0.052 |
+| Close both EDSA U-turns | 5.5% longer (it was 80.7% before the change) | just, 0.050 |
+| Move the EDSA U-turns | 10.8% longer | no, 0.091 |
 
 One test day is not enough for a verdict. The site always runs three.
 

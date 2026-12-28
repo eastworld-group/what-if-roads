@@ -1,4 +1,4 @@
-import { ALL_VEHICLES, KINDS, type DrawPt, type Edit } from './sim/types';
+import { ALL_VEHICLES, KINDS, LOOKS_AS, type DrawPt, type Edit } from './sim/types';
 import areas from '../scripts/areas.json';
 import { spotBox } from './region';
 /** Limits on a shared idea, so a link from a stranger cannot freeze the page. */
@@ -29,7 +29,7 @@ export function decodeIdea(code: string): Idea | null {
       const id = int(e.id, 1, 1e6), dir = e.dir === -1 ? -1 : 1;
       switch (e.type) {
         case 'add': if (!KINDS.includes(e.kind) || e.pts.length < 2 || e.pts.length > 200) throw new Error('bad road');
-          return { id, type: 'add', kind: e.kind, pts: e.pts.map(pt), lanes: int(e.lanes, 1, 12), speed: int(e.speed, 5, 100), oneway: !!e.oneway, ...(e.curve ? { curve: true } : {}), ...(e.mask === undefined ? {} : { mask: int(e.mask, 1, ALL_VEHICLES) }) };
+          return { id, type: 'add', kind: e.kind, pts: e.pts.map(pt), lanes: int(e.lanes, 1, 12), speed: int(e.speed, 5, 100), oneway: !!e.oneway, ...(e.curve ? { curve: true } : {}), ...(LOOKS_AS.includes(e.as) ? { as: e.as } : {}), ...(e.mask === undefined ? {} : { mask: int(e.mask, 1, ALL_VEHICLES) }) };
         case 'oneway': return { id, type: 'oneway', target: text(e.target), dir };
         case 'uturn': return { id, type: 'uturn', at: pt(e.at) };
         case 'block': return { id, type: 'block', at: pt(e.at) };
@@ -37,6 +37,8 @@ export function decodeIdea(code: string): Idea | null {
         case 'ban': return { id, type: 'ban', from: text(e.from), to: text(e.to) };
         case 'speed': return { id, type: 'speed', target: text(e.target), speed: int(e.speed, 5, 120) };
         case 'clear': { const b = (e.box as unknown[]).map((v) => { if (typeof v !== 'number' || Math.abs(v) > 180) throw new Error('bad place'); return v; }); if (b.length !== 4) throw new Error('bad place'); return { id, type: 'clear', box: b as [number, number, number, number] }; }
+        case 'roundabout': return { id, type: 'roundabout', at: pt(e.at), size: int(e.size, 12, 40) };
+        case 'buslane': return { id, type: 'buslane', target: text(e.target) };
         case 'close': return { id, type: 'close', target: text(e.target) };
         case 'lanes': return { id, type: 'lanes', target: text(e.target), lanes: int(e.lanes, 1, 12) };
         case 'limit': return { id, type: 'limit', target: text(e.target), mask: int(e.mask, 1, ALL_VEHICLES) };

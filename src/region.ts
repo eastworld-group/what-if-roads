@@ -12,8 +12,8 @@ export const townAt = (p: Pt) => PLACES.find((t) => t.name !== 'BGC' && inside(t
 export const spotName = (id: string) => { const b = spotBox(id)!; return `Every street near ${townAt([(b[1] + b[3]) / 2, (b[0] + b[2]) / 2])}`; };
 
 interface Index { names: string[]; kinds: string[]; have: string[]; water: Pt[][]; release: string }
-/** id, name, kind, one-way, speed, bridge and tunnel, layer, who may drive, who may walk, points as steps */
-type Row = [number, number, number, number, number, number, number, number, number, number[]];
+/** id, name, kind, one-way, speed, bridge and tunnel, layer, who may drive, who may walk, points as steps, lanes when OpenStreetMap has them */
+type Row = [number, number, number, number, number, number, number, number, number, number[], number?];
 interface Square { n: number[]; r: Row[]; s: number[]; b: [number, number, number][]; z: [number, number, number, number][]; w: [number, Pt[]][]; v: [number, Pt[]][] }
 let index: Promise<Index> | null = null; const squares = new Map<string, Promise<Square>>();
 const read = async (name: string) => { const r = await fetch(`./streets/${name}.json`); if (!r.ok) throw new Error(`${name}: ${r.status}`); return r.json(); };
@@ -26,7 +26,7 @@ export function join(id: string, ix: Index, parts: Square[]): MapData {
   const num = (k: number) => { let v = local.get(k); if (v === undefined) { v = nodes.push(at.get(k)!) - 1; local.set(k, v); } return v; };
   for (const q of parts) for (const r of q.r) {
     if (seen.has(r[0])) continue; let k = 0; const ids = r[9].map((d) => (k += d)); if (!ids.some((i) => { const p = at.get(i); return p && on(p); }) || ids.some((i) => !at.has(i))) continue; seen.add(r[0]);
-    roads.push({ id: r[0], name: r[1] < 0 ? null : ix.names[r[1]], ref: null, class: ix.kinds[r[2]], oneway: r[3], lanes: null, speed: r[4] || null, bridge: !!(r[5] & 1), tunnel: !!(r[5] & 2), layer: r[6], access: ALLOW[r[7]], foot: ALLOW[r[8]], bicycle: null, nodes: ids.map(num) });
+    roads.push({ id: r[0], name: r[1] < 0 ? null : ix.names[r[1]], ref: null, class: ix.kinds[r[2]], oneway: r[3], lanes: r[10] ?? null, speed: r[4] || null, bridge: !!(r[5] & 1), tunnel: !!(r[5] & 2), layer: r[6], access: ALLOW[r[7]], foot: ALLOW[r[8]], bicycle: null, nodes: ids.map(num) });
   }
   roads.sort((a, b) => a.id - b.id); // the same map however the squares arrived, so tests repeat exactly
   const once = (list: [number, Pt[]][][]) => [...new Map(list.flat()).values()], near = (l: Pt[]) => { let a = 999, b = 999, c = -999, d = -999; for (const [x, y] of l) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return a <= e && c >= w && b <= n && d >= s; };

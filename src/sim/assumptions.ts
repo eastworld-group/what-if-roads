@@ -22,13 +22,27 @@ export const TOP_SPEED = [100, 50, 60, 60, 30, 80];
 // MMDA's EDSA count of 1 December 2026 was about 52% cars and 45% motorcycles. Other shares are assumed.
 export const MIX_THROUGH = [0.47, 0.03, 0.02, 0.06, 0, 0.42];
 export const MIX_LOCAL = [0.42, 0.04, 0.01, 0.02, 0.08, 0.43];
-export const TRIPS_PER_PERSON = 0.022; // vehicle trips started per resident in the busy hour
+export const TRIPS_PER_PERSON = 0.022; // vehicle trips started per resident in the busiest hour, before the share below
+/** Even without a queue, city drivers are slower than the limit: parked cars, loading, people crossing. Expressways are not affected. */
+export const STREET_PACE = 0.8;
+/** Times of day. `busy` is the share of the most trips an hour could have, and `out` the share of local trips that go from homes to jobs rather than back.
+ *  The evening rush was set so that cars on the road average near the 15 to 19 km/h published for Manila's rush hour in 2025 (check it with npm run pace). The other hours are guesses beside it. */
+export interface When { id: string; name: string; at: string; busy: number; out: number; sky: 'day' | 'sunset' | 'night' }
+export const TIMES: When[] = [
+  { id: 'morning', name: 'Morning rush', at: '7 AM', busy: 0.65, out: 0.8, sky: 'day' }, { id: 'noon', name: 'Midday', at: '12 noon', busy: 0.46, out: 0.5, sky: 'day' },
+  { id: 'evening', name: 'Evening rush', at: '6 PM', busy: 0.68, out: 0.25, sky: 'sunset' }, { id: 'late', name: 'Late evening', at: '10 PM', busy: 0.25, out: 0.2, sky: 'night' }, { id: 'midnight', name: 'Midnight', at: '12 midnight', busy: 0.07, out: 0.35, sky: 'night' },
+];
+/** The map of all Metro Manila has main roads only, so they also carry trips that small streets would take. */
+export const MAIN_ONLY = 1.3;
+export const RUSH = TIMES[2];
 /** How full roads entering the map are in the busy hour, by size. MMDA's counts put EDSA close to full, while small streets are not. */
 export const EDGE_USE = (rank: number) => (rank >= 6 ? 0.75 : rank >= 5 ? 0.45 : rank >= 4 ? 0.22 : 0.12);
 /** Usual lanes on one side of well-known wide avenues, used until the map has real lane counts. Rounded, and narrower in places. */
 export const WIDE: Record<string, number> = { EDSA: 5, 'Commonwealth Avenue': 7, 'Elliptical Road': 7, 'Quezon Avenue': 4, 'North Luzon Expressway': 4, 'South Luzon Expressway': 4, 'Roxas Boulevard': 4 };
-export const TRIP_REACH_M = 6000;      // how quickly distant places become less likely
+export const TRIP_REACH_M = 4000;      // how quickly distant places become less likely
 
+/** On a road packed bumper to bumper, cars crawl at this much below their usual speed. In between, speed falls evenly as the road fills. */
+export const CROWD = 0.85;
 export const JAM_SPACE_M = 7;        // metres of lane per queued car
 export const SIGNAL_CYCLE = 100;     // seconds
 export const UTURN_DELAY = 15;       // seconds

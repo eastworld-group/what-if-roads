@@ -1,6 +1,7 @@
+import { RUSH, TIMES, type When } from './sim/assumptions';
 import './style.css';
 import areas from '../scripts/areas.json';
-import { ALL_VEHICLES, VEHICLES, bit, openMap, type DrawPt, type Edit, type Kind, type MapData, type Pt } from './sim/types';
+import { ALL_VEHICLES, VEHICLES, bit, openMap, type DrawPt, type Edit, type Kind, type Look as Look_, type MapData, type Pt } from './sim/types';
 import { alongRoad, buildNetwork, type Network, type Piece } from './sim/network';
 import { buildFlow, cutOff } from './sim/junctions';
 import { bearing, lineLength, project } from './sim/geo';
@@ -34,9 +35,15 @@ const glyph = (name: keyof typeof ICON) => { const s = h('span', { class: 'ico',
 const iconButton = (name: keyof typeof ICON, label: string, go: () => void) => h('button', { type: 'button', class: 'round', 'aria-label': label, title: label, onclick: go }, glyph(name));
 const LABEL: Record<string, string> = { car: 'Private cars', jeepney: 'Jeepneys', bus: 'Buses', truck: 'Trucks', tricycle: 'Tricycles', motorcycle: 'Motorcycles' };
 
-type Tool = Kind | 'uturn' | 'light' | 'block' | 'close' | 'oneway' | 'lanes' | 'speed' | 'limit' | 'ban' | 'nolight' | 'clear' | 'nouturn' | 'moveuturn';
-const NAME: Record<Tool, string> = { road: 'Road', bridge: 'Bridge', tunnel: 'Tunnel', skyway: 'Skyway', ramp: 'Ramp', path: 'Walk + bike bridge', uturn: 'U-turn slot', light: 'Traffic light', block: 'Block a spot', close: 'Block a road', oneway: 'One-way', lanes: 'Lanes', speed: 'Speed limit', limit: 'Limit vehicles', ban: 'Ban a turn', nolight: 'Remove light', clear: 'Clear buildings', nouturn: 'Remove U-turn', moveuturn: 'Move U-turn' };
-const GROUPS: [string, Tool[]][] = [['Build', ['road', 'bridge', 'tunnel', 'skyway', 'ramp', 'path', 'uturn', 'light']], ['Change', ['clear', 'block', 'close', 'oneway', 'lanes', 'speed', 'limit', 'ban', 'nouturn', 'moveuturn', 'nolight']]];
+type Tool = Kind | 'uturn' | 'light' | 'block' | 'close' | 'oneway' | 'lanes' | 'speed' | 'limit' | 'ban' | 'nolight' | 'clear' | 'nouturn' | 'moveuturn' | 'roundabout' | 'buslane';
+/** Buttons that start another tool with other settings. */
+type Extra_ = Look_ | 'wider';
+const AS: Record<Extra_, { tool: Tool; name: string; lanes: number; speed: number; tip: string }> = {
+  underpass: { tool: 'tunnel', name: 'Underpass', lanes: 2, speed: 40, tip: 'A short tunnel. Click before the junction, then after it, and the road dips under.' },
+  avenue: { tool: 'road', name: 'Avenue', lanes: 6, speed: 50, tip: 'A wide road, three lanes each way. It makes a junction with every street-level road it crosses.' },
+  wider: { tool: 'lanes', name: 'Wider road', lanes: 0, speed: 0, tip: 'Click a road to give it one more lane each way.' } };
+const NAME: Record<Tool, string> = { road: 'Road', bridge: 'Bridge', tunnel: 'Tunnel', skyway: 'Skyway', ramp: 'Ramp', path: 'Walk + bike bridge', uturn: 'U-turn slot', light: 'Traffic light', block: 'Block a spot', close: 'Block a road', oneway: 'One-way', lanes: 'Lanes', speed: 'Speed limit', limit: 'Limit vehicles', ban: 'Ban a turn', nolight: 'Remove light', clear: 'Clear buildings', nouturn: 'Remove U-turn', moveuturn: 'Move U-turn', roundabout: 'Roundabout', buslane: 'Bus lane' };
+const GROUPS: [string, (Tool | Extra_)[]][] = [['Build', ['road', 'avenue', 'bridge', 'skyway', 'tunnel', 'underpass', 'ramp', 'roundabout', 'wider', 'buslane', 'light', 'uturn', 'path']], ['Change', ['clear', 'block', 'close', 'oneway', 'lanes', 'speed', 'limit', 'ban', 'nouturn', 'moveuturn', 'nolight']]];
 const BUILD: Record<Kind, { lanes: number; speed: number; oneway: boolean; tip: string }> = {
   road: { lanes: 2, speed: 40, oneway: false, tip: 'It makes a junction with every street-level road it crosses.' }, bridge: { lanes: 2, speed: 50, oneway: false, tip: 'It passes over other roads and joins only at its two ends.' },
   tunnel: { lanes: 4, speed: 60, oneway: false, tip: 'It passes under everything and joins only at its two ends.' }, skyway: { lanes: 4, speed: 80, oneway: false, tip: 'It passes over everything. Use the Ramp tool to connect it along the way.' },
@@ -107,18 +114,18 @@ function startQuality(): Mood['quality'] {
 
 function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: string) {
   let net: Network = buildNetwork(map, edits); const baseNet = buildNetwork(map), baseFlow = buildFlow(baseNet), stale = !!mapDate && mapDate !== map.osmTimestamp;
-  let past: Edit[][] = [], future: Edit[][] = [], tool: Tool | null = null, stops: DrawPt[] = [], legs: Leg[] = [], tip: DrawPt | null = null, ghost: Leg | null = null, straight = false, lanes = 2, speed = 40, mask = ALL_VEHICLES, oneway = false, whole = false, chosen: Piece | null = null, cut = 0, busy = 0.45, dir: 1 | -1 = 1;
+  let past: Edit[][] = [], future: Edit[][] = [], tool: Tool | null = null, style: Extra_ | null = null, ring = 20, stops: DrawPt[] = [], legs: Leg[] = [], tip: DrawPt | null = null, ghost: Leg | null = null, straight = false, lanes = 2, speed = 40, mask = ALL_VEHICLES, oneway = false, whole = false, chosen: Piece | null = null, cut = 0, when: When = RUSH, dir: 1 | -1 = 1;
   let story: Example | null = null;
   let result: Result | null = null, workers: Worker[] = [], frame = 0, side: 'before' | 'after' = 'after', playing = true;
   /** One worker for each test day. They start as soon as the map opens and follow every change, so traffic is always live and a result is often ready before anyone asks. */
-  let crew: Worker[] = [], ahead = 0, turn_ = 0, days: Day[] = [], parts: number[] = [], today: Live | null = null, live: Live | null = null, track: number[] = [], broken = ''; const DAYS = 3;
+  let crew: Worker[] = [], ahead: When | null = null, turn_ = 0, days: Day[] = [], parts: number[] = [], today: Live | null = null, live: Live | null = null, track: number[] = [], broken = ''; const DAYS = 3;
   const fire = () => { crew.forEach((w) => w.terminate()); crew = []; };
   const end = () => { workers = []; };
   const say = (w: Worker, m: Ask) => w.postMessage(m);
   /** Sends the newest idea to every test day. Work on an older idea is dropped. */
   const follow = () => { turn_++; days = []; parts = new Array(DAYS).fill(0); live = null; track = []; broken = ''; crew.forEach((w) => say(w, { edits, turn: turn_ })); };
   const prepare = () => {
-    if (crew.length && ahead === busy) return; fire(); ahead = busy; today = null;
+    if (crew.length && ahead === when) return; fire(); ahead = when; today = null;
     crew = Array.from({ length: DAYS }, (_, day) => {
       const w = new Worker(new URL('./sim/worker.ts', import.meta.url), { type: 'module' }), fail = (m: string) => { broken = m; if (workers.length) { end(); panel(); } meter(); };
       w.onerror = (e) => fail(e.message || 'the page ran out of room');
@@ -127,7 +134,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
         if ('live' in data) { live = data.live; track.push(live.after); if (!result) flow(); } else if ('day' in data) { days.push(data.day); parts[day] = 1; } else parts[day] = data.share;
         if (days.length === DAYS && workers.length) return reveal(); meter();
       };
-      say(w, { map: { ...map, buildings: [], water: [], rivers: [] }, busy, day }); return w;
+      say(w, { map: { ...map, buildings: [], water: [], rivers: [] }, busy: when.busy, out: when.out, day }); return w;
     }); follow();
   };
   const host = h('div', { class: 'gl' }), box = h('section', { class: 'panel', 'aria-label': 'Toolbox' }), key = h('div', { class: 'key', hidden: true }), clockText = h('div', { class: 'clock', hidden: true }), bubble = h('div', { class: 'bubble', hidden: true, 'aria-hidden': 'true' }), guide = h('div', { class: 'guide', hidden: true, role: 'status' });
@@ -163,12 +170,12 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   };
   const area = h('div', { class: 'map', role: 'region', 'aria-label': `Map of ${map.name}` }, host, h('div', { class: 'side' }, undo, redo, reset, solid, above, photo, left, right, eye, ear), card, key, clockText, bubble, guide);
   /** Every tool along the bottom, as in a city-building game, with the big button at the end. */
-  let shelf = 0; const kindRow = h('div', { class: 'kind', role: 'group', 'aria-label': 'Tools' }), toolRow = h('div', { class: 'tools' }), testIt = button('Test it', () => test(), { class: 'main' }), rush = h('select', { 'aria-label': 'How busy the roads are', onchange: () => { busy = +(rush as HTMLSelectElement).value; prepare(); meter(); } }, ...([['0.3', 'Light traffic'], ['0.45', 'Busy hour'], ['0.6', 'Very busy']] as const).map(([v, n]) => h('option', { value: v, selected: v === '0.45' }, n))) as HTMLSelectElement;
+  let shelf = 0; const kindRow = h('div', { class: 'kind', role: 'group', 'aria-label': 'Tools' }), toolRow = h('div', { class: 'tools' }), testIt = button('Test it', () => test(), { class: 'main' }), rush = h('select', { 'aria-label': 'Time of day', title: 'Time of day', onchange: () => { when = TIMES.find((t) => t.id === (rush as HTMLSelectElement).value) ?? RUSH; look.hour = when.sky; keep(); view.setMood(mood()); prepare(); meter(); clock(); } }, ...TIMES.map((t) => h('option', { value: t.id, selected: t === RUSH }, `${t.name}, ${t.at}`))) as HTMLSelectElement;
   const dock = h('nav', { class: 'dock', 'aria-label': 'Building tools' }, kindRow, toolRow, h('div', { class: 'go' }, testIt, rush));
   const stock = () => {
     dock.hidden = !!result || workers.length > 0; testIt.toggleAttribute('disabled', !edits.length); testIt.title = edits.length ? '' : 'Change a road first';
     kindRow.replaceChildren(...GROUPS.map(([g], i) => button(g, () => { shelf = i; stock(); }, { 'aria-pressed': shelf === i })));
-    toolRow.replaceChildren(...GROUPS[shelf][1].map((t) => h('button', { type: 'button', 'aria-pressed': tool === t, onclick: () => (tool === t ? (stop(), panel()) : start(t)) }, glyph(t), NAME[t])));
+    toolRow.replaceChildren(...GROUPS[shelf][1].map((t) => { const on = (style ?? tool) === t; return h('button', { type: 'button', 'aria-pressed': on, onclick: () => (on ? (stop(), panel()) : start(t)) }, glyph(t), t in AS ? AS[t as Extra_].name : NAME[t as Tool]); }));
   };
   slot.replaceChildren(area, box, dock);
   const file = map.id === 'nuvali' ? 'nuvali' : 'metro-manila', view = new MapView(host, map, file);
@@ -195,8 +202,8 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const link = () => `${location.origin}${location.pathname}#i=${encodeIdea({ area: map.id, map: map.osmTimestamp, edits })}`;
   const roadName = (t: string) => (t.startsWith('in:') ? `every street ${t.length > 3 ? `in ${t.slice(3)}` : 'on this map'}` : t.startsWith('road:') ? `all of ${t.slice(5)}` : t.startsWith('n') ? 'your new road' : baseNet.pieces.find((p) => p.key === t)?.name ?? 'unnamed road');
   const slotKeys = new Map(openings(baseNet).map((o) => [o.piece.key, o.road]));
-  const describe = (e: Edit) => (e.type === 'close' && slotKeys.has(e.target) ? `U-turn on ${slotKeys.get(e.target)} removed` : e.type === 'add' ? `New ${NAME[e.kind].toLowerCase()}` : e.type === 'light' ? (e.on ? 'New traffic light' : 'Traffic light removed') : e.type === 'uturn' ? 'U-turn slot' : e.type === 'block' ? 'Spot blocked' : e.type === 'clear' ? 'Buildings cleared' : e.type === 'ban' ? `No turn: ${roadName(e.from)} to ${roadName(e.to)}`
-    : `${{ close: 'Blocked', oneway: 'One-way', lanes: 'Lanes', speed: 'Speed limit', limit: 'Vehicles limited' }[e.type]}: ${roadName(e.target)}`);
+  const describe = (e: Edit) => (e.type === 'close' && slotKeys.has(e.target) ? `U-turn on ${slotKeys.get(e.target)} removed` : e.type === 'add' ? `New ${(e.as ? AS[e.as].name : NAME[e.kind]).toLowerCase()}` : e.type === 'roundabout' ? 'New roundabout' : e.type === 'light' ? (e.on ? 'New traffic light' : 'Traffic light removed') : e.type === 'uturn' ? 'U-turn slot' : e.type === 'block' ? 'Spot blocked' : e.type === 'clear' ? 'Buildings cleared' : e.type === 'ban' ? `No turn: ${roadName(e.from)} to ${roadName(e.to)}`
+    : `${{ close: 'Blocked', oneway: 'One-way', lanes: 'Lanes', speed: 'Speed limit', limit: 'Vehicles limited', buslane: 'Bus lane' }[e.type]}: ${roadName(e.target)}`);
 
   const wasDir = new Map(baseNet.pieces.map((p) => [p.key, p.dir])), turned = () => net.pieces.filter((p) => !p.isNew && p.dir !== (wasDir.get(p.key) ?? 0)).map((p) => p.key);
   /** What the box could not do, and what an "everything one-way" change did. */
@@ -235,8 +242,8 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   };
   const pins = (): Pin[] => edits.flatMap((e): Pin[] => {
 
-      if (e.type === 'uturn' || e.type === 'block' || e.type === 'light') return [{ p: e.at.p, icon: ICON[e.type === 'light' ? (e.on ? 'light' : 'nolight') : e.type], label: describe(e) }];
-      if (e.type === 'ban') { const a = net.pieces.find((p) => p.key === e.from), b = net.pieces.find((p) => p.key === e.to), n = a && b && [a.a, a.b].find((q) => q === b.a || q === b.b); return n ? [{ p: net.proj.from(net.xy[n]), icon: ICON.ban, label: describe(e) }] : []; }
+      if (e.type === 'uturn' || e.type === 'block' || e.type === 'light' || e.type === 'roundabout') return [{ p: e.type === 'roundabout' ? net.proj.from(net.rounds.find((q) => q.id === e.id)?.at ?? net.proj.to(e.at.p)) : e.at.p, icon: ICON[e.type === 'light' ? (e.on ? 'light' : 'nolight') : e.type], label: describe(e), go: () => mineMenu(e, net.proj.to(e.at.p)) }];
+      if (e.type === 'ban') { const a = net.pieces.find((p) => p.key === e.from), b = net.pieces.find((p) => p.key === e.to), n = a && b && [a.a, a.b].find((q) => q === b.a || q === b.b); return n ? [{ p: net.proj.from(net.xy[n]), icon: ICON.ban, label: describe(e), go: () => mineMenu(e, net.xy[n]) }] : []; }
       return [];
   });
   function changed() {
@@ -263,16 +270,16 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const sketch = () => { const pts = points(true); const bad = blocked(true); view.doomed(bad.map((k) => land().shapes[k])); if (stops.length) { const ids = [...new Set([...gone, ...agreed])]; view.cleared(ids, ids.map((k) => land().shapes[k])); } view.sketch(tip && ghost ? [...stops, tip] : stops, stops, pts.length > 1 ? { id: 0, type: 'add', kind: tool as Kind, pts, lanes, speed, oneway } : undefined, bad.length > 0 || wet() || !!ghost?.wet); };
   const leg = (a: DrawPt, b: DrawPt) => land().route(tool as Kind, net.proj.to(a.p), net.proj.to(b.p), lanes, straight);
   const reroute = () => { legs = stops.slice(1).map((s, i) => leg(stops[i], s)); };
-  const build = () => { const pts = points(); if (pts.length < 2 || wet() || !mask || blocked().length) return; const t = tool as Kind; commit({ id: nextId(), type: 'add', kind: t, pts, lanes, speed, ...(pts.length > 2 ? { curve: true } : {}), ...(oneway ? { oneway } : {}), ...(t === 'path' ? {} : { mask }) }); };
+  const build = () => { const pts = points(); if (pts.length < 2 || wet() || !mask || blocked().length) return; const t = tool as Kind; commit({ id: nextId(), type: 'add', kind: t, pts, lanes, speed, ...(style && style !== 'wider' ? { as: style } : {}), ...(pts.length > 2 ? { curve: true } : {}), ...(oneway ? { oneway } : {}), ...(t === 'path' ? {} : { mask }) }); };
   /** Fetches buildings if needed, then works the route out again. */
   const settle = (pts: DrawPt[]) => { void fetchLand(pts.map((d) => d.p)).then((more) => { if (more && stops.length && tool && isKind(tool)) { reroute(); sketch(); panel(); } }); };
   /** What a new road may join at this point. */
   const joinAt = (at: Pt, t: Kind) => view.hit(at, (p) => (t === 'path' ? p.walk : p.mask > 0 && !p.uturn) && !p.closed && !((t === 'road' || t === 'path') && (p.bridge || p.tunnel) && project(p.line, at).along > 12 && project([...p.line].reverse(), at).along > 12));
   const snapped = (at: Pt, t: Kind): DrawPt => { const q = joinAt(at, t); return q ? { p: net.proj.from(q.at), on: q.piece.key } : { p: net.proj.from(at) }; };
-  function stop() { if (tool === 'nouturn' || tool === 'moveuturn') view.setPins(pins()); tool = null; stops = []; legs = []; ghost = tip = null; chosen = null; bubble.hidden = true; if (agreed.size) { agreed = new Set(); view.cleared(gone, gone.map((k) => land().shapes[k])); } view.sketch([]); view.pick([]); view.doomed([]); }
+  function stop() { if (tool === 'nouturn' || tool === 'moveuturn') view.setPins(pins()); tool = null; style = null; stops = []; legs = []; ghost = tip = null; chosen = null; bubble.hidden = true; if (agreed.size) { agreed = new Set(); view.cleared(gone, gone.map((k) => land().shapes[k])); } view.sketch([]); view.pick([]); view.doomed([]); }
   const sameRoad = () => net.pieces.filter((p) => p.name === chosen!.name && p.mask > 0);
   const show = () => view.pick(!chosen ? [] : whole && chosen.name ? sameRoad() : net.pieces.filter((p) => p.key === chosen!.key));
-  const start = (t: Tool) => { menu.hidden = true; prepare(); stop(); tool = t; whole = false; dir = 1; mask = t === 'limit' ? bit('car') : t === 'skyway' ? ALL_VEHICLES & ~bit('tricycle') : ALL_VEHICLES; if (isKind(t)) { ({ lanes, speed, oneway } = BUILD[t]); setTimeout(land); } showSlots(); if (t === 'nouturn' || t === 'moveuturn') { const all = slots(); if (!all.length) toast('No U-turn openings are mapped here.'); else if (view.zoom < 13.5) view.zoomTo(all.sort((a, b) => Math.hypot(...a.at) - Math.hypot(...b.at))[0].at); } panel(); };
+  const start = (pick: Tool | Extra_) => { menu.hidden = true; prepare(); stop(); const as = pick in AS ? AS[pick as Extra_] : null, t = as?.tool ?? (pick as Tool); style = as ? (pick as Extra_) : null; tool = t; whole = false; dir = 1; mask = t === 'limit' ? bit('car') : t === 'skyway' ? ALL_VEHICLES & ~bit('tricycle') : ALL_VEHICLES; if (isKind(t)) { ({ lanes, speed, oneway } = BUILD[t]); if (as) ({ lanes, speed } = as); setTimeout(land); } showSlots(); if (t === 'nouturn' || t === 'moveuturn') { const all = slots(); if (!all.length) toast('No U-turn openings are mapped here.'); else if (view.zoom < 13.5) view.zoomTo(all.sort((a, b) => Math.hypot(...a.at) - Math.hypot(...b.at))[0].at); } panel(); };
 
   /** U-turn openings already on the map, shown as dots while someone removes or moves one. */
   const slots = () => openings(net).map((o) => ({ ...o, at: project(o.piece.line, o.piece.line[o.piece.line.length >> 1]).at }));
@@ -294,6 +301,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     if (!hit) return toast(map.detail === 'major' ? 'Click a main road. To change small streets, choose a close-up area at the top.' : 'Click closer to a road, or zoom in first.');
     const spot = { p: net.proj.from(hit.at), on: hit.piece.key };
     if (t === 'moveuturn') { const id = nextId(); return commitAll([{ id, type: 'close', target: chosen!.key }, { id: id + 1, type: 'uturn', at: spot }]); }
+    if (t === 'roundabout') { commit({ id: nextId(), type: t, at: spot, size: ring }); const id = edits[edits.length - 1]?.id; if (!net.rounds.some((q) => q.id === id)) { undo.click(); toast('Click a street-level junction where three or more roads meet.'); } return; }
     if (t === 'uturn' || t === 'block') return commit({ id: nextId(), type: t, at: spot });
     if (t === 'light' || t === 'nolight') return commit({ id: nextId(), type: 'light', on: t === 'light', at: spot });
     if (t === 'ban' && chosen) {
@@ -301,13 +309,21 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       const c = chosen; if (![c.a, c.b].some((n) => n === hit.piece.a || n === hit.piece.b)) return toast('Those two road sections do not meet. Click one that touches the blue one.');
       return commit({ id: nextId(), type: 'ban', from: c.key, to: hit.piece.key });
     }
-    chosen = hit.piece; lanes = chosen.lanes; speed = Math.round(chosen.speed / 5) * 5; if (!chosen.name || t === 'ban') whole = false; show(); panel();
+    chosen = hit.piece; lanes = chosen.lanes + (style === 'wider' ? (chosen.dir ? 1 : 2) : 0); speed = Math.round(chosen.speed / 5) * 5; if (!chosen.name || t === 'ban') whole = false; show(); panel();
   };
 
   /** Click any road, with no tool chosen, and change it right there. */
   const menu = h('div', { class: 'roadmenu', role: 'dialog', 'aria-label': 'Change this road', hidden: true }); area.append(menu);
   const shut = () => { if (menu.hidden) return; menu.hidden = true; if (!tool) { chosen = null; view.pick([]); } }; view.onMove = shut;
+  const place = (at: Pt) => { menu.hidden = false; bubble.hidden = true; const [x, y] = view.screen(at), W = area.clientWidth, H = area.clientHeight, w = menu.offsetWidth, k = menu.offsetHeight, left = W > 760 ? 380 : 8; menu.style.left = `${Math.max(left, Math.min(W - w - 70, x + 16))}px`; menu.style.top = `${Math.max(76, Math.min(H - k - (W > 760 ? 116 : 8), y - 40))}px`; };
+  const drop = (e: Edit) => { menu.hidden = true; past.push(edits); future = []; edits = edits.filter((q) => q !== e); changed(); toast(`Deleted: ${describe(e)}. Undo brings it back.`); };
+  /** Click anything you added, a marker or a new road, to delete it. */
+  function mineMenu(e: Edit, at: Pt) {
+    if (result || workers.length) return; if (tool) { stop(); panel(); } chosen = null;
+    menu.replaceChildren(h('div', { class: 'head' }, h('b', {}, describe(e)), iconButton('x', 'Close this menu', shut)), h('span', { class: 'soft' }, 'Part of your idea'), h('button', { type: 'button', class: 'remove', onclick: () => drop(e) }, glyph('trash'), 'Delete it')); place(at);
+  }
   function roadMenu(at: Pt) {
+    const own = view.zoom >= 12 ? view.hit(at, (p) => p.isNew && p.way < 0)?.piece : null, made = own && edits.find((e) => e.id === Math.round(-own.way - 0.1)); if (made) return mineMenu(made, at);
     const hit = view.zoom >= 12 ? view.hit(at, (p) => p.mask > 0 && !p.uturn && !p.isNew) : null; if (!hit) return shut(); const p = hit.piece; chosen = p;
     // A short road is changed as a whole. A very long one, such as EDSA, starts with the part that was clicked.
     whole = !!p.name && sameRoad().reduce((m, q) => m + lineLength(q.line), 0) < 6000; let part: 'home' | 'oneway' | 'who' = 'home'; let [n, v] = [p.lanes, Math.round(p.speed / 5) * 5]; mask = p.mask;
@@ -315,14 +331,14 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     const item = (icon: keyof typeof ICON, label: string, go: () => void) => h('button', { type: 'button', onclick: go }, glyph(icon), label), way = () => { if (whole && p.name) { const r = alongRoad(sameRoad()); return [r.start, r.end]; } return [p.line[0], p.line[p.line.length - 1]]; };
     const draw = () => {
       show(); const [a, b] = way(), back = item('back', 'Back', () => { part = 'home'; draw(); });
-      menu.replaceChildren(h('div', { class: 'head' }, h('b', {}, p.name ?? 'Unnamed road'), iconButton('x', 'Close this menu', shut)), h('span', { class: 'soft' }, `${p.dir ? 'One-way' : 'Two-way'}, ${p.lanes} lane${p.lanes > 1 ? 's' : ''}, ${Math.round(p.speed)} km/h${p.closed ? ', closed' : ''}`),
+      menu.replaceChildren(h('div', { class: 'head' }, h('b', {}, p.name ?? 'Unnamed road'), iconButton('x', 'Close this menu', shut)), h('span', { class: 'soft' }, `${p.dir ? 'One-way' : 'Two-way'}, ${p.lanes} lane${p.lanes > 1 ? 's' : ''}${p.guess ? ' (our estimate)' : ''}, ${Math.round(p.speed)} km/h${p.closed ? ', closed' : ''}`),
         ...(p.name ? [h('div', { class: 'seg' }, button('Whole road', () => { whole = true; draw(); }, { 'aria-pressed': whole }), button('This part', () => { whole = false; draw(); }, { 'aria-pressed': !whole }))] : []),
         ...(part === 'oneway' ? [item('oneway', `One-way towards ${compass(a, b)}`, () => done({ type: 'oneway', dir: 1 }, `now runs one-way towards the ${compass(a, b)}`)), item('back', `One-way towards ${compass(b, a)}`, () => done({ type: 'oneway', dir: -1 }, `now runs one-way towards the ${compass(b, a)}`)), back]
           : part === 'who' ? [h('div', { class: 'row' }, ...VEHICLES.map((k) => button(LABEL[k], () => { mask ^= bit(k); draw(); }, { class: 'chip', 'aria-pressed': !!(mask & bit(k)) }))), button('Apply', () => done({ type: 'limit', mask }, 'has new vehicle limits'), { class: 'main', disabled: !mask }), back]
           : [item('oneway', p.dir ? 'Change direction' : 'Make it one-way', () => { part = 'oneway'; draw(); }), adjust('Lanes', n, '', 1, 1, 12, (k) => { n = k; draw(); }, n !== p.lanes ? () => done({ type: 'lanes', lanes: n }, `now has ${n} lane${n > 1 ? 's' : ''}`) : null), adjust('Speed', v, ' km/h', 5, 10, 100, (k) => { v = k; draw(); }, v !== Math.round(p.speed / 5) * 5 ? () => done({ type: 'speed', speed: v }, `now has a ${v} km/h limit`) : null), item('limit', 'Who can use it', () => { part = 'who'; draw(); }), item('close', 'Close it', () => done({ type: 'close' }, 'is closed'))]));
     };
     const adjust = (label: string, value: number, unit: string, step: number, lo: number, hi: number, set: (k: number) => void, apply: (() => void) | null) => h('div', { class: 'step' }, h('span', {}, label), h('div', {}, button('−', () => set(Math.max(lo, value - step)), { 'aria-label': `Less: ${label}`, disabled: value <= lo }), h('output', {}, `${value}${unit}`), button('+', () => set(Math.min(hi, value + step)), { 'aria-label': `More: ${label}`, disabled: value >= hi }), apply ? button('Set', apply, { class: 'main' }) : ''));
-    menu.hidden = false; bubble.hidden = true; draw(); const [x, y] = view.screen(at), W = area.clientWidth, H = area.clientHeight, w = menu.offsetWidth, k = menu.offsetHeight, left = W > 760 ? 380 : 8; menu.style.left = `${Math.max(left, Math.min(W - w - 70, x + 16))}px`; menu.style.top = `${Math.max(76, Math.min(H - k - (W > 760 ? 116 : 8), y - 40))}px`;
+    draw(); place(at);
   }
   /** Working out a route can take a moment, so while a dot is dragged only the newest place counts. */
   let pull: [number, Pt] | null = null;
@@ -399,10 +415,10 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
         edits.length ? h('details', { class: 'idea' }, h('summary', {}, `Your idea: ${edits.length} change${edits.length > 1 ? 's' : ''}`), h('ul', {}, ...edits.map((e) => h('li', {}, describe(e), h('button', { type: 'button', class: 'plain', 'aria-label': `Remove: ${describe(e)}`, onclick: () => { past.push(edits); future = []; edits = edits.filter((q) => q !== e); changed(); } }, glyph('x')))))) : ''].filter((c): c is HTMLElement => c !== ''));
       return;
     }
-    const t = tool, cancel = button(tool === 'nouturn' ? 'Done' : 'Cancel', () => { stop(); panel(); }), title = h('h2', {}, NAME[t]), note = (s: string) => h('p', { class: 'soft' }, s);
+    const t = tool, cancel = button(tool === 'nouturn' ? 'Done' : 'Cancel', () => { stop(); panel(); }), title = h('h2', {}, style ? AS[style].name : NAME[t]), note = (s: string) => h('p', { class: 'soft' }, s);
     if (isKind(t)) {
       const oneEnd = stops.length > 1 && (!stops[0].on || !stops[stops.length - 1].on);
-      box.replaceChildren(title, note(!stops.length ? `Press on a road and drag to where it should go. ${BUILD[t].tip}` : stops.length === 1 ? 'Now click where it should go.' : 'Ready to build. Drag the road to bend it, or click further to make it longer.'), ...facts(t), ...(oneEnd ? [warn('An end is not on a road yet, so it will be a dead end.')] : []),
+      box.replaceChildren(title, note(!stops.length ? `Press on a road and drag to where it should go. ${(style ? AS[style].tip : BUILD[t].tip)}` : stops.length === 1 ? 'Now click where it should go.' : 'Ready to build. Drag the road to bend it, or click further to make it longer.'), ...facts(t), ...(oneEnd ? [warn('An end is not on a road yet, so it will be a dead end.')] : []),
         ...(t === 'tunnel' ? [] : [choice([['Find a way', !straight, () => { straight = false; reroute(); sketch(); }], ['Straight line', straight, () => { straight = true; reroute(); sketch(); }]])]),
         ...(t === 'path' ? [] : [h('details', { ...(more ? { open: '' } : {}), ontoggle: (ev: Event) => { more = (ev.target as HTMLDetailsElement).open; } }, h('summary', {}, `Options: ${lanes} lane${lanes > 1 ? 's' : ''}, ${speed} km/h`), stepper(oneway ? 'Lanes' : 'Lanes, both ways', lanes, '', oneway ? 1 : 2, oneway ? 1 : 2, 12, (n) => { lanes = n; reroute(); sketch(); }), stepper('Speed', speed, ' km/h', 10, 20, 100, (n) => (speed = n)),
           choice([['Two-way', !oneway, () => { oneway = false; lanes = Math.max(2, lanes + (lanes % 2)); }], ['One-way, as drawn', oneway, () => (oneway = true)]]), h('p', { class: 'soft' }, 'Who can use it'), allow())]),
@@ -412,18 +428,19 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     }
     if (t === 'clear') return void box.replaceChildren(title, note('Drag a box over the buildings to clear. Roads stay. In real life, the people living there would need new homes first.'), gone.length ? note(`${many(gone.length)} cleared so far.`) : '', h('div', { class: 'go two' }, button('Done', () => { stop(); panel(); }), button('Test it', test, { class: 'main', disabled: !edits.length })));
     if (t === 'moveuturn' && chosen) return void box.replaceChildren(title, note('Now click the road where the U-turn should go.'), cancel);
-    if (!chosen) return void box.replaceChildren(title, note({ nouturn: 'Click a yellow U-turn dot to close it. Drivers will turn somewhere else.', moveuturn: 'Click the yellow U-turn dot you want to move.', uturn: 'Click the road where drivers may turn back.', light: 'Click the junction or crossing that needs a traffic light.', nolight: 'Click the traffic light to remove.', block: 'Click the exact spot to block. On a divided road this blocks only the side you tap.', ban: 'Click the road drivers are coming from.' }[t as string] ?? 'Click the road to change.'), cancel);
+    if (!chosen) return void box.replaceChildren(title, note({ nouturn: 'Click a yellow U-turn dot to close it. Drivers will turn somewhere else.', moveuturn: 'Click the yellow U-turn dot you want to move.', uturn: 'Click the road where drivers may turn back.', light: 'Click the junction or crossing that needs a traffic light.', roundabout: 'Click a junction. Cars go round one way, so no traffic light is needed.', buslane: 'Click a road. One lane each way becomes only for buses and jeepneys. The road needs two lanes each way.', nolight: 'Click the traffic light to remove.', block: 'Click the exact spot to block. On a divided road this blocks only the side you tap.', ban: 'Click the road drivers are coming from.' }[t as string] ?? (style ? AS[style].tip : 'Click the road to change.')), t === 'roundabout' ? choice([['Small', ring === 14, () => (ring = 14)], ['Medium', ring === 20, () => (ring = 20)], ['Large', ring === 30, () => (ring = 30)]]) : '', cancel);
     if (t === 'ban') return void box.replaceChildren(title, note(`From ${chosen.name ?? 'this road'}. Now click the road they may not turn into, or ban every turn on one side.`), chosen.name ? choice([['This section', !whole, () => { whole = false; show(); }], [`All of ${chosen.name}`, whole, () => { whole = true; show(); }]]) : '', h('div', { class: 'row fill' }, ...(['left', 'right'] as const).map((side) => button(`No ${side} turns`, () => { const list = turnsOff(net, whole && chosen!.name ? sameRoad() : net.pieces.filter((p) => p.key === chosen!.key), side), id = nextId(); if (!list.length) return toast(`There is no ${side} turn here to ban.`); if (list.length > 60) toast(`That is ${list.length} turns, so the first 60 are banned.`); commitAll(list.slice(0, 60).map(([from, to], i): Edit => ({ id: id + i, type: 'ban', from, to }))); }))), cancel);
     const body: Child[] = [];
     if (t === 'oneway') {
       let a: Pt, b: Pt; if (whole && chosen.name) { const r = alongRoad(sameRoad()); a = r.start; b = r.end; } else { a = chosen.line[0]; b = chosen.line[chosen.line.length - 1]; }
       body.push(choice([[`Towards ${compass(a, b)}`, dir === 1, () => (dir = 1)], [`Towards ${compass(b, a)}`, dir === -1, () => (dir = -1)]]));
     }
-    if (t === 'lanes') body.push(button('Make it one lane each way', () => { lanes = chosen!.dir ? 1 : 2; panel(); }), stepper(chosen.dir ? 'Lanes on each side' : 'Lanes, both ways', lanes, '', 1, 1, 16, (n) => (lanes = n)));
+    if (t === 'lanes' && style === 'wider') body.push(note(`It has ${chosen.lanes} lanes now. In real life a wider road may need land from the buildings beside it; this test does not count them.`)); else if (t === 'buslane') body.push(note('One lane each way becomes only for buses and jeepneys. Other vehicles share what is left.'));
+    if (t === 'lanes') body.push(style === 'wider' ? null as unknown as Child : button('Make it one lane each way', () => { lanes = chosen!.dir ? 1 : 2; panel(); }), stepper(chosen.dir ? 'Lanes on each side' : 'Lanes, both ways', lanes, '', 1, 1, 16, (n) => (lanes = n)));
     if (t === 'speed') body.push(stepper('Speed limit', speed, ' km/h', 5, 10, 100, (n) => (speed = n)));
     if (t === 'limit') body.push(note('Allowed vehicles:'), allow());
-    const apply = () => { const base = { id: nextId(), target: whole && chosen!.name ? `road:${chosen!.name}` : chosen!.key }; commit(t === 'oneway' ? { ...base, type: t, dir } : t === 'lanes' ? { ...base, type: t, lanes } : t === 'speed' ? { ...base, type: t, speed } : t === 'limit' ? { ...base, type: t, mask } : { ...base, type: 'close' }); };
-    box.replaceChildren(h('h2', {}, `${NAME[t]}: ${chosen.name ?? 'unnamed road'}`), ...(chosen.name ? [choice([['This section', !whole, () => { whole = false; show(); }], [`All of ${chosen.name}`, whole, () => { whole = true; show(); }]])] : []), ...body.filter((c): c is Node => !!c), h('div', { class: 'go two' }, cancel, button('Apply', apply, { class: 'main', disabled: t === 'limit' && !mask })));
+    const apply = () => { const base = { id: nextId(), target: whole && chosen!.name ? `road:${chosen!.name}` : chosen!.key }; commit(t === 'oneway' ? { ...base, type: t, dir } : t === 'lanes' ? { ...base, type: t, lanes } : t === 'speed' ? { ...base, type: t, speed } : t === 'limit' ? { ...base, type: t, mask } : t === 'buslane' ? { ...base, type: t } : { ...base, type: 'close' }); };
+    box.replaceChildren(h('h2', {}, `${style ? AS[style].name : NAME[t]}: ${chosen.name ?? 'unnamed road'}`), ...(chosen.name ? [choice([['This section', !whole, () => { whole = false; show(); }], [`All of ${chosen.name}`, whole, () => { whole = true; show(); }]])] : []), ...body.filter((c): c is Node => !!c), h('div', { class: 'go two' }, cancel, button('Apply', apply, { class: 'main', disabled: t === 'limit' && !mask })));
   }
 
   async function share() {
@@ -464,7 +481,9 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; const p = h('div', { class: 'party', 'aria-hidden': 'true' }, ...Array.from({ length: 70 }, (_, i) => h('i', { style: `left:${(i * 61.8) % 100}%;background:${['#ffd11a', '#0b57ff', '#e4483d', '#2f9e5b', '#fff'][i % 5]};animation-duration:${2.2 + ((i * 37) % 20) / 10}s;animation-delay:${((i * 53) % 90) / 100}s;--spin:${360 + ((i * 97) % 720)}deg` })));
     slot.append(p); setTimeout(() => p.remove(), 5600);
   }
-  const clock = () => { const t = `${Math.floor(view.time / 60)} min into the busy hour`; if (paceText.textContent !== t) paceText.textContent = t; };
+  /** The clock on the wall: the test hour starts at the chosen time. */
+  const clockAt = (at: string, s: number) => { const [n, half] = at.split(' '), m = Math.floor(s / 60), h = (+n + Math.floor(m / 60) - 1) % 12 + 1; return `${h}:${String(m % 60).padStart(2, '0')} ${half === 'noon' ? 'PM' : half === 'midnight' ? 'AM' : half}`; };
+  const clock = () => { const t = `${when.name}, ${clockAt(when.at, view.time)}`; if (paceText.textContent !== t) paceText.textContent = t; };
   let lens: 'traffic' | 'changes' = 'traffic';
   const legend = (moved = false) => key.replaceChildren(...((moved ? [['More cars than before', '#7a3be0', 'solid', 7], ['Fewer cars than before', '#0b8f7a', 'dashed', 5], ['Jammed', '#d8392e', 'solid', 9]] : [['Moving', '#43ad72', 'solid', 4], ['Slow', '#f0a71f', 'solid', 6], ['Jammed', '#d8392e', 'solid', 9]]) as [string, string, string, number][]).map(([n, c, st, w]) => h('span', {}, h('i', { style: `border-top:${w}px ${st} ${c}` }), n)));
   function play(which: 'before' | 'after') {
@@ -518,7 +537,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       h('div', { class: 'row fill' }, button('Keep editing', () => { result = null; key.hidden = clockText.hidden = true; playing = true; view.setNet(net, new Set(), edits); view.setPins(pins()); flow(); panel(); }), button('Share', share, { class: 'main' })), h('div', { class: 'row fill' }, button('Save', keepIdea), button('New idea', fresh)), canRecord() ? button('Make a short video', film) : '',
       h('details', {}, h('summary', {}, 'By vehicle'), h('table', {}, h('tr', {}, ...['Average trip', 'Before', 'After'].map((t) => h('th', {}, t))), ...r.byVehicle.map((v) => h('tr', {}, h('td', {}, LABEL[VEHICLES[v.v]]), h('td', {}, mins(v.before)), h('td', {}, mins(v.after)))))),
       ...(r.roads.length ? [h('details', {}, h('summary', {}, 'Roads that change most'), h('ul', {}, ...r.roads.map((q) => h('li', {}, `${q.name}: ${Math.abs(q.hours).toFixed(0)} vehicle-hours ${q.hours < 0 ? 'less' : 'more'} waiting`))))] : []),
-      h('details', {}, h('summary', {}, 'How far to trust this'), h('ul', {}, ...['This is a simple estimate, not a traffic study. Use it to compare ideas, not to predict exact minutes.', 'The roads are from OpenStreetMap. The trips are estimated from road sizes and buildings, not from real traffic counts.', 'Where the map has no lane count or speed limit, a typical value for that kind of road is used.', 'Jeepneys and buses pick quick main roads here. Real ones follow fixed routes.', 'It ignores cost, land, flooding, parking, loading stops and new trips a road may attract.', `It tested ${r.trips.toLocaleString()} trips over ${r.tests} days, using the same trips before and after.`].map((t) => h('li', {}, t)))));
+      h('details', {}, h('summary', {}, 'How far to trust this'), h('ul', {}, ...['This is a simple estimate, not a traffic study. Use it to compare ideas, not to predict exact minutes.', 'The roads are from OpenStreetMap. The trips are estimated from road sizes and buildings, not from real traffic counts.', 'Lane counts come from OpenStreetMap where people have mapped them. Elsewhere, and for missing speed limits, a typical value for that kind of road is used. Click a road to see which.', 'Jeepneys and buses pick quick main roads here. Real ones follow fixed routes.', 'It ignores cost, land, flooding, parking, loading stops and new trips a road may attract.', `It tested ${r.trips.toLocaleString()} trips over ${r.tests} days, using the same trips before and after.`].map((t) => h('li', {}, t)))));
   }
   view.setMood(mood()); view.onSlow = () => { if (level === 'low' || look.quality) return; level = level === 'high' ? 'medium' : 'low'; view.setMood(mood()); looks(); toast(`3D detail is now ${level === 'low' ? 'Low' : 'Medium'}, so the replay stays smooth. Change it under the eye button.`); };
   changed(); setTimeout(() => { if (host.isConnected) { prepare(); meter(); } }, 400);

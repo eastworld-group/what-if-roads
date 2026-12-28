@@ -30,11 +30,17 @@ export type Target = string;
 /** Bridges, tunnels, skyways and walking bridges join only at their two ends. A ramp may join a skyway partway along. */
 export const KINDS = ['road', 'bridge', 'tunnel', 'skyway', 'ramp', 'path'] as const;
 export type Kind = (typeof KINDS)[number];
+export const LOOKS_AS = ['underpass', 'avenue'] as const;
+export type Look = (typeof LOOKS_AS)[number];
 export type Edit =
-  | { id: number; type: 'add'; kind: Kind; pts: DrawPt[]; lanes: number; speed: number; oneway?: boolean; mask?: number; curve?: boolean }
+  | { id: number; type: 'add'; kind: Kind; pts: DrawPt[]; lanes: number; speed: number; oneway?: boolean; mask?: number; curve?: boolean; /** What it was built as, for its name only. */ as?: Look }
   | { id: number; type: 'oneway'; target: Target; dir: 1 | -1 }
   | { id: number; type: 'uturn'; at: DrawPt }
   | { id: number; type: 'close'; target: Target }
+  /** Replaces a street-level junction with a one-way ring, `size` metres from its middle. */
+  | { id: number; type: 'roundabout'; at: DrawPt; size: number }
+  /** Gives one lane each way to buses and jeepneys only. */
+  | { id: number; type: 'buslane'; target: Target }
   /** Clears the buildings inside a box: west, south, east, north. */
   | { id: number; type: 'clear'; box: [number, number, number, number] }
   | { id: number; type: 'block'; at: DrawPt }
