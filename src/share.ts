@@ -38,6 +38,8 @@ export function decodeIdea(code: string): Idea | null {
         case 'speed': return { id, type: 'speed', target: text(e.target), speed: int(e.speed, 5, 120) };
         case 'clear': { const b = (e.box as unknown[]).map((v) => { if (typeof v !== 'number' || Math.abs(v) > 180) throw new Error('bad place'); return v; }); if (b.length !== 4) throw new Error('bad place'); return { id, type: 'clear', box: b as [number, number, number, number] }; }
         case 'roundabout': return { id, type: 'roundabout', at: pt(e.at), size: int(e.size, 12, 40) };
+        case 'bays': case 'green': return { id, type: e.type, target: text(e.target) };
+        case 'coding': return { id, type: 'coding', rule: e.rule === 'none' ? 'none' : 'strict' };
         case 'buslane': return { id, type: 'buslane', target: text(e.target) };
         case 'close': return { id, type: 'close', target: text(e.target) };
         case 'lanes': return { id, type: 'lanes', target: text(e.target), lanes: int(e.lanes, 1, 12) };

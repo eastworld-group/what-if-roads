@@ -13,6 +13,8 @@ export interface MapData {
   zones: [number, number, number, number][];
   /** Centre lines of rivers and canals. */
   rivers?: Pt[][];
+  /** How many jeepney routes use each road, by its OpenStreetMap number. */
+  jeeps?: Map<number, number>;
 }
 /** Building outlines are stored as small steps; turn them back into points. */
 export function openMap(raw: any): MapData {
@@ -41,6 +43,12 @@ export type Edit =
   | { id: number; type: 'roundabout'; at: DrawPt; size: number }
   /** Gives one lane each way to buses and jeepneys only. */
   | { id: number; type: 'buslane'; target: Target }
+  /** Loading bays: jeepneys stop off the road, so they no longer block a lane. */
+  | { id: number; type: 'bays'; target: Target }
+  /** Twice the weight for this road at its traffic lights, taken from the roads that cross it. */
+  | { id: number; type: 'green'; target: Target }
+  /** Number coding for private cars: lifted, or stricter (odd and even days). Today's rule is already in every test. */
+  | { id: number; type: 'coding'; rule: 'none' | 'strict' }
   /** Clears the buildings inside a box: west, south, east, north. */
   | { id: number; type: 'clear'; box: [number, number, number, number] }
   | { id: number; type: 'block'; at: DrawPt }

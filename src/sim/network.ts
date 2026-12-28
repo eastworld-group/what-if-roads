@@ -8,7 +8,7 @@ import { Projection, bearing, angleDiff, crossing, cutLine, dist, lineLength, pr
 export interface Piece {
   key: string; way: number; a: number; b: number; line: Pt[]; name: string | null; cls: string; dir: number;
   lanes: number; speed: number; mask: number; walk: boolean; bridge: boolean; tunnel: boolean; layer: number;
-  signals: number[]; isNew: boolean; uturn: boolean; closed: boolean; /** The map has no lane count here, so a typical one is used. */ guess?: boolean; /** Only for buses and jeepneys. */ bus?: boolean; /** A way back beyond the edge of the map, this many metres long. It is never drawn. */ far?: number;
+  signals: number[]; isNew: boolean; uturn: boolean; closed: boolean; /** The map has no lane count here, so a typical one is used. */ guess?: boolean; /** Only for buses and jeepneys. */ bus?: boolean; /** Jeepney routes that stop along this road, in each direction. */ jeeps?: number; /** Gets more green time. */ green?: boolean; /** A way back beyond the edge of the map, this many metres long. It is never drawn. */ far?: number;
 }
 export interface Link { piece: number; from: number; to: number; back: boolean; len: number; lanes: number; speed: number; mask: number; rank: number; uturn: boolean }
 export interface Network {
@@ -38,7 +38,7 @@ export function basePieces(map: MapData, proj: Projection): Piece[] {
         key: `${r.id}:${s}`, way: r.id, a: ids[0], b: ids[ids.length - 1], line, name: r.name, cls: r.class, dir: r.oneway,
         lanes: Math.max(1, lanes), speed: r.speed ?? info.speed, mask,
         walk: r.foot !== 'no' && !r.class.startsWith('motorway') && !(r.access === 'private' && !r.foot),
-        bridge: r.bridge, tunnel: r.tunnel, layer: r.layer, signals, isNew: false, uturn: false, closed: false, guess: r.lanes === null,
+        bridge: r.bridge, tunnel: r.tunnel, layer: r.layer, signals, isNew: false, uturn: false, closed: false, guess: r.lanes === null, jeeps: (map.jeeps?.get(Math.floor(r.id / 1000)) ?? 0) / (r.oneway ? 1 : 2),
       });
       s = i;
     }
@@ -216,7 +216,7 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
   const plan = { made: 0, kept: 0 }, rounds: { id: number; at: Pt; size: number }[] = [];
   const select = (t: Target) => (t.startsWith('in:') ? within(t) : pieces.filter((p) => (t.startsWith('road:') ? p.name === t.slice(5) && p.mask > 0 : p.key === t)));
   for (const e of edits) {
-    if (e.type === 'add' || e.type === 'uturn' || e.type === 'block' || e.type === 'light' || e.type === 'ban' || e.type === 'clear' || e.type === 'roundabout' || e.type === 'buslane') continue;
+    if (e.type === 'add' || e.type === 'uturn' || e.type === 'block' || e.type === 'light' || e.type === 'ban' || e.type === 'clear' || e.type === 'roundabout' || e.type === 'buslane' || e.type === 'bays' || e.type === 'green' || e.type === 'coding') continue;
     const hit = select(e.target);
     if (!hit.length) { warnings.push('One change points to a road that is no longer on this map, so it was skipped.'); continue; }
     if (e.type === 'close') for (const p of hit) p.closed = true;
@@ -277,10 +277,12 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
     if (e.type !== 'buslane') continue; let made = 0, thin = 0; const own = bit('bus') | bit('jeepney');
     for (const p of select(e.target)) {
       const each = p.dir ? p.lanes : p.lanes / 2; if (p.closed || p.uturn || !(p.mask & own)) continue; if (each < 2) { thin++; continue; }
-      pieces.push({ ...p, key: `b${e.id}`, lanes: p.dir ? 1 : 2, mask: p.mask & own, bus: true }); p.lanes -= p.dir ? 1 : 2; p.mask &= ~own; made++;
+      pieces.push({ ...p, key: `b${e.id}`, lanes: p.dir ? 1 : 2, mask: p.mask & own, bus: true }); p.lanes -= p.dir ? 1 : 2; p.mask &= ~own; p.jeeps = 0; made++;
     }
     if (!made) warnings.push('A bus lane needs at least two lanes each way, so nothing changed there.'); else if (thin) warnings.push('Parts of that road have one lane each way, so the bus lane stops there.');
   }
+
+  for (const e of edits) if (e.type === 'bays' || e.type === 'green') { let n = 0; for (const p of select(e.target)) { if (p.closed || p.uturn) continue; if (e.type === 'green') { p.green = true; n++; } else if (p.jeeps) { p.jeeps = 0; n++; } } if (!n) warnings.push(e.type === 'bays' ? 'No jeepney route is mapped on that road, so loading bays change nothing there.' : 'That road could not get more green time.'); }
 
   const bans: MapData['restrictions'] = [];
   for (const e of edits) {

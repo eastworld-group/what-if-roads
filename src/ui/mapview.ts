@@ -5,6 +5,7 @@ import { Protocol } from 'pmtiles';
 import type { DrawPt, Edit, MapData, Pt } from '../sim/types';
 import { coaches, tracks, type Track } from './rails';
 import { classInfo } from '../sim/assumptions';
+import { routesOn } from '../routes';
 import { crossing, cutLine, lineLength, project, smooth } from '../sim/geo';
 import { buildNetwork, type Network, type Piece } from '../sim/network';
 import type { Scene } from '../sim/compare';
@@ -440,7 +441,7 @@ export class MapView {
 
   private layers() {
     const m = this.map, src = (id: string) => m.addSource(id, { type: 'geojson', data: collect([]) }), z = (a: number, b: number, c: number): any => ['interpolate', ['exponential', 1.4], ['zoom'], 11, a, 15, b, 18, c];
-    ['near', 'changes', 'traffic', 'edits', 'picked', 'sketch', 'alerts', 'doomed', 'cleared', 'blocks', 'island'].forEach(src);
+    ['routes', 'near', 'changes', 'traffic', 'edits', 'picked', 'sketch', 'alerts', 'doomed', 'cleared', 'blocks', 'island'].forEach(src);
     m.addLayer({ id: 'blocks', type: 'fill', source: 'blocks', minzoom: 14, paint: { 'fill-color': '#ddd4c9', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0.45, 15.2, 1] } }, 'tunnel-case');
     m.addLayer({ id: 'cleared', type: 'fill', source: 'cleared', paint: { 'fill-color': '#e9e2d3', 'fill-outline-color': '#e9e2d3' } }, 'tunnel-case');
     m.addLayer({ id: 'cleared-edge', type: 'line', source: 'cleared', minzoom: 14.5, paint: { 'line-color': '#b9a98c', 'line-width': 1, 'line-dasharray': [2, 2] } }, 'tunnel-case');
@@ -455,6 +456,9 @@ export class MapView {
     // Slow is dashed and jammed is thick, so colour is never the only sign.
     // Which roads get more cars (solid, thicker for more) and which get fewer (dashed) than before a change.
     const grow = (a: number, b: number, c: number): any => ['interpolate', ['linear'], ['zoom'], 10, ['*', ['get', 'much'], a], 14, ['*', ['get', 'much'], b], 18, ['*', ['get', 'much'], c]], beside: any = ['interpolate', ['linear'], ['zoom'], 11, 0, 14, ['*', ['get', 'side'], 2.4], 18, ['*', ['get', 'side'], 7]];
+    // Jeepney routes are dashed and orange, bus routes thin and blue; a thicker line has more routes.
+    line('routes-bus', 'routes', ['==', ['get', 'bus'], true], { 'line-color': '#1257c9', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, ['*', ['get', 'wide'], 0.7], 17, ['*', ['get', 'wide'], 2]], 'line-opacity': 0.7 });
+    line('routes-jeep', 'routes', ['==', ['get', 'bus'], false], { 'line-color': '#d4500a', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, ['*', ['get', 'wide'], 0.9], 17, ['*', ['get', 'wide'], 2.4]], 'line-dasharray': [2.2, 1] }, { 'line-cap': 'butt' });
     line('fewer', 'changes', ['==', ['get', 'more'], false], { 'line-color': '#0b8f7a', 'line-width': grow(2.6, 5, 10), 'line-offset': beside, 'line-opacity': 0.85, 'line-dasharray': [1.4, 1.1] }, { 'line-cap': 'butt' });
     line('more', 'changes', ['==', ['get', 'more'], true], { 'line-color': '#7a3be0', 'line-width': grow(4, 8, 17), 'line-offset': beside, 'line-opacity': 0.72 });
     // Traffic on each side of the road: thicker means worse, and slow roads also show their speed, so colour is never the only sign.
@@ -517,8 +521,11 @@ export class MapView {
       ...this.adds.flatMap(({ e, line }) => this.road(e, line)),
       ...net.pieces.map((p) => (p.closed && !p.name && p.dir && p.line.length > 2 && lineLength(p.line) > 100 && turnsBack(p) ? { ...p, line: p.dir > 0 ? cutLine(p.line, lineLength(p.line) - 70)[1] : cutLine(p.line, 70)[0] } : p)).flatMap((p) => { const as = p.closed ? 'closed' : p.isNew ? (/^[jur]/.test(p.key) ? 'link' : '') : touched.has(p.key) ? 'changed' : ''; return !as ? [] : [this.line(p, as === 'link' ? { part: 'link', rank: 4, link: true, onto: p.bridge, high: false, path: false, under: false } : as === 'changed' ? { part: 'changed', rank: Math.max(Math.floor(classInfo(p.cls).rank + 0.5), p.lanes >= (p.dir ? 2 : 4) ? 4 : 0), link: p.cls.endsWith('_link'), onto: false, high: false, path: false, under: p.bridge || p.tunnel, ...(p.dir ? { dir: 1 } : {}) } : { as }, p.dir < 0)]; }),
       ...net.pieces.flatMap((p) => (!p.bus ? [] : p.dir ? [this.line(p, { as: 'buslane', side: 0.55 }, p.dir < 0)] : [this.line(p, { as: 'buslane', side: 1 }), this.line(p, { as: 'buslane', side: 1 }, true)])),
-    ]; this.fill('island', net.rounds.map(({ at, size }) => { const r = size - (size >= 18 ? 3.4 : 2.2); return Array.from({ length: 40 }, (_, i): Pt => [at[0] + Math.cos((i / 40) * Math.PI * 2) * r, at[1] + Math.sin((i / 40) * Math.PI * 2) * r]); })); this.put('edits', this.fixed); this.raise(); this.near();
+    ]; this.fill('island', net.rounds.map(({ at, size }) => { const r = size - (size >= 18 ? 3.4 : 2.2); return Array.from({ length: 40 }, (_, i): Pt => [at[0] + Math.cos((i / 40) * Math.PI * 2) * r, at[1] + Math.sin((i / 40) * Math.PI * 2) * r]); })); this.put('edits', this.fixed); this.raise(); this.near(); if (this.lines) this.routes();
   }
+  /** Whether real jeepney and bus routes are drawn on the roads. */
+  lines = false;
+  routes() { this.put('routes', !this.lines ? [] : this.net.pieces.flatMap((p) => { if (p.way <= 0 || !p.mask || p.uturn) return []; const all = routesOn(p.way), jeep = all.filter((r) => !r[1]).length, bus = all.length - jeep, wide = (n: number) => 1 + Math.min(3, Math.log2(n + 1)); return [...(bus ? [this.line(p, { bus: true, wide: wide(bus) + (jeep ? 1.4 : 0) })] : []), ...(jeep ? [this.line(p, { bus: false, wide: wide(jeep) })] : [])]; })); }
   pick(set: Iterable<Piece>) { this.put('picked', [...set].map((p) => this.line(p, {}))); }
   /** Preview of the road being drawn, looking just as it will when built, with dots to drag. */
   sketch(pts: DrawPt[], grab: DrawPt[] = pts, road?: Add, bad = false) {

@@ -1,4 +1,4 @@
-import { classInfo, LEFT_TURN, RIGHT_TURN, SIGNAL_CYCLE, UTURN_CAPACITY, UTURN_DELAY, JUNCTION_M } from './assumptions';
+import { classInfo, kerbLoss, LEFT_TURN, RIGHT_TURN, SIGNAL_CYCLE, UTURN_CAPACITY, UTURN_DELAY, JUNCTION_M } from './assumptions';
 import type { Link, Network } from './network';
 import type { Pt } from './types';
 import { angleDiff, bearing } from './geo';
@@ -26,7 +26,7 @@ export function buildFlow(net: Network): Flow {
     free[i] = l.len / (l.speed / 3.6);
     storage[i] = Math.max(1, (l.len * l.lanes) / JAM);
     capacity[i] = l.uturn ? (pieces[l.piece].far ? 7200 : UTURN_CAPACITY) : // beyond the edge there are many places to turn, and no queue of ours
-      l.lanes * classInfo(pieces[l.piece].cls).perLane;
+      Math.max(0.35 * l.lanes, l.lanes - kerbLoss(pieces[l.piece].jeeps ?? 0)) * classInfo(pieces[l.piece].cls).perLane;
     if (l.uturn) delay[i] = UTURN_DELAY; if (pieces[l.piece].far) storage[i] = 1e6;
   });
   const signalAtEnd = (i: number) => net.signal.has(links[i].to);
@@ -49,7 +49,7 @@ export function buildFlow(net: Network): Flow {
         const groups: { dir: number; w: number }[] = [];
         for (const j of ins) {
           if (past[j]) continue; // it had its green at the first light
-          const w = links[j].lanes * (1 + links[j].rank);
+          const w = links[j].lanes * (1 + links[j].rank) * (pieces[links[j].piece].green ? 2 : 1);
           const g = groups.find((q) => Math.abs(Math.sin(angleDiff(q.dir, tail[j]))) < 0.6);
           if (g) g.w = Math.max(g.w, w); else groups.push({ dir: tail[j], w });
         }

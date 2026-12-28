@@ -50,6 +50,11 @@ export const LEAST_ROOM = 40;
 /** How much drivers avoid small streets: time there counts this much more when they choose a route. */
 export const SMALL_STREET = 1.6;
 export const JAM_SPACE_M = 7;        // metres of lane per queued car
+/** Jeepneys that stop to load block part of the lane beside the kerb. The size of the loss follows the bus-blockage rule of the US Highway Capacity Manual: 14.4 seconds of a lane for each stop. */
+export const JEEPS_PER_ROUTE = 10;     // jeepneys an hour in one direction for each mapped route: a guess
+export const kerbLoss = (routes: number) => (routes > 0 ? Math.min(1, 0.1 + (14.4 * Math.min(250, routes * JEEPS_PER_ROUTE)) / 3600) : 0);
+/** Number coding keeps cars with two of the ten last digits off the road each weekday. The odd-even rule would keep half of them off. */
+export const CODED = 0.2, ODD_EVEN = 0.5;
 export const SIGNAL_CYCLE = 100;     // seconds
 export const UTURN_DELAY = 15;       // seconds
 /** Changes that should do nothing still move the result by about 1% on a test day, so a difference below this many percent is not called better or worse. */

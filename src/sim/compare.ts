@@ -1,5 +1,5 @@
 import type { Edit, MapData, Trip } from './types';
-import { PEOPLE, REAL_CHANGE } from './assumptions';
+import { CODED, ODD_EVEN, PEOPLE, REAL_CHANGE } from './assumptions';
 import { carry, rounds, type Assignment } from './assign';
 import { runQueues } from './queue';
 import { makeDemand } from './demand';
@@ -12,7 +12,7 @@ export interface Moving { v: number; path: Int32Array; at: Float32Array }
 export interface Scene { level: Uint8Array; bins: number; links: { piece: number; back: boolean }[]; moving: Moving[]; /** How many real vehicles each drawn one stands for. */ each: number; /** Vehicles that used each link in the busy hour. */ cars: Float32Array; /** Average speed in km/h on each link, by time slice. */ speed: Uint8Array }
 export interface Report {
   verdict: 'better' | 'worse' | 'same' | 'unsure' | 'blocked'; change: number; low: number; high: number;
-  before: number; after: number; faster: number; slower: number; blocked: number; switched: number;
+  before: number; after: number; faster: number; slower: number; blocked: number; switched: number; /** Private cars an hour that number coding keeps at home (above zero) or lets back on the road (below zero). */ coded: number;
   byVehicle: { v: number; before: number; after: number; n: number }[];
   roads: { name: string; hours: number }[]; walk: WalkLink[];
   settled: boolean; gapBefore: number; gapAfter: number; rounds: number; unfinished: number; squeezed: number;
@@ -40,7 +40,7 @@ const roadHours = (net: Network, f: Flow, a: Assignment, sign: number, into: Map
     if (name) into.set(name, (into.get(name) ?? 0) + (sign * Math.max(0, a.spent[i] - a.count[i] * (f.free[i] + f.delay[i]))) / 3600);
   });
 
-interface Sums { users: number; ub: number; ua: number; b: number; a: number; w: number; faster: number; slower: number; n: number; all: number; blocked: number; switched: number; unfinished: number; squeezed: number }
+interface Sums { users: number; ub: number; ua: number; b: number; a: number; w: number; faster: number; slower: number; n: number; all: number; blocked: number; switched: number; coded: number; unfinished: number; squeezed: number }
 /** One test day. Plain data, so it can be sent back from a worker. */
 export interface Day { index: number; sum: Sums; by: { v: number; before: number; after: number; n: number }[]; hours: [string, number][]; settled: boolean; gapBefore: number; gapAfter: number; rounds: number;
   walk: Report['walk']; warnings: string[]; cutOff: [number, number][]; scenes?: Pick<Result, 'before' | 'after'> }
@@ -94,16 +94,19 @@ export function* trial(map: MapData, edits: Edit[], o: DayOptions, progress: (sh
   // Both sides start from the same settled day and then get the same number of rounds, so neither has a head start.
   const first = tell(0, 'finding normal traffic'); while (!today.usual) { today.step(); first(); yield null; } const usual = today.usual, normal = minutes(trips, usual.tripTime);
   const shift = newWalk ? modeShift(net0, net1, trips, usual.tripTime) : new Map<number, number>();
+  // Number coding. Today's rule is part of today's traffic, so a stricter rule takes out more cars, and lifting it adds the ones that stay home now. Only trips made both before and after are compared.
+  const rule = edits.reduce<string | null>((r, e) => (e.type === 'coding' ? e.rule : r), null), plate = rng(seed ^ 0xc0de), plates = trips.map(() => plate()), home = new Set(rule === 'strict' ? trips.flatMap((t, i) => (t.vehicle === 0 && plates[i] < 1 - (1 - ODD_EVEN) / (1 - CODED) ? [i] : [])) : []), extra: Trip[] = rule === 'none' ? trips.flatMap((t, i) => (t.vehicle === 0 && plates[i] < CODED / (1 - CODED) ? [{ ...t, depart: plate() * HOURS * 3600, u: plate() }] : [])) : [];
   const riders: Trip[] = [], where = new Int32Array(trips.length).fill(-1), rec1 = record && new Set<number>();
-  trips.forEach((t, i) => { if (!shift.has(i)) { where[i] = riders.length; if (record?.has(i)) rec1!.add(riders.length); riders.push(t); } });
-  const kept = { ...usual.habit, paths: usual.habit.paths.filter((_, i) => where[i] >= 0) };
+  trips.forEach((t, i) => { if (!shift.has(i) && !home.has(i)) { where[i] = riders.length; if (record?.has(i)) rec1!.add(riders.length); riders.push(t); } });
+  riders.push(...extra); const kept = { ...usual.habit, paths: [...usual.habit.paths.filter((_, i) => where[i] >= 0), ...extra.map(() => null)] }, compared = riders.length - extra.length;
   const run = rounds(f1, riders, weight, BINS, seed, { start: carry(kept, riders, net0, f0, net1, f1), record: rec1, onRound: tell(1, 'with your idea'), live }); let b: Assignment;
-  for (;;) { const r = run.next(); if (r.done) { b = r.value; break; } const now = r.value.out.tripTime, lost = trips.map((_, i) => where[i] >= 0 && Number.isNaN(now[where[i]]) && !Number.isNaN(usual.tripTime[i])), n = lost.filter(Boolean).length; yield live ? { round: r.value.k, gap: r.value.gap, before: n ? minutes(trips, usual.tripTime.map((t, i) => (lost[i] ? NaN : t))) : normal, after: minutes(riders, now), blocked: n / trips.length, scene: rec1 && scene(f1, { ...r.value.out, paths: r.value.paths }, riders, weight) } : null; }
+  for (;;) { const r = run.next(); if (r.done) { b = r.value; break; } const now = r.value.out.tripTime, lost = trips.map((_, i) => where[i] >= 0 && Number.isNaN(now[where[i]]) && !Number.isNaN(usual.tripTime[i])), n = lost.filter(Boolean).length; yield live ? { round: r.value.k, gap: r.value.gap, before: n || home.size ? minutes(trips, usual.tripTime.map((t, i) => (lost[i] || home.has(i) ? NaN : t))) : normal, after: minutes(riders.slice(0, compared), now), blocked: n / trips.length, scene: rec1 && scene(f1, { ...r.value.out, paths: r.value.paths }, riders, weight) } : null; }
   const a = today.after(b.rounds, tell(2, 'checking against today'));
   const fresh = f1.links.map((l) => net1.pieces[l.piece].isNew && net1.pieces[l.piece].mask > 0);
-  const sum: Sums = { users: 0, ub: 0, ua: 0, b: 0, a: 0, w: 0, faster: 0, slower: 0, n: 0, all: 0, blocked: 0, switched: shift.size * weight, unfinished: (a.unfinished + b.unfinished) / (2 * trips.length), squeezed: a.squeezed + b.squeezed };
+  const sum: Sums = { users: 0, ub: 0, ua: 0, b: 0, a: 0, w: 0, faster: 0, slower: 0, n: 0, all: 0, blocked: 0, switched: shift.size * weight, coded: (home.size - extra.length) * weight, unfinished: (a.unfinished + b.unfinished) / (2 * trips.length), squeezed: a.squeezed + b.squeezed };
   trips.forEach((t, i) => {
     const x = a.tripTime[i]; if (Number.isNaN(x)) return;
+    if (home.has(i)) return;
     const y = where[i] < 0 ? shift.get(i)! : b.tripTime[where[i]], p = PEOPLE[t.vehicle];
     sum.all++;
     if (Number.isNaN(y)) { sum.blocked++; return; }
@@ -127,7 +130,7 @@ export function summarise(days: Day[]): Result {
   const by = days[0].by.map((q, v) => days.reduce((t, d) => ({ v, before: t.before + d.by[v].before, after: t.after + d.by[v].after, n: t.n + d.by[v].n }), { ...q, before: 0, after: 0, n: 0 }));
   return { ...days.find((d) => d.scenes)!.scenes!, report: {
     verdict, change, low, high, before: total('b') / total('w') / 60, after: total('a') / total('w') / 60, faster: total('faster') / total('n'), slower: total('slower') / total('n'), blocked,
-    switched: Math.round(total('switched') / n), byVehicle: by.filter((q) => q.n > 20).map((q) => ({ ...q, before: q.before / q.n / 60, after: q.after / q.n / 60 })),
+    switched: Math.round(total('switched') / n), coded: Math.round(total('coded') / n), byVehicle: by.filter((q) => q.n > 20).map((q) => ({ ...q, before: q.before / q.n / 60, after: q.after / q.n / 60 })),
     roads: [...hours].map(([name, h]) => ({ name, hours: h })).filter((q) => Math.abs(q.hours) >= 1).sort((p, q) => Math.abs(q.hours) - Math.abs(p.hours)).slice(0, 6),
     walk: days[0].walk, settled, gapBefore: Math.max(...days.map((d) => d.gapBefore)), gapAfter: Math.max(...days.map((d) => d.gapAfter)), rounds: Math.max(...days.map((d) => d.rounds)),
     users: total('users') ? { count: Math.round(total('users') / n / HOURS), before: total('ub') / total('users') / 60, after: total('ua') / total('users') / 60 } : null,

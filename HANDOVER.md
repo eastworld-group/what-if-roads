@@ -33,6 +33,9 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Ramps:** click your own skyway or bridge, or a real raised road, then "Down ramp here" or "On-ramp here". Raised roads are clicked where they appear on screen (`aloft` in `src/ui/mapview.ts`). A ramp must end on a road.
 - **Going underground** (`src/ui/dive.ts`, `pit` in `src/ui/deck.ts`): tunnels and underpasses, new ones and the real ones OpenStreetMap marks as below the street, have an open way down with walls and a dark mouth. Cars drive down and disappear. The hole is cut with the stencil buffer. Depth (5.6 m) and slope are only for looks. A new tunnel must be under before the first street it passes, and buildings standing on its two ramps must be cleared.
 - **Trains** (`src/ui/rails.ts`, `public/data/rails.json`, made by `scripts/build_rails.py`): real tracks from OpenStreetMap, raised or underground where it says so. Trains run on LRT-1, LRT-2 and MRT-3, evenly spaced and only for looks. MRT-7 has tracks but no trains until it opens (last reported target: second quarter of 2027). They can be switched off under the eye button.
+- **Jeepneys that stop:** 735 real routes, 335 of them jeepneys, from OpenStreetMap (`public/data/routes.json`, `scripts/build_routes.py`, `src/routes.ts`). Only routes that volunteers have mapped are there. Stopping jeepneys take part of the kerb lane (`kerbLoss`, from the US Highway Capacity Manual's bus-blockage rule). Ten jeepneys an hour for each route is a guess.
+- **Rules:** number coding (lift it, or odd-even), loading bays, and longer green for one road.
+- **Sun:** its real direction over Manila for the chosen time, from SunCalc (BSD). By day it is kept high, so the city stays white.
 - **Level of service:** clicking a road shows a letter from A to F and how much of its room is used.
 - **Side view:** while drawing a bridge, skyway, ramp or tunnel, the panel shows its climb or dive and the roads it passes (`profile` and `slice`).
 - **The PC's street models:** traffic lights at mapped lights, shelters at mapped bus stops (`public/data/stops.json`, made by `scripts/build_stops.py`), raised stations where a named station has the road running lengthwise below it, barriers and cones on closed roads, a sign at new roads, diggers and rubble while something is built, and the walking bridge from ready-made pieces.
@@ -57,25 +60,27 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Style:** an architect's model: white buildings with their real outlines, flat roofs, quiet map colours. The owner does not want a cute look.
 - **Look:** a first screen over live 3D Makati, a floating panel, a tool dock along the bottom, and Overpass lettering.
 - **Results:** Before and After replay, a verdict from three test days, share links, a short video made in the browser, and sounds (off until turned on).
-- 61 automatic checks pass.
+- 65 automatic checks pass.
 
 ## Results so far
-All from 28 December 2026, last run of the day, with the big-road settings. Evening rush, one test day. Earlier numbers no longer apply.
+All from 28 December 2026, after jeepneys were made to stop. Evening rush, one test day. Earlier numbers no longer apply.
 
 | Idea | Trips | Settled (0.05 or less before and after) |
 |---|---|---|
-| All Makati one-way | 19.1% longer | yes |
-| McKinley one-way to Ayala | 17.3% longer | yes |
-| McKinley one-way to BGC | 6.8% longer | yes, 0.049 |
-| Lawton to C-5 bridge | 2.7% longer, no real difference | yes |
-| Second Ortigas bridge | 0.8% longer, no real difference | yes |
-| Bypass behind QualiMed | 1.0% shorter, no real difference | almost, 0.051 before |
-| Bridge to UST Santa Rosa | 8.4% longer, needs three days before anyone trusts it | yes, 0.049 |
-| Bike and foot bridge to Circuit | 1.0% longer, no real difference for cars; 15% of trips unfinished. People within 15 minutes on foot of the mall: about 32,100 before, 46,300 after | no, 0.147 |
-| Tunnel from Balintawak to QC Circle | 7.8% shorter | no, 0.063 |
-| Close both EDSA U-turns | 2.3% longer, no real difference | almost, 0.051 before |
-| Move the EDSA U-turns | 2.1% longer, no real difference | no, 0.101 |
-| Finish NLEX Segment 8.2 | 10.9% shorter; 9% of trips unfinished | almost, 0.053 before |
+| All Makati one-way | 18.6% longer | yes |
+| McKinley one-way to Ayala | 16.3% longer | yes |
+| McKinley one-way to BGC | 7.1% longer | yes |
+| Lawton to C-5 bridge | 3.9% longer, close to chance | yes |
+| Second Ortigas bridge | 0.6% longer, no real difference | yes |
+| Bypass behind QualiMed | 2.6% longer, no real difference | almost, 0.054 before |
+| Bridge to UST Santa Rosa | 9.0% longer, needs three days before anyone trusts it | yes |
+| Bike and foot bridge to Circuit | 0.6% shorter, no real difference for cars; 16% of trips unfinished. People within 15 minutes on foot of the mall: about 32,100 before, 46,300 after | no, 0.184 |
+| Tunnel from Balintawak to QC Circle | 8.8% shorter | no, 0.065 before |
+| Close both EDSA U-turns | 0.1% longer, no real difference | no, 0.065 |
+| Move the EDSA U-turns | 3.0% shorter, close to chance | no, 0.073 |
+| Finish NLEX Segment 8.2 | 5.5% shorter; 5% of trips unfinished | almost, 0.052 after |
+
+**Rules for everyone, Makati, three days each, all settled:** lifting number coding +19% to +22%, odd-even coding -22% to -26%, loading bays on every jeepney road -1.6% to +2.0% (no real difference). Coding compares only people who drive both before and after.
 
 **C-5 at R. Lanuza Avenue** (`npm run junction`), three days each: see `docs/AUDIT-PLANNER.md`. Two underpasses, one more lane and a bus lane make no real difference. No lights, no left turn and a large roundabout are worse.
 
@@ -101,7 +106,7 @@ One test day is not enough for a verdict. The site always runs three.
 
 ## Audit, 28 December 2026
 1. **Accuracy:** a few big roads are now checked against published numbers, and several are still low. Use openly published counts only, and never ask MMDA or an LGU.
-2. **Settling:** 3 of the 12 ideas do not settle at rush hour and 3 more miss by a hair, nor does the Metro Manila map.
+2. **Settling:** 4 of the 12 ideas do not settle at rush hour and 2 more miss by a hair, nor does the Metro Manila map.
 3. **Waiting:** large maps can take most of a minute to settle on a slow computer. An early "about N min so far" now shows first.
 4. **Weak computers:** without a graphics card 3D is too slow (about 6 frames a second). Start those in Flat.
 5. **From the PC's look check:** street names lie across towers, stations block EDSA like walls, and night is too evenly lit.
@@ -109,7 +114,7 @@ One test day is not enough for a verdict. The site always runs three.
 7. **Phones, last:** the owner wants the desktop website first. Basic layout is fixed; drawing roads by touch still needs a real test.
 
 ## Next steps
-Start with the list in `docs/AUDIT-PLANNER.md`: number coding, stopping jeepneys, light timing.
+Go on with the list in `docs/AUDIT-PLANNER.md`: people crossing, results in people, flood warnings.
 1. **Realism (Phase 3):** real lane counts from open data (no requests to MMDA or any LGU), all of EDSA one-way with U-turn slots, jeepney and bus routes if an open licence allows, a faster Metro Manila map.
 2. **More fun:** the PC's building kit, stations and trains, construction vehicles while a road is built, water that moves.
 3. **The PC's models:** street details (`s_*`), walking bridge pieces (`s_walkbridge_*`), building works (`w_*`) and the stations are in the site. Not used yet: footbridge, railing, planter, bench, bollard, stairs and the building kit (`b_*`). How to place them is in `docs/PC-RESULTS.md`, section 12.

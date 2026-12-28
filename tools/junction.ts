@@ -1,5 +1,5 @@
 // A planner's test of one junction: C-5 (E. Rodriguez Jr. Avenue) at R. Lanuza Avenue. Each fix gets the same trips. npm run junction -- <fix, or nothing for the list> <day>
-import { readFileSync } from 'fs'; import { openMap, type Edit } from '../src/sim/types'; import { testDay } from '../src/sim/compare'; import { RUSH } from '../src/sim/assumptions'; import { buildNetwork } from '../src/sim/network';
+import { readFileSync } from 'fs'; import { addRoutes } from '../src/routes'; import { openMap, type Edit } from '../src/sim/types'; import { testDay } from '../src/sim/compare'; import { RUSH } from '../src/sim/assumptions'; import { buildNetwork } from '../src/sim/network';
 const at = { p: [121.07338, 14.57762] as [number, number] };
 const under = (id: number, a: [number, number], on: string, b: [number, number], to: string): Edit => ({ id, type: 'add', kind: 'tunnel', as: 'underpass', lanes: 2, speed: 50, oneway: true, pts: [{ p: a, on }, { p: b, on: to }] });
 export const FIXES: Record<string, Edit[]> = {
@@ -11,5 +11,5 @@ export const FIXES: Record<string, Edit[]> = {
   'underpasses and no lights': [], 'bus lane on C-5': [{ id: 1, type: 'buslane', target: 'road:E. Rodriguez Jr. Avenue' }],
 }; FIXES['underpasses and no lights'] = [...FIXES['two underpasses for C-5'], { id: 3, type: 'light', at, on: false }];
 const [, , name, day] = process.argv; if (!FIXES[name]) { console.log(Object.keys(FIXES).join('\n')); process.exit(); }
-const map = { ...openMap(JSON.parse(readFileSync('public/data/ortigas-c5.json', 'utf8'))), buildings: [], water: [] }, warn = buildNetwork(map, FIXES[name]).warnings, d = testDay(map, FIXES[name], { busy: RUSH.busy, out: RUSH.out, index: +day }, () => {}), road = (n: string) => Math.round(d.hours.find((h) => h[0] === n)?.[1] ?? 0);
+const map = { ...addRoutes(openMap(JSON.parse(readFileSync('public/data/ortigas-c5.json', 'utf8'))), JSON.parse(readFileSync('public/data/routes.json', 'utf8'))), buildings: [], water: [] }, warn = buildNetwork(map, FIXES[name]).warnings, d = testDay(map, FIXES[name], { busy: RUSH.busy, out: RUSH.out, index: +day }, () => {}), road = (n: string) => Math.round(d.hours.find((h) => h[0] === n)?.[1] ?? 0);
 console.log([name, day, (((d.sum.a - d.sum.b) / d.sum.b) * 100).toFixed(1), d.gapAfter.toFixed(3), `C-5 ${road('E. Rodriguez Jr. Avenue')} h`, `Lanuza ${road('R. Lanuza Avenue')} h`, `blocked ${d.sum.blocked}`, warn.join(' ')].join('\t'));

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as gl from 'maplibre-gl';
+import { getPosition } from 'suncalc';
 import type { Kind, Pt } from '../sim/types';
 import { cutLine, lineLength } from '../sim/geo';
 import { depthOf, openings, type Dive } from './dive';
@@ -17,7 +18,7 @@ export interface Block { id: number; ring: Pt[]; high: number; seed: number; /**
 export type Hour = 'day' | 'sunset' | 'night'; export type Quality = 'low' | 'medium' | 'high';
 /** `hide` lists the extras someone has switched off. */
 export type Extra = 'trees' | 'trains' | 'lights' | 'shadows' | 'names';
-export interface Mood { hour: Hour; quality: Quality; rain: boolean; hide: Extra[]; /** Looking straight down, with roofs in the colours seen from the air. */ top?: boolean; /** Dark ground, so arrows are drawn white. */ dark?: boolean }
+export interface Mood { hour: Hour; /** Clock hour in Manila, so shadows fall where they really do. */ clock?: number; quality: Quality; rain: boolean; hide: Extra[]; /** Looking straight down, with roofs in the colours seen from the air. */ top?: boolean; /** Dark ground, so arrows are drawn white. */ dark?: boolean }
 /** One of our own models standing on the map: its file name, place, direction, and a stretch along, across and up. */
 export interface Prop { model: string; x: number; y: number; z?: number; turn: number; size?: V }
 /** A road that goes underground, with the colour of its surface and how busy it is (0 to 3). */
@@ -30,6 +31,10 @@ const SKY: Record<Hour, { sun: string; power: number; from: V; sky: string; grou
   sunset: { sun: '#ffc48a', power: 2.7, from: [-1, -0.25, 0.5], sky: '#e2daf0', ground: '#d6b8a4', fill: 1.95, shade: 0.4, glow: 0.45 },
   night: { sun: '#a9b8d8', power: 0.5, from: [0.5, -0.45, 1], sky: '#46526b', ground: '#2a303d', fill: 0.72, shade: 0.28, glow: 1 },
 };
+/** Direction to the sun over Manila at this hour today: east, north, up. By day it is kept fairly high, so the city stays white and shadows stay short. At night the light keeps its usual place. */
+function sunAt(m: Mood): V {
+  if (m.hour === 'night' || m.clock === undefined) return SKY[m.hour].from; const d = new Date(); d.setUTCHours(0, 0, 0, 0); const p = getPosition(new Date(d.getTime() + (m.clock - 8) * 3600e3), 14.58, 121.04), up = Math.max(m.hour === 'day' ? 0.72 : 0.42, (p.altitude * Math.PI) / 180), a = (p.azimuth * Math.PI) / 180; return [Math.sin(a) * Math.cos(up), Math.cos(a) * Math.cos(up), Math.sin(up)];
+}
 /** Shared by every material, so one change turns on all lamps and windows. */
 const shine = { value: 0 }, lit = { value: 1 };
 /** Drawn only where an opening in the ground was marked first. */
@@ -422,7 +427,7 @@ export class DeckLayer implements gl.CustomLayerInterface {
     // One metre east and one metre north on the map's grid, measured at the place being looked at.
     const spot = (p: Pt) => { const [lon, lat] = from(p); return gl.MercatorCoordinate.fromLngLat([lon, lat], 0); }, m = spot(hub), e = spot([hub[0] + 100, hub[1]]), n = spot([hub[0], hub[1] + 100]), up = m.meterInMercatorCoordinateUnits();
     this.eye.projectionMatrix.fromArray(o.defaultProjectionData.mainMatrix as unknown as number[]).multiply(new THREE.Matrix4().makeTranslation(m.x, m.y, m.z)).multiply(new THREE.Matrix4().makeScale((e.x - m.x) / 100, (n.y - m.y) / 100, up)); this.eye.projectionMatrixInverse.copy(this.eye.projectionMatrix).invert();
-    const s = SKY[this.mood.hour].from, d = this.far * 2.6 / Math.hypot(...s); this.sun.position.set(s[0] * d, s[1] * d, s[2] * d);
+    const s = sunAt(this.mood), d = this.far * 2.6 / Math.hypot(...s); this.sun.position.set(s[0] * d, s[1] * d, s[2] * d);
     pen.resetState(); const c = this.map.getCanvas(); pen.setViewport(0, 0, c.width, c.height); this.turn++; if (this.stale || (this.busy && (this.mood.quality === 'high' || this.turn % 3 === 0))) { pen.shadowMap.needsUpdate = true; this.stale = false; }
     pen.clearStencil(); pen.render(this.scene, this.eye); pen.resetState();
   }
