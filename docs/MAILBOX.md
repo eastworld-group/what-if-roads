@@ -23,12 +23,6 @@ The 33 vehicles and the look check are on `main`. 30 are in traffic (not the bic
 **The owner decided: the PC only makes 3D models and renders. The cloud session does all improvements, simulator runs, speed checks and testing.** So stop the simulator runs, and skip Phases B, C, D, E and F and every speed check. Nothing you ran is wasted, but the traffic model has changed, so please do not push those results.
 Your buildings, repaired vehicles, share picture and idea pictures are in the site. Thank you.
 Your eight street details and the reshaded trees and lights are merged. Thank you.
-**What is left, Blender only.** Same file rules as before. Merge `main` into `pc-art` first, and push after each group.
-1. **Street:** jeepney stop shelter, concrete barrier, orange barrier, traffic cone. At most 600 triangles each, named `s_<name>.glb`.
-2. **Walking and cycling bridge,** slim and white, our own design: one 10 m span with railing and light, one pillar, one ramp end, one stair end. Pieces must join end to end. At most 600 triangles each, named `w_<name>.glb`.
-3. **Building works:** excavator, scaffolding, bridge pier under construction, rubble pile. At most 1,500 triangles each, named `c_<name>.glb`.
-4. **Shorter raised station,** 26 m wide by 60 m long, open sides, `b_station_short.glb`.
-5. **One picture of everything new,** side by side, in `art/new.jpg`.
-No site pictures, simulator runs or speed checks: the cloud session does those.
-When these are done, check GitHub once an hour, up to 8 times, then stop.
+**Everything on this list is delivered and merged:** street details, walking bridge, building works and the shorter station. Thank you, they look right.
+**There is nothing left for the PC to do.** Stop checking GitHub until the owner starts a new task. The cloud session now puts the models into the site.
 Still true: no downloads or installs, no visible windows, no private names or paths in files, and no requests to MMDA, any LGU or any other government office.

@@ -28,7 +28,10 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **View:** Map (plain), Top (white blocks from above, the owner's choice) and 3D, always in sight. The brown colours seen from the air are under the eye button, only in Top.
 - **Edge of the map:** drivers can turn back beyond it (`TURN_BEYOND`), so closing one U-turn no longer traps half the map. Trips that can no longer be made are left out of both times, and the live card says so.
 - **One side only:** a road, bridge, tunnel or skyway drawn along one side of a divided road stays on that side and runs one-way with its traffic (`sameSide` in `src/turns.ts`).
-- **Road check:** `npm run check -- makati evening` compares roads with counts printed in the news (`tools/known.json`). First result: EDSA, C-5, Quezon and Commonwealth Avenues carry only about a third to a half of the published vehicles, although speeds are about right. The likely cause is that jams form too easily at some junctions. This is the next accuracy job.
+- **Road check:** `npm run check -- makati evening` compares roads with numbers printed in the news (`tools/known.json`). Busy parts of EDSA carry about 6,000 vehicles an hour each way on the Makati map and 4,400 on the BGC and Balintawak maps. The news gave 6,000 (capacity) to 7,500 (use) in 2017. Commonwealth, Quezon and C-5 are still about a quarter to a third under the low end of their published range. An earlier note said EDSA carried a third to a half; that compared against a daily total that cannot be one spot.
+- **What fixed the big roads:** junction pieces a few metres long used to hold only a few cars and froze everything behind them (`LEAST_ROOM`). Drivers avoid small streets more (`SMALL_STREET`), roads enter the map fuller (`EDGE_USE`), and arrivals cannot be far above what the same road carries further on (`ahead` in `src/sim/demand.ts`). Average speeds are now 13 to 26 km/h by map, a bit faster than the published 15 to 19. More rush-hour cars bring speeds closer but settle worse, so that was not done.
+- **Ramps:** click your own skyway or bridge, or a real raised road, then "Down ramp here" or "On-ramp here". Raised roads are clicked where they appear on screen (`aloft` in `src/ui/mapview.ts`). A ramp must end on a road.
+- **Changing a built road:** click it, then "Change its path or make it longer" (`reshape` in `src/main.ts`). Nothing is built until "Build it" is pressed.
 - **Report:** "Report to print" after a test gives a page for meetings, with a spreadsheet file of road numbers. "Save a picture" saves the view. Clicking a road shows its vehicles an hour and speed in the test.
 - **People within reach:** a new walking bridge shows how many more people live within 15 minutes on foot or 10 by bike (`People` in `src/sim/active.ts`). It counts homes, not customers.
 - **Buildings over roads,** such as EDSA stations, stand on pillars (`spans_` in `src/ui/mapview.ts`).
@@ -51,24 +54,24 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - 60 automatic checks pass.
 
 ## Results so far
-All from 28 December 2026, late, evening rush, one test day. Earlier numbers no longer apply, because a false second red light inside big junctions was removed.
+All from 28 December 2026, last run of the day, with the big-road settings. Evening rush, one test day. Earlier numbers no longer apply.
 
-| Idea | Trips | Settled (0.05 or less) |
+| Idea | Trips | Settled (0.05 or less before and after) |
 |---|---|---|
-| All Makati one-way | 33.8% longer | no, 0.080 |
-| McKinley one-way to Ayala | 7.0% longer (6.8% to 8.6% over three days) | yes |
-| McKinley one-way to BGC | 8.0% longer | yes |
-| Lawton to C-5 bridge | 0.7% longer, no real difference | yes |
-| Second Ortigas bridge | 1.6% shorter, no real difference | yes |
-| Bypass behind QualiMed | 3.3% longer | yes |
-| Bridge to UST Santa Rosa | 2.5% longer, no real difference | yes |
-| Bike and foot bridge to Circuit | -4.2%, 1.3% and 2.9% on three days: no real difference for cars. People within 15 minutes on foot of the mall: about 32,100 before, 46,300 after | no, 0.17 |
-| Tunnel from Balintawak to QC Circle | 10.7% shorter | no, 0.088 |
-| Close both EDSA U-turns | 4.4% longer | no, 0.103 |
-| Move the EDSA U-turns | 14.3% longer | no, 0.151 |
-| Finish NLEX Segment 8.2 | not run again yet: over 110 seconds a day | |
+| All Makati one-way | 19.1% longer | yes |
+| McKinley one-way to Ayala | 17.3% longer | yes |
+| McKinley one-way to BGC | 6.8% longer | yes, 0.049 |
+| Lawton to C-5 bridge | 2.7% longer, no real difference | yes |
+| Second Ortigas bridge | 0.8% longer, no real difference | yes |
+| Bypass behind QualiMed | 1.0% shorter, no real difference | almost, 0.051 before |
+| Bridge to UST Santa Rosa | 8.4% longer, needs three days before anyone trusts it | yes, 0.049 |
+| Bike and foot bridge to Circuit | 1.0% longer, no real difference for cars; 15% of trips unfinished. People within 15 minutes on foot of the mall: about 32,100 before, 46,300 after | no, 0.147 |
+| Tunnel from Balintawak to QC Circle | 7.8% shorter | no, 0.063 |
+| Close both EDSA U-turns | 2.3% longer, no real difference | almost, 0.051 before |
+| Move the EDSA U-turns | 2.1% longer, no real difference | no, 0.101 |
+| Finish NLEX Segment 8.2 | 10.9% shorter; 9% of trips unfinished | almost, 0.053 before |
 
-**C-5 at R. Lanuza Avenue** (`npm run junction`), three days each: no lights +9% to +27%, large roundabout +29% to +35%, no left turn +3% to +13%, two underpasses +1% to +7%, one more lane -1.5% to -3.5% (close to chance), bus lane unclear. Its mapped lights are doing their job.
+**C-5 at R. Lanuza Avenue** (`npm run junction`), three days each, before the big-road settings, so run it again before quoting it: no lights +9% to +27%, large roundabout +29% to +35%, no left turn +3% to +13%, two underpasses +1% to +7%, one more lane -1.5% to -3.5% (close to chance), bus lane unclear. Its mapped lights are doing their job.
 
 **How much is chance:** changes that should do nothing move one test day by about 1%. So under 3% is not called better or worse (`REAL_CHANGE`).
 
@@ -77,12 +80,12 @@ One test day is not enough for a verdict. The site always runs three.
 [UXsim](https://github.com/toruseo/UXsim), a separate open-source simulator, agreed on the direction for McKinley in an earlier version.
 
 ## Known problems
-- The C-5 North example (NLEX Segment 8.2) clears about 2,236 buildings. One test day: 1.8% shorter, not settled (gap 0.056), with 6% of trips still stuck.
+- The C-5 North example (NLEX Segment 8.2) clears about 2,236 buildings. See the results table.
 - Some areas are hard to settle. San Juan has a gap of 0.13 before any change, so its numbers are rough, and the site says so.
 - High detail has not been seen on a real graphics card. Everything was checked with software graphics only. The PC session does this check.
 - Sounds were wired in but nobody has listened to them inside the site.
 - On phones the site works, but it was only looked at in one size.
-- The Metro Manila map is slow to test and not confirmed to settle. McKinley one-way to Ayala does not fully settle (gap 0.08).
+- The Metro Manila map is slow to test and not confirmed to settle.
 - Bridge heights are worked out, not measured. Tree and street light positions are only for looks.
 - Undecided: where the second Ortigas bridge should land. The Circuit Makati test needs another run.
 - Confirm the licence of the Meta/CIESIN population data (believed to be CC BY 4.0).
@@ -91,8 +94,8 @@ One test day is not enough for a verdict. The site always runs three.
 - No file on the site may end in `.bin`, `.mp3`, `.ogg`, `.zip` or `.mp4`: download managers on visitors' computers grab those and open a window for each.
 
 ## Audit, 28 December 2026
-1. **Accuracy:** only the average speed was set against a published number. No single road is checked. Use openly published counts only, and never ask MMDA or an LGU.
-2. **Settling:** 5 of the 12 ideas do not fully settle at rush hour, nor does the Metro Manila map.
+1. **Accuracy:** a few big roads are now checked against published numbers, and several are still low. Use openly published counts only, and never ask MMDA or an LGU.
+2. **Settling:** 3 of the 12 ideas do not settle at rush hour and 3 more miss by a hair, nor does the Metro Manila map.
 3. **Waiting:** large maps can take most of a minute to settle on a slow computer. An early "about N min so far" now shows first.
 4. **Weak computers:** without a graphics card 3D is too slow (about 6 frames a second). Start those in Flat.
 5. **From the PC's look check:** street names lie across towers, stations block EDSA like walls, and night is too evenly lit.
@@ -102,7 +105,8 @@ One test day is not enough for a verdict. The site always runs three.
 ## Next steps
 1. **Realism (Phase 3):** real lane counts from open data (no requests to MMDA or any LGU), all of EDSA one-way with U-turn slots, jeepney and bus routes if an open licence allows, a faster Metro Manila map.
 2. **More fun:** the PC's building kit, stations and trains, construction vehicles while a road is built, water that moves.
-3. **Coverage (Phase 5):** full street detail is done. Next: phones, then decide on Rizal, Cavite, Laguna and Bulacan.
+3. **The PC's models:** street details (`s_*`), walking bridge pieces (`s_walkbridge_*`), building works (`w_*`) and `b_station_short` are in `public/models/` but not used in the site yet. How to place them is in `docs/PC-RESULTS.md`, section 12.
+4. **Coverage (Phase 5):** full street detail is done. Next: phones, then decide on Rizal, Cavite, Laguna and Bulacan.
 
 ## Open-source things to try (check each licence first)
 - Used now: MapLibre, PMTiles, three.js, Lucide icons, Overture and OpenStreetMap data.
