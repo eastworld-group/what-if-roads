@@ -5,11 +5,28 @@ Do `docs/PC-TASKS.md` first (sounds, speed check). Then do these in order. The r
 ## How the two sessions work together (GitHub only)
 The owner does not carry messages between sessions. GitHub is the only meeting place.
 1. **After every item:** commit, push `pc-art`, run `git fetch`, merge `origin/main` into `pc-art`, and read this file and `docs/PC-TASKS.md` again. They may have changed. Then go straight on to the next item without waiting for the owner.
-2. **To tell the cloud session something,** write it in `docs/PC-RESULTS.md` under "For the cloud session". The cloud session reads it each time it merges.
-3. **Order:** the rest of `docs/PC-TASKS.md`, then **Phase G (the 3070)**, then A, B, D, E, C, F.
+2. **Mailbox:** read `docs/MAILBOX.md` for answers from the cloud session. Write questions in `docs/PC-QUESTIONS.md` and push. Never wait for an answer: choose sensibly and carry on.
+3. **Order:** the cars under "Do this first", then the rest of `docs/PC-TASKS.md`, then **Phase G (the 3070)**, then A, B, D, E, C, F. Skip anything in Phase A that the car list already covers.
 4. **When everything is done,** check GitHub for new work once an hour, up to 8 times. Then stop and tell the owner.
 5. **No downloads or installs on the PC.** Make things with the tools already there and push them. For anything that must be downloaded, write the link in `docs/PC-RESULTS.md` instead, and the cloud session will get it.
 6. Stop and ask the owner only when something costs money, needs an account or a password, or cannot be undone.
+
+## New art direction from the owner (28 December 2026): architectural, not cute
+Think of an architect's city model and a calm navigation map: true proportions, clean surfaces, quiet colours, soft shadows. No toy shapes, thick outlines, big wheels or candy colours. Our own design: never copy the look, icons or models of Google Maps, Apple Maps or Waze.
+- **Buildings:** warm white and light grey. Shape comes from setbacks, balconies, roof edges, lift rooms and water tanks, not from colour.
+- **Vehicles:** real proportions, slim pillars, real wheel size, glass in one dark tone. Body colours: white, silver, grey, black, dark blue and dark red. Jeepneys may keep one strong colour.
+- **Trees:** muted green, natural outline, slightly see-through crown made of a few flat clusters.
+This replaces "simple, chunky style" everywhere in these lists. Redo the jeepney, tricycle, bus, truck and motorcycle in this style.
+
+## Do this first: a full set of cars, made on the 3070
+Same file rules (one `.glb` each in `public/models/`, metres, facing +X, one mesh, vertex colours, wheels on the ground). At most 2,500 triangles and 120 KB each. Bake ambient occlusion with Cycles on the 3070. Also make a light version of each for far away: `<name>_far.glb`, at most 200 triangles and 12 KB.
+1. Private: small hatchback, compact sedan, mid-size sedan, compact SUV, large SUV, pickup, seven-seat van, minivan.
+2. Public: taxi, UV Express van, classic jeepney, modern jeepney, city bus, provincial bus, double-decker bus, tricycle, e-trike.
+3. Work: delivery van, closed truck, cement mixer, dump truck, container truck with trailer, garbage truck, tanker.
+4. Two wheels: scooter with rider, motorcycle with rider, delivery rider with box, bicycle with rider.
+5. Emergency: ambulance, fire truck, patrol car. No real badges or agency names.
+6. Rail: one light-rail car and one end car.
+Our own designs only, with no real brand's shape, badge or grille. Put a picture of all of them side by side in `art/cars.jpg`, and push after every five models, so the site can use them early.
 
 ## What we are building, and what it needs
 A free website where anyone changes real roads in Greater Manila, presses "Test it" and sees what happens. It succeeds when a visitor
@@ -67,4 +84,4 @@ Run browsers headless. Headless Chrome can still use the graphics card: `chromiu
 3. **Baked soft shading.** With Blender Cycles on the 3070 (OptiX), bake ambient occlusion into the vertex colours of every model in `public/models/` that we made. Same triangles, same file limits. Darken the colours by at most 45% in the deepest corners. Add before and after pictures in `art/`.
 4. **Building kit** from Phase A item 5, with the same baked shading. This makes the biggest difference on screen, so do it before the rest of Phase A.
 5. **Pictures for sharing.** From the site on High: `public/share.jpg` (1200x630, at most 250 KB, Makati at sunset, no text, no page buttons), and one 480x270 picture for each ready-made idea in `src/examples.ts`, named `public/ideas/<idea id>.jpg`, at most 40 KB each. Turn off the panel, dock and buttons with a small style rule while taking them.
-6. **Hero models** (Cycles for shading, at most 3,000 triangles and 150 KB each): a detailed jeepney and a detailed modern jeepney for close-up views. Our own designs, no real brands, no readable signs.
+6. **Street details** in the architectural style, at most 600 triangles each: bus stop, footbridge with stairs, traffic light on an arm, road sign without text, railing, planter box, bench, bollard.

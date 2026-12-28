@@ -87,3 +87,9 @@ summary { display:flex; align-items:center; min-height:42px; cursor:pointer; fon
 }
 @media (hover:none) { .keys,.bubble { display:none } }
 @media (prefers-reduced-motion:reduce) { * { scroll-behavior:auto; animation:none!important; transition:none!important } }
+
+/* The next step while drawing */
+.guide { position:absolute; z-index:3; left:calc(50% + 160px); bottom:124px; transform:translateX(-50%); display:flex; align-items:center; gap:8px; width:max-content; max-width:calc(100% - 400px); padding:8px 14px 8px 10px; border-radius:15px; background:var(--ink); color:#fff; box-shadow:var(--lift); font-weight:700; animation:rise .2s ease-out } .guide>span:first-child { padding-left:6px } .guide button { min-height:40px; border-color:#ffffff40; background:#ffffff14 } .guide button:not(.main):hover { background:#ffffff2e!important } .guide .main { background:var(--sign); color:var(--ink) }
+kbd { padding:1px 7px; border:1px solid #ffffff55; border-bottom-width:3px; border-radius:6px; font:700 .78rem/1.5 Overpass,sans-serif; color:#ffffffd0 } .guide .hint { font-size:.88rem; font-weight:500; color:#ffffffc4 }
+@media (max-width:1080px) { .guide .hint { display:none } }
+@media (max-width:760px) { .guide { left:50%; bottom:12px; max-width:calc(100% - 20px) } .guide kbd { display:none } }

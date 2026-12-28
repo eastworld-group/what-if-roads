@@ -93,7 +93,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     if (crew.length && ahead === busy) return; fire(); ahead = busy;
     crew = Array.from({ length: DAYS }, (_, day) => { const w = new Worker(new URL('./sim/worker.ts', import.meta.url), { type: 'module' }); w.postMessage({ map: { ...map, buildings: [], water: [], rivers: [] }, busy, day }); return w; });
   };
-  const host = h('div', { class: 'gl' }), box = h('section', { class: 'panel', 'aria-label': 'Toolbox' }), key = h('div', { class: 'key', hidden: true }), clockText = h('div', { class: 'clock', hidden: true }), bubble = h('div', { class: 'bubble', hidden: true, 'aria-hidden': 'true' });
+  const host = h('div', { class: 'gl' }), box = h('section', { class: 'panel', 'aria-label': 'Toolbox' }), key = h('div', { class: 'key', hidden: true }), clockText = h('div', { class: 'clock', hidden: true }), bubble = h('div', { class: 'bubble', hidden: true, 'aria-hidden': 'true' }), guide = h('div', { class: 'guide', hidden: true, role: 'status' });
   const undo = iconButton('undo', 'Undo', () => { if (stops.length) { stops.pop(); legs.pop(); ghost = tip = null; sketch(); return panel(); } const p = past.pop(); if (p) { future.push(edits); edits = p; changed(); } });
   const redo = iconButton('redo', 'Redo', () => { const p = future.pop(); if (p) { past.push(edits); edits = p; changed(); } });
   const reset = iconButton('trash', 'Reset: remove all changes', () => { if (edits.length || stops.length) { if (edits.length) past.push(edits); future = []; edits = []; stop(); changed(); toast('All changes removed. Undo brings them back.'); } });
@@ -122,7 +122,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       row('Style', [['Clean', look.roads === 'plain', wear({ roads: 'plain' })], ['Colours', look.roads === 'map', wear({ roads: 'map' })], ['Lane lines', look.roads === 'lanes', wear({ roads: 'lanes' })]]),
       h('div', { class: 'looks-row' }, h('b', {}, 'Kinds of road'), h('div', { class: `kinds ${look.roads === 'plain' ? 'clean' : ''}` }, ...[['k7', 'Expressway'], ['k5', 'Main road'], ['k3', 'Street'], ['kb', 'Bridge or flyover'], ['kt', 'Tunnel'], ['kp', 'Walking path']].map(([c, n]) => h('span', {}, h('i', { class: c }), n)))));
   };
-  const area = h('div', { class: 'map', role: 'region', 'aria-label': `Map of ${map.name}` }, host, h('div', { class: 'side' }, undo, redo, reset, solid, left, right, eye, ear), card, key, clockText, bubble);
+  const area = h('div', { class: 'map', role: 'region', 'aria-label': `Map of ${map.name}` }, host, h('div', { class: 'side' }, undo, redo, reset, solid, left, right, eye, ear), card, key, clockText, bubble, guide);
   /** Every tool along the bottom, as in a city-building game, with the big button at the end. */
   let shelf = 0; const kindRow = h('div', { class: 'kind', role: 'group', 'aria-label': 'Tools' }), toolRow = h('div', { class: 'tools' }), testIt = button('Test it', () => test(), { class: 'main' }), rush = h('select', { 'aria-label': 'How busy the roads are', onchange: () => { busy = +(rush as HTMLSelectElement).value; if (edits.length) prepare(); } }, ...([['0.3', 'Light traffic'], ['0.45', 'Busy hour'], ['0.6', 'Very busy']] as const).map(([v, n]) => h('option', { value: v, selected: v === '0.45' }, n))) as HTMLSelectElement;
   const dock = h('nav', { class: 'dock', 'aria-label': 'Building tools' }, kindRow, toolRow, h('div', { class: 'go' }, testIt, rush));
@@ -219,6 +219,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const slots = () => openings(net).map((o) => ({ ...o, at: project(o.piece.line, o.piece.line[o.piece.line.length >> 1]).at }));
   const showSlots = () => { if (tool === 'nouturn' || (tool === 'moveuturn' && !chosen)) view.setPins([...pins(), ...slots().map((s): Pin => ({ p: net.proj.from(s.at), icon: ICON.uturn, label: `U-turn on ${s.road}`, soft: true }))]); else view.setPins(pins()); };
   view.onTap = (at) => {
+    (document.activeElement as HTMLElement | null)?.blur(); // so Enter builds the road, and does not press the last button again
     if (!tool || result || workers.length) return;
     const t = tool;
     if (isKind(t)) {
@@ -244,7 +245,14 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     chosen = hit.piece; lanes = chosen.lanes; speed = Math.round(chosen.speed / 5) * 5; if (!chosen.name || t === 'ban') whole = false; show(); panel();
   };
 
-  view.onDrag = (i, at, done) => {
+  /** Working out a route can take a moment, so while a dot is dragged only the newest place counts. */
+  let pull: [number, Pt] | null = null;
+  view.onDrag = (i, at, done) => { if (done) { pull = null; return move(i, at, true); } if (!pull) requestAnimationFrame(() => { if (pull) { const [j, p] = pull; pull = null; move(j, p, false); } }); pull = [i, at]; };
+  view.bend = (at) => {
+    if (!tool || !isKind(tool) || stops.length < 2) return -1; const i = legs.findIndex((l) => project(l.pts, at).away < 12 / view.scale); if (i < 0) return -1; const p: DrawPt = { p: net.proj.from(at) };
+    stops.splice(i + 1, 0, p); legs.splice(i, 1, leg(stops[i], p), leg(p, stops[i + 2])); sketch(); return i + 1;
+  };
+  const move = (i: number, at: Pt, done: boolean) => {
     if (!tool || !isKind(tool) || !stops[i]) return; stops[i] = snapped(at, tool); ghost = tip = null;
     if (i) legs[i - 1] = leg(stops[i - 1], stops[i]); if (i < stops.length - 1) legs[i] = leg(stops[i], stops[i + 1]); sketch(); if (done) { settle(stops); panel(); }
   };
@@ -261,11 +269,12 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     bubble.className = 'bubble'; bubble.style.transform = x > area.clientWidth - 330 ? `translate(${x - 16}px,${y + 18}px) translateX(-100%)` : `translate(${x + 16}px,${y + 18}px)`;
     bubble.textContent = [p.name ?? '', over ? `${what}, ${over}` : what, p.dir ? 'one-way' : 'two-way', p.closed ? 'closed' : ''].filter(Boolean).join(' · ').replace(/^./, (c) => c.toUpperCase());
   };
+  const bubbleOff = () => { bubble.hidden = true; };
   let waiting = 0, last: [Pt, number, number] | null = null, slow = 0;
   view.onHover = (at, x, y) => {
-    last = at && [at, x, y]; if (!tool && !result && !workers.length) return tellRoad(at, x, y); if (!tool || !isKind(tool) || result || workers.length) return; if (!at) { bubble.hidden = true; if (ghost) { ghost = tip = null; sketch(); } return; }
+    last = at && [at, x, y]; if (!tool && !result && !workers.length) return tellRoad(at, x, y); if (!tool || !isKind(tool) || result || workers.length || stops.length > 1) return bubbleOff(); if (!at) { bubble.hidden = true; if (ghost) { ghost = tip = null; sketch(); } return; }
     if (waiting) return; waiting = window.setTimeout(() => {
-      waiting = 0; if (!last || !tool || !isKind(tool)) return; const [p, px, py] = last, t0 = performance.now(), q = snapped(p, tool); const wide = area.clientWidth, flip = px > wide - 330; bubble.style.transform = flip ? `translate(${px - 16}px,${py + 18}px) translateX(-100%)` : `translate(${px + 16}px,${py + 18}px)`;
+      waiting = 0; if (!last || !tool || !isKind(tool) || stops.length > 1) return; const [p, px, py] = last, t0 = performance.now(), q = snapped(p, tool); const wide = area.clientWidth, flip = px > wide - 330; bubble.style.transform = flip ? `translate(${px - 16}px,${py + 18}px) translateX(-100%)` : `translate(${px + 16}px,${py + 18}px)`;
       if (!stops.length) { bubble.hidden = false; bubble.className = 'bubble'; bubble.textContent = q.on ? `Start at ${net.pieces.find((z) => z.key === q.on)?.name ?? 'this road'}` : 'Start on a road'; tip = null; return; }
       tip = q; ghost = leg(stops[stops.length - 1], q); sketch(); const n = blocked(true).length, long = [...legs, ghost].reduce((s, l) => s + l.length, 0);
       bubble.hidden = false; bubble.className = `bubble ${ghost.wet || n ? 'no' : 'yes'}`; bubble.textContent = `${far(long)} · ${ghost.wet ? `Can't build here: water in the way` : n ? `Can't build here: ${many(n)} in the way` : 'clear way'}`; slow = performance.now() - t0; settleSoon();
@@ -290,8 +299,15 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
 
   const near = [...EXAMPLES].sort((a, b) => +(b.area === map.id) - +(a.area === map.id));
   const ideaCard = (e: Example) => { const first = e.edits[0]; return h('button', { type: 'button', onclick: () => openExample(e) }, glyph(first.type === 'add' ? first.kind : first.type === 'close' && slotKeys.size && e.id.includes('uturn') ? 'nouturn' : first.type), h('b', {}, e.title), h('span', {}, areas.find((a) => a.id === e.area)!.name)); };
+  /** What to do next, right on the map, with the keys that do it. */
+  const steer = () => {
+    guide.hidden = !tool || !isKind(tool) || !!result || workers.length > 0; if (guide.hidden || !tool || !isKind(tool)) return; const key = (k: string) => h('kbd', {}, k), n = stops.length, stuck = blocked().length || wet();
+    const again = () => { const t = tool; stop(); tool = t; panel(); };
+    guide.replaceChildren(...(n === 0 ? [h('span', {}, 'Click a road to start'), button('Done', () => { stop(); panel(); }), key('Esc')] : n === 1 ? [h('span', {}, 'Now click where it should end'), button('Cancel', again), key('Esc')]
+      : [button(blocked().length && !wet() ? `Clear ${many(blocked().length)} and build` : 'Build it', () => { if (wet()) return toast('Water is in the way. Use a bridge instead.'); inWay().forEach((k) => agreed.add(k)); build(); }, { class: 'main' }), stuck ? '' : key('Enter'), button('Cancel', again), key('Esc'), h('span', { class: 'hint' }, 'Drag the road to bend it, or click further to make it longer')]));
+  };
   function panel() {
-    stock(); hear();
+    stock(); hear(); steer();
     view.mode = tool === 'clear' ? 'box' : tool && isKind(tool) ? 'build' : 'move'; view.cursor(tool ? 'crosshair' : ''); undo.toggleAttribute('disabled', !past.length && !stops.length); redo.toggleAttribute('disabled', !future.length); reset.toggleAttribute('disabled', !edits.length && !stops.length);
     if (result) return verdict(result.report);
     if (!tool) {
@@ -306,7 +322,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     const t = tool, cancel = button(tool === 'nouturn' ? 'Done' : 'Cancel', () => { stop(); panel(); }), title = h('h2', {}, NAME[t]), note = (s: string) => h('p', { class: 'soft' }, s);
     if (isKind(t)) {
       const oneEnd = stops.length > 1 && (!stops[0].on || !stops[stops.length - 1].on);
-      box.replaceChildren(title, note(!stops.length ? `Press on a road and drag to where it should go. ${BUILD[t].tip}` : stops.length === 1 ? 'Now click where it should go.' : 'Click again to keep going, or drag a dot to change the route.'), ...facts(t), ...(oneEnd ? [warn('An end is not on a road yet, so it will be a dead end.')] : []),
+      box.replaceChildren(title, note(!stops.length ? `Press on a road and drag to where it should go. ${BUILD[t].tip}` : stops.length === 1 ? 'Now click where it should go.' : 'Ready to build. Drag the road to bend it, or click further to make it longer.'), ...facts(t), ...(oneEnd ? [warn('An end is not on a road yet, so it will be a dead end.')] : []),
         ...(t === 'tunnel' ? [] : [choice([['Find a way', !straight, () => { straight = false; reroute(); sketch(); }], ['Straight line', straight, () => { straight = true; reroute(); sketch(); }]])]),
         ...(t === 'path' ? [] : [h('details', { ...(more ? { open: '' } : {}), ontoggle: (ev: Event) => { more = (ev.target as HTMLDetailsElement).open; } }, h('summary', {}, `Options: ${lanes} lane${lanes > 1 ? 's' : ''}, ${speed} km/h`), stepper(oneway ? 'Lanes' : 'Lanes, both ways', lanes, '', oneway ? 1 : 2, oneway ? 1 : 2, 12, (n) => { lanes = n; reroute(); sketch(); }), stepper('Speed', speed, ' km/h', 10, 20, 100, (n) => (speed = n)),
           choice([['Two-way', !oneway, () => { oneway = false; lanes = Math.max(2, lanes + (lanes % 2)); }], ['One-way, as drawn', oneway, () => (oneway = true)]]), h('p', { class: 'soft' }, 'Who can use it'), allow())]),
@@ -419,7 +435,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const keys = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input,select,textarea,dialog') || (about as HTMLDialogElement).open || workers.length || result) return; const z = (e.ctrlKey || e.metaKey) && e.key.toLowerCase();
     if (z === 'z') { e.preventDefault(); (e.shiftKey ? redo : undo).click(); } else if (z === 'y') { e.preventDefault(); redo.click(); }
-    else if (e.key === 'Escape' && tool) { const t = tool, had = stops.length || chosen; stop(); if (had) tool = t; panel(); }
+    else if (e.key === 'Escape' && tool) { const t = tool, had = stops.length || chosen; stop(); if (had) tool = t; showSlots(); panel(); }
     else if (e.key === 'Enter' && stops.length > 1 && !(e.target as HTMLElement).closest('button')) { if (blocked().length) toast('Buildings are in the way. Clear them first, or try another way.'); else build(); }
   };
   addEventListener('keydown', keys);
