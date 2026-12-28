@@ -5,11 +5,13 @@ import { Protocol } from 'pmtiles';
 import type { DrawPt, Edit, MapData, Pt } from '../sim/types';
 import { classInfo } from '../sim/assumptions';
 import { cutLine, lineLength, project, smooth } from '../sim/geo';
-import type { Network, Piece } from '../sim/network';
+import { buildNetwork, type Network, type Piece } from '../sim/network';
 import type { Scene } from '../sim/compare';
 import { CASE, FILL as ROAD_FILL, FIRST_LABEL, mapStyle, width, CLEAN, CLEAN_CASE, CLEAN_FILL } from './style';
-import type { Car, Deck, DeckLayer } from './deck';
+import type { Block, Car, Deck, DeckLayer, Lamp, Mood, Plant, Span } from './deck';
+import { heightOf, liftAt, lifts, raised, type Lift } from './lift';
 import { tidy, type Home } from './homes';
+import { tilesNear } from './footprints';
 
 gl.setWorkerUrl(workerUrl);
 gl.addProtocol('pmtiles', new Protocol().tile);
@@ -21,7 +23,7 @@ const DECK_FILL: Record<number, string> = { 7: '#e892a2', 5: '#fcd6a4', 4: '#f7f
 type Add = Extract<Edit, { type: 'add' }>;
 /** How the map looks. It never changes a test result. */
 export interface Look { buildings: 'simple' | 'detailed' | 'none'; roads: 'plain' | 'map' | 'lanes' }
-export interface Pin { p: Pt; icon: string; label: string }
+export interface Pin { p: Pt; icon: string; label: string; /** A quieter dot, for something already on the map. */ soft?: boolean }
 type Feature = { type: 'Feature'; properties: Record<string, unknown>; geometry: { type: 'LineString' | 'Point' | 'Polygon'; coordinates: any } };
 const collect = (features: Feature[]) => ({ type: 'FeatureCollection' as const, features }) as any;
 
@@ -36,10 +38,10 @@ export class MapView {
   mode: 'move' | 'build' | 'box' = 'move'; grabs: (p: Pt) => boolean = () => false; private dots: Pt[] = []; private quiet = 0;
 
   /** True while the map is tilted and shown in 3D. */
-  solid = false; private three: Promise<{ layer: DeckLayer; heightOf: typeof import('./deck').heightOf; raised: typeof import('./deck').raised }> | null = null; private kit: Awaited<NonNullable<MapView['three']>> | null = null;
+  solid = false; private three: Promise<{ layer: DeckLayer }> | null = null; private kit: Awaited<NonNullable<MapView['three']>> | null = null;
   private streams: Pt[][] = []; private adds: { e: Add; line: Pt[] }[] = []; private water: { ring: Pt[]; box: number[] }[] = []; private colours = ''; private works = 0; private gone: number[] = []; private look: Look = { buildings: 'simple', roads: 'map' }; private colour = new Map<string, any>();
 
-  constructor(host: HTMLElement, private data: MapData, file: string) {
+  constructor(host: HTMLElement, private data: MapData, private file: string) {
     const [s, w, n, e] = data.bbox, pad = 0.02;
     this.map = new gl.Map({ container: host, style: mapStyle(file), bounds: [w, s, e, n], fitBoundsOptions: { padding: 0 }, maxBounds: [w - pad, s - pad, e + pad, n + pad], maxZoom: 19.5, dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: false });
     this.map.touchZoomRotate.disableRotation(); this.map.addControl(new gl.AttributionControl({ compact: false }), 'bottom-right');
@@ -47,7 +49,7 @@ export class MapView {
     this.over = document.createElement('canvas'); this.over.className = 'vehicles'; host.append(this.over); this.g = this.over.getContext('2d')!;
     this.dragging();
     this.map.on('click', (ev) => { if (performance.now() > this.quiet) this.onTap(this.net.proj.to([ev.lngLat.lng, ev.lngLat.lat])); });
-    this.map.on('render', () => this.vehicles()); this.map.on('moveend', () => this.near());
+    this.map.on('render', () => { this.pace(); this.vehicles(); }); if (location.hostname === 'localhost') Object.assign(window, { __map: this.map }); this.map.on('moveend', () => { this.near(); this.fresh = true; }); this.map.on('idle', () => { if (this.fresh) { this.fresh = false; if (this.solid) this.near(); } });
     this.ready = new Promise((done) => this.map.once('style.load', () => { this.layers(); done(); }));
   }
   private dragging() {
@@ -79,14 +81,14 @@ export class MapView {
   /** Turns the 3D view on or off. The 3D engine is only downloaded the first time. */
   async tilt(on: boolean, look?: Pt[]) {
     this.solid = on; await this.ready; const m = this.map, flat = m.getStyle().layers.map((l) => l.id).filter((id) => /^edits-(high|high-case)$/.test(id));
-    if (look?.length) this.focus(look); else m.easeTo({ pitch: on ? TILT : 0, duration: 900 });
+    if (look?.length) this.focus(look); else m.easeTo({ pitch: on ? TILT : 0, ...(on ? {} : { bearing: 0 }), duration: 900 });
     if (on) {
       if (!m.getLayer('doomed-3d')) m.addLayer({ id: 'doomed-3d', type: 'fill-extrusion', source: 'doomed', paint: { 'fill-extrusion-color': BAD, 'fill-extrusion-height': 9 } }, FIRST_LABEL);
-      this.three ??= import('./deck').then(({ DeckLayer, heightOf, raised }) => { const layer = new DeckLayer(); m.addLayer(layer, FIRST_LABEL); layer.load(new URL('./', location.href.split('#')[0]).href).catch((e) => console.warn('3D vehicles could not be loaded', e)); this.kit = { layer, heightOf, raised }; layer.locate(this.net.proj.from); return this.kit; });
-      await this.three; if (!this.solid) return;
+      this.three ??= import('./deck').then(({ DeckLayer }) => { const layer = new DeckLayer(); m.addLayer(layer, FIRST_LABEL); layer.load(new URL('./', location.href.split('#')[0]).href).catch((e) => console.warn('3D vehicles could not be loaded', e)); this.kit = { layer }; layer.locate(this.net.proj.from); layer.setMood(this.mood); return this.kit; });
+      await Promise.all([this.three, this.survey()]); if (!this.solid) return;
     }
     if (this.kit) m.setLayoutProperty('decks', 'visibility', on ? 'visible' : 'none'); if (m.getLayer('doomed-3d')) m.setLayoutProperty('doomed-3d', 'visibility', on ? 'visible' : 'none'); this.houses();
-    for (const id of flat) m.setLayerZoomRange(id, 0, on ? NEAR : 24); m.setFilter('edits-glow', ['all', ['has', 'part'], ['in', ['get', 'part'], ['literal', ['all', 'changed']]], ...(on ? [['!', ['get', 'high']]] : [])] as any); this.colours = ''; this.raise();
+    for (const id of flat) m.setLayerZoomRange(id, 0, on ? NEAR : 24); m.setFilter('edits-glow', ['all', ['has', 'part'], ['in', ['get', 'part'], ['literal', ['all', 'changed']]], ...(on ? [['!', ['get', 'high']]] : [])] as any); this.colours = ''; this.raise(); this.apart(on); this.names();
   }
   /** Changes how buildings and roads are drawn. */
   async dress(look: Look) {
@@ -98,20 +100,134 @@ export class MapView {
     for (const [id, paint] of Object.entries(CLEAN)) if (m.getLayer(id)) for (const [k, v] of Object.entries(paint)) { const key = `${id} ${k}`; if (!this.first.has(key)) this.first.set(key, m.getPaintProperty(id, k as any)); m.setPaintProperty(id, k as any, (look.roads === 'plain' ? v : this.first.get(key)) as any); }
     m.setLayoutProperty('road-names', 'text-size', ['interpolate', ['linear'], ['zoom'], 12, look.roads === 'plain' ? 11 : 10, 17, look.roads === 'plain' ? 15 : 13]);
     if (!m.getLayer('middle')) m.addLayer({ id: 'middle', type: 'line', source: 'map', 'source-layer': 'roads', minzoom: 15.2, filter: ['all', ['!', ['has', 'oneway']], ['!', ['has', 'wip']], ['!', ['has', 'tunnel']], ['>=', ['get', 'rank'], 2]], paint: { 'line-color': '#8a7a5c', 'line-width': ['interpolate', ['linear'], ['zoom'], 15.2, 0.6, 18, 2], 'line-dasharray': [6, 5] } } as any, 'veil');
-    m.setLayoutProperty('middle', 'visibility', look.roads === 'lanes' ? 'visible' : 'none'); this.colours = ''; this.houses(); this.raise();
+    m.setLayoutProperty('middle', 'visibility', look.roads === 'lanes' ? 'visible' : 'none'); this.colours = ''; this.houses(); this.raise(); this.names();
   }
   /** Paint as the style file has it, kept so the full-colour look can come back. */
   private first = new Map<string, unknown>();
-  private town: Home[] | null = null;
+  private town: Home[] | null = null; private rings: Pt[][] = [];
   /** The simple look: works out the tidy buildings once, then shows them. */
   private settle() {
-    if (this.town || !this.data.buildings.length) return; this.town = tidy(this.data.buildings.map((b) => b.map(this.net.proj.to)));
+    if (this.town || !this.data.buildings.length) return; this.rings = this.data.buildings.map((b) => b.map(this.net.proj.to)); this.town = tidy(this.rings);
     this.put('blocks', this.town.map((h) => ({ type: 'Feature', id: h.id, properties: { small: h.small }, geometry: { type: 'Polygon', coordinates: [[...h.ring, h.ring[0]].map(this.net.proj.from)] } })));
   }
+  /** The time of day, weather and detail of the 3D view. */
+  mood: Mood = { hour: 'day', quality: 'medium', rain: false, hide: [] }; private wet_ = 0;
+  setMood(mood: Mood) { const was = this.mood; this.mood = { ...mood }; this.kit?.layer.setMood(this.mood); this.names(); if (was.quality !== mood.quality || was.hour !== mood.hour || was.hide.join() !== mood.hide.join()) this.near(); cancelAnimationFrame(this.wet_); if (mood.rain && !matchMedia('(prefers-reduced-motion: reduce)').matches) { let last = 0; const fall = (now: number) => { if (now - last > 40 && this.solid) { last = now; this.vehicles(); } this.wet_ = requestAnimationFrame(fall); }; this.wet_ = requestAnimationFrame(fall); } else this.vehicles(); }
+  /** Called once when a playing 3D replay draws too slowly to look smooth. */
+  onSlow: () => void = () => {}; private ticks: number[] = [];
+  private pace() {
+    if (!this.solid || !this.scene || document.hidden) { this.ticks = []; return; } const now = performance.now(); if (this.ticks.length && now - this.ticks[this.ticks.length - 1] > 1500) this.ticks = []; this.ticks.push(now);
+    if (this.ticks.length > 60) { const each = (now - this.ticks[0]) / 60; this.ticks = []; if (each > 55) this.onSlow(); }
+  }
+  turn(by: number) { this.map.easeTo({ bearing: this.map.getBearing() + by, duration: 500 }); }
+  /** Light names on a dark map at night, and the usual ones otherwise. */
+  private names() {
+    const m = this.map, dark = this.solid && this.mood.hour === 'night'; if (!m.getLayer('dusk')) return; for (const id of ['road-names', 'water-names', 'spots', 'districts', 'cities']) m.setLayoutProperty(id, 'visibility', this.mood.hide.includes('names') ? 'none' : 'visible');
+    const [tone, much] = dark ? ['#1a2145', 0.76] : this.mood.hour === 'sunset' ? ['#f0915a', 0.2] : ['#5f7188', 0]; m.setPaintProperty('dusk', 'background-color', tone); m.setPaintProperty('dusk', 'background-opacity', Math.min(0.85, much + (this.mood.rain ? 0.14 : 0))); m.setLayoutProperty('dusk', 'visibility', this.solid && (much > 0 || this.mood.rain) ? 'visible' : 'none');
+    m.setPaintProperty('t1', 'line-opacity', dark ? 0.85 : 0.5);
+    for (const id of ['road-names', 'water-names', 'spots', 'districts', 'cities']) for (const [k, v] of [['text-color', id === 'spots' ? '#c9d4ff' : '#eef1ff'], ['text-halo-color', 'rgba(20,24,56,.9)']] as const) {
+      const key = `night ${id} ${k}`, now = m.getPaintProperty(id, k); if (dark) { if (now !== v) this.first.set(key, now); m.setPaintProperty(id, k, v); } else if (this.first.has(key) && now === v) m.setPaintProperty(id, k, this.first.get(key) as any);
+    }
+  }
+  private lifted = new Map<string, Lift>(); private spans: Span[] = []; private tall = new Map<number, number>(); private known: Promise<void> | null = null; private paved = new Map<string, [number, number, number, number, number][]>();
+  /** Works out bridge heights and reads mapped building heights, once, when 3D is first used. */
+  private survey() {
+    return (this.known ??= (async () => {
+      const base = buildNetwork(this.data).pieces; this.lifted = lifts(base);
+      for (const p of base) { if (p.bridge || p.tunnel || !p.mask) continue; const w = 1.4 + p.lanes * 1.5; for (let i = 1; i < p.line.length; i++) { const [a, b] = [p.line[i - 1], p.line[i]], n = Math.ceil(lineLength([a, b]) / 25) || 1, on = new Set<string>(); for (let k = 0; k <= n; k++) on.add(`${Math.floor((a[0] + ((b[0] - a[0]) * k) / n) / 30)},${Math.floor((a[1] + ((b[1] - a[1]) * k) / n) / 30)}`); for (const k of on) (this.paved.get(k) ?? this.paved.set(k, []).get(k)!).push([a[0], a[1], b[0], b[1], w]); } }
+      this.spans = [...this.lifted.values()].map((lift) => { const { piece: p } = lift, walk = !p.mask && /foot|step|path|cycle|pedes/.test(p.cls); return { lift, walk, half: walk ? 1.7 : 1.2 + p.lanes * 1.65, colour: '', clear: (q: Pt) => !this.onRoad(q, 1) }; });
+      try {
+        const rows: [number, number, number][] = await (await fetch('./data/heights.json')).json(), at = new Map(rows.map(([x, y, h]) => [`${x},${y}`, h])); this.mapped = at;
+        this.data.buildings.forEach((ring, id) => this.height(id, ring));
+      } catch (e) { console.warn('Building heights could not be loaded', e); }
+    })());
+  }
+  private mapped: Map<string, number> | null = null;
+  /** Finds the mapped height of a building by its middle. */
+  private height(id: number, ring: Pt[]) {
+    if (!this.mapped) return; const xs = ring.map((q) => q[0]), ys = ring.map((q) => q[1]), x = Math.round((Math.min(...xs) + Math.max(...xs)) * 5e4), y = Math.round((Math.min(...ys) + Math.max(...ys)) * 5e4);
+    for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const h = this.mapped.get(`${x + i},${y + j}`); if (h) { this.tall.set(id, h); return; } }
+  }
+  /** Whether a spot is on a street at ground level, or within `room` metres of one. */
+  private onRoad(p: Pt, room: number) {
+    const i = Math.floor(p[0] / 30), j = Math.floor(p[1] / 30);
+    for (let x = i - 1; x <= i + 1; x++) for (let y = j - 1; y <= j + 1; y++) for (const [a, b, c, d, w] of this.paved.get(`${x},${y}`) ?? []) { const u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((p[0] - a) * u + (p[1] - b) * v) / (u * u + v * v || 1))); if (Math.hypot(a + u * t - p[0], b + v * t - p[1]) < w + room) return true; }
+    return false;
+  }
+  /** In 3D, flat drawings of the bridges give way to the raised ones. Bridges outside this map's data stay flat. */
+  private apart(on: boolean) {
+    this.map.setLayoutProperty('oneway', 'visibility', on ? 'none' : 'visible'); const m = this.map, [s, w, n, e] = this.data.bbox, area: any = { type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] }, far: any = ['any', ['<', ['zoom'], 15], ['!', ['within', area]], ...(this.data.detail === 'major' ? [['<', ['get', 'rank'], 3]] : [])];
+    for (const id of ['bridge-case', 'bridge']) { if (!this.first.has(`filter ${id}`)) this.first.set(`filter ${id}`, m.getFilter(id)); const own = this.first.get(`filter ${id}`) as any; m.setFilter(id, on ? ['all', own, far] : own); }
+    for (const i of [1, 2, 3]) m.setFilter(`t${i}`, ['all', ['==', ['get', 'level'], i], ...(on ? [['any', ['<', ['zoom'], 15], ['!', ['get', 'up']]]] : [])] as any);
+  }
+  private tone(rank: number) { return this.look.roads === 'plain' ? (rank >= 7 ? '#6f7d90' : rank >= 5 ? '#98a5b3' : '#b1bcc7') : DECK_FILL[Math.max(3, Math.min(7, Math.floor(rank + 0.5)))] ?? '#f9b29c'; }
+  private town3: Map<string, { list: Block[]; at: Pt }> | null = null; private goneKey = '';
+  /** Big buildings, grouped into squares of the map so only the near ones are built. */
+  private group() {
+    const key = this.gone.join(); if (this.town3 && key === this.goneKey) return this.town3; this.goneKey = key; this.town3 = new Map(); const out = new Set(this.gone);
+    for (const h of this.town ?? []) { const high = this.tall.get(h.id); if ((h.small && !(high && high > 11)) || out.has(h.id)) continue; const i = Math.floor(h.x / 500), j = Math.floor(h.y / 500), k = `${i},${j}`, g = this.town3.get(k) ?? this.town3.set(k, { list: [], at: [i * 500, j * 500] }).get(k)!; const n = Math.sin(h.id * 12.9898) * 43758.5453; g.list.push({ id: h.id, ring: this.rings[h.id], high: high ?? 8, seed: n - Math.floor(n) }); }
+    // The name of a square changes when one of its buildings is cleared, so that square is built again.
+    this.town3 = new Map([...this.town3].map(([k, g]) => [`${k}:${g.list.length}`, g])); return this.town3;
+  }
+  /** Parks arrive a moment after the map moves, so trees are placed again once everything has loaded. */
+  private fresh = true;
+  /** The Metro Manila map carries no buildings of its own, so in 3D they are read from the background map around the place being looked at. */
+  private read = new Set<string>(); private taken = new Map<string, number>(); private lost: Pt[][] = [];
+  private async gather(mid: Pt, reach: number) {
+    const { proj } = this.net, jobs = tilesNear(this.file, [proj.from([mid[0] - reach, mid[1] - reach]), proj.from([mid[0] + reach, mid[1] + reach])], 0)?.filter((j) => !this.read.has(j.key)); if (!jobs?.length) return;
+    jobs.forEach((j) => this.read.add(j.key)); let more = false;
+    for (const j of jobs) try {
+      const shapes = (await j.shapes).map((r) => r.map(proj.to)); if (!shapes.length) continue; const first = this.rings.length; shapes.forEach((r, i) => { this.rings.push(r); this.taken.set(`${r[0]}`, first + i); this.height(first + i, r.map(proj.from)); });
+      (this.town ??= []).push(...tidy(shapes).map((h) => ({ ...h, id: h.id + first }))); more = true;
+    } catch (e) { this.read.delete(j.key); console.warn(e); }
+    if (more) { this.town3 = null; this.vanish(); this.near(); }
+  }
+  /** On that map, cleared buildings are found by their outline. */
+  private vanish() { this.gone = this.lost.flatMap((r) => { const k = this.taken.get(`${r[0]}`); return k === undefined ? [] : [k]; }); }
   private near = () => {
-    if (!this.kit) return; const m = this.map, on = this.solid && this.look.buildings === 'simple' && !!this.town && m.getZoom() >= 15; if (!on) { this.kit.layer.homes([], [0, 0]); return; }
-    const c = m.getCenter(), mid = this.net.proj.to([c.lng, c.lat]), out = new Set(this.gone), w = m.getContainer().clientWidth, reach = Math.min(2600, (w / this.metre) * 1.15), list = this.town!.filter((h) => h.small && Math.abs(h.x - mid[0]) < reach && Math.abs(h.y - mid[1]) < reach && !out.has(h.id)); this.kit.layer.locate(this.net.proj.from); this.kit.layer.homes(list, mid);
+    if (!this.kit) return; const m = this.map, { layer } = this.kit, c = m.getCenter(), mid = this.net.proj.to([c.lng, c.lat]), w = m.getContainer().clientWidth, low = this.mood.quality === 'low', high = this.mood.quality === 'high', view = (w / this.metre) * 0.75, shown = this.solid && m.getZoom() >= 14.6;
+    if (shown && !this.data.buildings.length && this.look.buildings === 'simple' && m.getZoom() >= 14.8) void this.gather(mid, low ? 800 : 1300);
+    layer.locate(this.net.proj.from, mid, view * (high ? 1.25 : 1)); const on = shown && this.look.buildings === 'simple' && !!this.town, reach = Math.min(low ? 1300 : 2600, (w / this.metre) * 1.15), close = (x: number, y: number, r = reach) => Math.abs(x - mid[0]) < r && Math.abs(y - mid[1]) < r;
+    if (!on) { layer.homes([]); layer.blocks(new Map()); } else {
+      const out = new Set(this.gone); layer.homes(m.getZoom() < 15 ? [] : this.town!.filter((h) => h.small && close(h.x, h.y) && !out.has(h.id) && !((this.tall.get(h.id) ?? 0) > 11)).map((h) => ({ ...h, high: this.tall.get(h.id) })));
+      layer.blocks(new Map([...this.group()].filter(([, g]) => close(g.at[0] + 250, g.at[1] + 250, Math.max(reach, low ? 1500 : 3200) + 250))));
+    }
+    if (!shown || m.getZoom() < 15) { layer.bridges([], mid, 0, ''); layer.trees([]); layer.lamps([]); return; }
+    for (const s of this.spans) s.colour = s.walk ? '#d8cfc4' : this.tone(classInfo(s.lift.piece.cls).rank); layer.bridges(this.spans, mid, Math.max(900, reach), this.look.roads); this.jams();
+    layer.trees(low || this.mood.hide.includes('trees') ? [] : this.plants(mid, Math.min(high ? 1500 : 900, reach))); layer.lamps((low && this.mood.hour === 'day') || this.mood.hide.includes('lights') ? [] : this.lights(mid, Math.min(high ? 1100 : 750, reach)));
   };
+  /** Trees inside the parks and woods the map shows. Where each one stands is only for looks. */
+  private plants(mid: Pt, reach: number): Plant[] {
+    const { proj } = this.net, seen = new Map<string, Plant>(), luck = (i: number, j: number, k: number) => { const n = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return n - Math.floor(n); };
+    for (const f of this.map.querySourceFeatures('map', { sourceLayer: 'land' })) {
+      const share = ({ park: 0.5, wood: 0.95, green: 0.16 } as Record<string, number>)[f.properties.kind]; if (!share || !/Polygon/.test(f.geometry.type)) continue;
+      for (const poly of (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : (f.geometry as any).coordinates) as Pt[][][]) {
+        const rings = poly.map((r) => r.map(proj.to)), xs = rings[0].map((p) => p[0]), ys = rings[0].map((p) => p[1]), S = 13, lo = (v: number[], c: number) => Math.floor(Math.max(Math.min(...v), c - reach) / S), hi = (v: number[], c: number) => Math.ceil(Math.min(Math.max(...v), c + reach) / S);
+        for (let i = lo(xs, mid[0]); i < hi(xs, mid[0]); i++) for (let j = lo(ys, mid[1]); j < hi(ys, mid[1]); j++) {
+          const k = `${i},${j}`; if (seen.has(k) || luck(i, j, 1) > share) continue; const p: Pt = [(i + 0.15 + luck(i, j, 2) * 0.7) * S, (j + 0.15 + luck(i, j, 3) * 0.7) * S]; let inside = false;
+          for (const r of rings) for (let a = 0, b = r.length - 1; a < r.length; b = a++) if ((r[a][1] > p[1]) !== (r[b][1] > p[1]) && p[0] < ((r[b][0] - r[a][0]) * (p[1] - r[a][1])) / (r[b][1] - r[a][1]) + r[a][0]) inside = !inside;
+          if (inside && !this.onRoad(p, 2.5)) seen.set(k, { x: p[0], y: p[1], size: 6 + luck(i, j, 4) * 6, palm: luck(i, j, 5) > 0.88, seed: luck(i, j, 6) });
+        }
+      }
+    }
+    const d = (t: Plant) => Math.hypot(t.x - mid[0], t.y - mid[1]); return [...seen.values()].sort((a, b) => d(a) - d(b)).slice(0, 6500);
+  }
+  /** Street lights along the bigger roads near `mid`. */
+  private lights(mid: Pt, reach: number): Lamp[] {
+    const out: Lamp[] = [], close = (p: Pt) => Math.abs(p[0] - mid[0]) < reach && Math.abs(p[1] - mid[1]) < reach;
+    for (const p of this.net.pieces) {
+      if (!p.mask || p.tunnel || p.uturn || p.closed || p.isNew || classInfo(p.cls).rank < 2.5 || !(close(p.line[0]) || close(p.line[p.line.length - 1]))) continue; const total = lineLength(p.line), l = this.lifted.get(p.key), half = 2.2 + p.lanes * 1.6;
+      for (let s = Math.min(18, total / 2), k = 0; s < total; s += 42, k++) { const a = cutLine(p.line, Math.max(0, s - 2))[2], b = cutLine(p.line, Math.min(total, s + 2))[2], n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, side = p.dir ? -1 : k % 2 ? 1 : -1, u: Pt = [(-(b[1] - a[1]) / n) * side, ((b[0] - a[0]) / n) * side], q: Pt = [(a[0] + b[0]) / 2 + u[0] * (l ? half - 1.2 : half), (a[1] + b[1]) / 2 + u[1] * (l ? half - 1.2 : half)]; if (!l && this.onRoad(q, 0)) continue; out.push({ x: q[0], y: q[1], z: liftAt(l, q), turn: Math.atan2(-u[1], -u[0]) }); }
+    }
+    const d = (t: Lamp) => Math.hypot(t.x - mid[0], t.y - mid[1]), taken = new Set<string>();
+    return out.filter((l) => { const i = Math.round(l.x / 16), j = Math.round(l.y / 16); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (taken.has(`${i + a},${j + b}`)) return false; taken.add(`${i},${j}`); return true; }).sort((a, b) => d(a) - d(b));
+  }
+  /** Colours the existing bridges by traffic. */
+  private jams() {
+    if (!this.kit || !this.solid) return; const sc = this.scene, out = new Map<string, number>();
+    if (sc) { const L = sc.links.length, bin = Math.min(sc.bins - 1, Math.floor(this.time / 300)); for (let i = 0; i < L; i++) { const p = this.sceneNet!.pieces[sc.links[i].piece], v = sc.level[bin * L + i]; if (p.bridge && !p.isNew && v) out.set(p.key, Math.max(out.get(p.key) ?? 0, v)); } }
+    this.kit.layer.traffic(out);
+  }
   private houses() {
     this.map.setLight({ anchor: 'viewport', color: '#fff', intensity: this.look.buildings === 'simple' ? 0.28 : 0.4, position: [1.15, 210, 30] });
     if (this.look.buildings === 'simple') this.settle(); this.near();
@@ -122,12 +238,12 @@ export class MapView {
       m.addLayer({ id: 'houses', type: 'fill-extrusion', source: 'houses', minzoom: 14.8, paint: { 'fill-extrusion-color': '#ddd5cd', 'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14.8, 0, 15.5, 7], 'fill-extrusion-vertical-gradient': true } }, 'doomed-3d'); this.sweep();
     }
     show('houses', buildings === 'detailed' && this.solid); show('buildings', buildings === 'detailed' || (buildings === 'simple' && !own)); m.setPaintProperty('buildings', 'fill-outline-color', buildings === 'detailed' ? '#bfb1a5' : '#e3dcd3'); m.setPaintProperty('buildings', 'fill-color', buildings === 'detailed' ? '#d9d0c9' : '#e3dcd3');
-    show('blocks', buildings === 'simple'); show('blocks-3d', buildings === 'simple' && this.solid);
+    show('blocks', buildings === 'simple');
   }
   /** Cleared buildings disappear from the 3D view too. */
   private sweep() {
     const left: any = ['!', ['in', ['id'], ['literal', this.gone]]]; if (this.map.getLayer('houses')) this.map.setFilter('houses', this.gone.length ? left : null);
-    if (this.map.getLayer('blocks')) { this.map.setFilter('blocks', this.gone.length ? left : null); this.map.setFilter('blocks-3d', ['all', ['!', ['get', 'small']], left]); } this.near();
+    if (this.map.getLayer('blocks')) { this.map.setFilter('blocks', this.gone.length ? left : null); } this.near();
   }
   /** Whether a line crosses a river or canal. */
   wet(line: Pt[]) { return line.some((p, i) => this.overWater(p) || (i > 0 && this.overWater([(p[0] + line[i - 1][0]) / 2, (p[1] + line[i - 1][1]) / 2]))); }
@@ -135,12 +251,13 @@ export class MapView {
     if (p[0] < b[0] || p[1] < b[1] || p[0] > b[2] || p[1] > b[3]) return false; let inside = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if ((ring[i][1] > p[1]) !== (ring[j][1] > p[1]) && p[0] < ((ring[j][0] - ring[i][0]) * (p[1] - ring[i][1])) / (ring[j][1] - ring[i][1]) + ring[i][0]) inside = !inside; return inside;
   });
-  private ends(e: Add): [boolean, boolean] { const on = (d: DrawPt) => !!(d.on && (this.base.get(d.on)?.bridge || this.adds.some((q) => d.on!.startsWith(`n${q.e.id}:`) && q.e.kind === 'skyway'))); return [on(e.pts[0]), on(e.pts[e.pts.length - 1])]; }
+  /** Heights of the two roads a new one joins. */
+  private ends(e: Add): [number, number] { const on = (d: DrawPt) => { if (!d.on) return 0; const p = this.net.proj.to(d.p), q = /^n\d/.test(d.on) ? this.adds.find((k) => d.on!.startsWith(`n${k.e.id}`) && k.e.id !== e.id && raised(k.e.kind)) : null; return q ? heightOf(q.e.kind, lineLength(q.line), [0, 0])(project(q.line, p).along) : liftAt(this.lifted.get(d.on), p); }; return [on(e.pts[0]), on(e.pts[e.pts.length - 1])]; }
   /** Builds the raised roads in 3D, coloured by traffic when a result is shown. */
   private raise() {
-    if (!this.solid || !this.kit) return; const { layer, raised } = this.kit, sc = this.scene, worst = new Map<number, number>();
+    if (!this.solid || !this.kit) return; const { layer } = this.kit, sc = this.scene, worst = new Map<number, number>();
     if (sc) { const L = sc.links.length, bin = Math.min(sc.bins - 1, Math.floor(this.time / 300)); for (let i = 0; i < L; i++) { const w = -this.sceneNet!.pieces[sc.links[i].piece].way; if (w > 0) worst.set(Math.floor(w), Math.max(worst.get(Math.floor(w)) ?? 0, sc.level[bin * L + i])); } }
-    const list: Deck[] = this.adds.filter((q) => raised(q.e.kind)).map(({ e, line }) => ({ id: e.id, kind: e.kind, line, lanes: e.lanes, high: this.ends(e), wet: this.overWater, colour: LEVEL[worst.get(e.id) ?? 0] || (e.kind === 'path' ? '#f3b1a8' : this.look.roads === 'plain' ? (this.rank(e) >= 7 ? '#5d6b7e' : this.rank(e) >= 5 ? '#98a5b3' : '#b1bcc7') : DECK_FILL[this.rank(e)]) }));
+    const list: Deck[] = this.adds.filter((q) => raised(q.e.kind)).map(({ e, line }) => ({ id: e.id, kind: e.kind, line, lanes: e.lanes, ends: this.ends(e), wet: this.overWater, colour: LEVEL[worst.get(e.id) ?? 0] || (e.kind === 'path' ? '#f3b1a8' : this.tone(this.rank(e))) }));
     const key = JSON.stringify(list.map((d) => [d.id, d.kind, d.line[0], d.line.length, d.line[d.line.length - 1], d.lanes, d.colour])); if (key === this.colours) return; this.colours = key; layer.set(list, this.net.proj.from);
   }
   /** Plays the building works for one new road: piers, then the deck from both ends, then the arch. */
@@ -154,8 +271,8 @@ export class MapView {
   }
   private fixed: Feature[] = [];
   cursor(c: string) { this.map.getCanvas().style.cursor = c; }
-  remove() { cancelAnimationFrame(this.works); this.pins.forEach((p) => p.remove()); this.map.remove(); }
-  redraw() { this.traffic(); this.raise(); this.vehicles(); if (this.kit && this.solid && this.scene) this.map.triggerRepaint(); }
+  remove() { cancelAnimationFrame(this.works); cancelAnimationFrame(this.wet_); this.pins.forEach((p) => p.remove()); this.map.remove(); }
+  redraw() { this.traffic(); this.raise(); this.jams(); this.vehicles(); if (this.kit && this.solid && this.scene) this.map.triggerRepaint(); }
   private get metre() { const c = this.map.getCenter(); return (512 * 2 ** this.map.getZoom()) / (40075016 * Math.cos((c.lat * Math.PI) / 180)); }
 
   private layers() {
@@ -165,6 +282,8 @@ export class MapView {
     m.addLayer({ id: 'cleared', type: 'fill', source: 'cleared', paint: { 'fill-color': '#e9e2d3', 'fill-outline-color': '#e9e2d3' } }, 'tunnel-case');
     m.addLayer({ id: 'cleared-edge', type: 'line', source: 'cleared', minzoom: 14.5, paint: { 'line-color': '#b9a98c', 'line-width': 1, 'line-dasharray': [2, 2] } }, 'tunnel-case');
     m.addLayer({ id: 'doomed', type: 'fill', source: 'doomed', paint: { 'fill-color': '#d02b2b', 'fill-opacity': 0.75, 'fill-outline-color': '#7d1712' } }, FIRST_LABEL);
+    // Evening and night colours sit above the map and below the traffic, so traffic stays easy to read.
+    m.addLayer({ id: 'dusk', type: 'background', layout: { visibility: 'none' }, paint: { 'background-color': '#1a2145', 'background-opacity': 0 } }, FIRST_LABEL);
     const line = (id: string, source: string, filter: any, paint: any, layout: any = {}) => m.addLayer({ id, type: 'line', source, ...(filter ? { filter } : {}), layout: { 'line-cap': 'round', 'line-join': 'round', ...layout }, paint } as any, FIRST_LABEL);
     const off: any = ['interpolate', ['linear'], ['zoom'], 11, 0, 13, ['*', ['get', 'side'], 1.8], 16, ['*', ['get', 'side'], 5]];
     // Slow is dashed and jammed is thick, so colour is never the only sign.
@@ -225,14 +344,16 @@ export class MapView {
   }
   /** Buildings in the way (red), and ground already cleared. Both in metres. */
   doomed(shapes: Pt[][]) { this.fill('doomed', shapes); }
-  cleared(ids: number[], shapes: Pt[][]) { if (ids.length === this.gone.length && ids.every((k, i) => k === this.gone[i])) return; this.gone = ids; this.sweep(); this.fill('cleared', shapes); }
+  cleared(ids: number[], shapes: Pt[][]) { if (!this.data.buildings.length) { this.lost = shapes; this.vanish(); this.near(); this.fill('cleared', shapes); return; } if (ids.length === this.gone.length && ids.every((k, i) => k === this.gone[i])) return; this.gone = ids; this.sweep(); this.fill('cleared', shapes); }
   private fill(id: string, shapes: Pt[][]) { this.put(id, shapes.map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...s, s[0]].map(this.net.proj.from)] } }))); }
+  /** Pixels for each metre. */
+  get scale() { return this.metre; }
   get zoom() { return this.map.getZoom(); }
   zoomTo(p: Pt) { this.map.easeTo({ center: this.net.proj.from(p), zoom: 14.6, duration: 500 }); }
   alerts(pts: Pt[]) { this.put('alerts', pts.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: this.net.proj.from(p) } }))); }
   setPins(list: Pin[]) {
     this.pins.forEach((p) => p.remove());
-    this.pins = list.map((q) => { const e = document.createElement('div'); e.className = 'pin'; e.innerHTML = q.icon; e.setAttribute('role', 'img'); e.setAttribute('aria-label', q.label); return new gl.Marker({ element: e }).setLngLat(q.p).addTo(this.map); });
+    this.pins = list.map((q) => { const e = document.createElement('div'); e.className = q.soft ? 'pin soft-pin' : 'pin'; e.innerHTML = q.icon; e.setAttribute('role', 'img'); e.setAttribute('aria-label', q.label); return new gl.Marker({ element: e }).setLngLat(q.p).addTo(this.map); });
   }
   focus(pts: Pt[], bottom = 40) {
     if (!pts.length) return; const b = new gl.LngLatBounds(); pts.forEach((p) => b.extend(this.net.proj.from(p))); this.map.fitBounds(b, { padding: { top: 90, left: 50, right: 50, bottom }, maxZoom: 16.6, pitch: this.solid ? TILT : 0, duration: 900 });
@@ -255,31 +376,36 @@ export class MapView {
     const sc = this.scene; if (!sc) return;
     const L = sc.links.length, bin = Math.min(sc.bins - 1, Math.floor(this.time / 300)), key = `${bin}`; if (key === this.shown) return; this.shown = key;
     const out: Feature[] = [];
-    for (let i = 0; i < L; i++) { const level = sc.level[bin * L + i]; if (!level) continue; const l = sc.links[i], p = this.sceneNet!.pieces[l.piece]; out.push(this.line(p, { level, side: p.dir ? 0 : 1 }, l.back)); }
+    for (let i = 0; i < L; i++) { const level = sc.level[bin * L + i]; if (!level) continue; const l = sc.links[i], p = this.sceneNet!.pieces[l.piece]; out.push(this.line(p, { level, side: p.dir ? 0 : 1, up: p.bridge && !p.isNew }, l.back)); }
     this.put('traffic', out);
   }
   private vehicles() {
     const c = this.over, r = this.map.getContainer(), d = Math.min(2, devicePixelRatio || 1), w = r.clientWidth, h = r.clientHeight, g = this.g;
     if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); const sc = this.scene; if (!sc) { this.kit?.layer.cars([], [0, 0]); return; }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); const sc = this.scene; if (this.mood.rain && this.solid) this.rain(w, h, d); if (!sc) { this.kit?.layer.cars([]); return; }
     const net = this.sceneNet!, k = this.metre, near = k > 0.95, t = this.time, lean = (this.map.getPitch() * Math.PI) / 180, squash = Math.cos(lean), kit = this.solid && this.map.getZoom() >= NEAR ? this.kit : null;
-    const lifts = new Map(kit ? this.adds.filter((q) => kit.raised(q.e.kind)).map((q) => [q.e.id, { line: q.line, up: kit.heightOf(q.e.kind, lineLength(q.line), this.ends(q.e)) }]) : []);
+    const mine = new Map(kit ? this.adds.filter((q) => raised(q.e.kind)).map((q) => [q.e.id, { line: q.line, up: heightOf(q.e.kind, lineLength(q.line), this.ends(q.e)) }]) : []);
+    const high = !!kit && this.map.getZoom() >= 15, rise = (p: Piece, q: Pt) => { const up = p.way < 0 ? mine.get(-p.way) : undefined; return up ? up.up(project(up.line, q).along) : high ? liftAt(this.lifted.get(p.key), q) : 0; };
     const full = !!kit && this.map.getZoom() >= 15.4, cars: Car[] = [], size = Math.min(2.8, Math.max(1.4, 2.4 / k));
     sc.moving.forEach((m, i) => {
       const at = m.at, last = at.length - 1; if (!at[last] || t < at[0] || t >= at[last]) return;
       let lo = 0, hi = last; while (hi - lo > 1) { const q = (lo + hi) >> 1; if (at[q] <= t) lo = q; else hi = q; }
       const l = sc.links[m.path[lo]], p = net.pieces[l.piece], len = this.lens.get(p) ?? lineLength(p.line), s = Math.max(0, Math.min(1, (t - at[lo]) / Math.max(1, at[lo + 1] - at[lo]))) * len, along = l.back ? len - s : s;
       const a = this.map.project(net.proj.from(cutLine(p.line, Math.max(0, along - 1.5))[2])); if (a.x < -30 || a.y < -30 || a.x > w + 30 || a.y > h + 30) return;
-      const b = this.map.project(net.proj.from(cutLine(p.line, Math.min(len, along + 1.5))[2])), ang = Math.atan2((b.y - a.y) / squash, b.x - a.x) + (l.back ? Math.PI : 0), up = p.way < 0 ? lifts.get(-p.way) : undefined, x = (a.x + b.x) / 2, y = (a.y + b.y) / 2 - (up ? up.up(project(up.line, cutLine(p.line, along)[2]).along) * k * Math.sin(lean) : 0);
+      const b = this.map.project(net.proj.from(cutLine(p.line, Math.min(len, along + 1.5))[2])), ang = Math.atan2((b.y - a.y) / squash, b.x - a.x) + (l.back ? Math.PI : 0), x = (a.x + b.x) / 2, y = (a.y + b.y) / 2 - rise(p, cutLine(p.line, along)[2]) * k * Math.sin(lean);
       if (full) {
         const [q, r] = [cutLine(p.line, Math.max(0, along - 1.5))[2], cutLine(p.line, Math.min(len, along + 1.5))[2]], turn = Math.atan2(r[1] - q[1], r[0] - q[0]) + (l.back ? Math.PI : 0), n = Math.max(1, Math.round(p.dir ? p.lanes : p.lanes / 2)), off = (p.dir ? ((i % n) - (n - 1) / 2) * 3 : 1.6 + (i % n) * 3) * Math.min(1.3, size);
-        cars.push({ model: m.v === 0 ? (i % 9 === 0 ? 3 : i % 3) : 3 + m.v, x: (q[0] + r[0]) / 2 + Math.sin(turn) * off, y: (q[1] + r[1]) / 2 - Math.cos(turn) * off, z: up ? up.up(project(up.line, cutLine(p.line, along)[2]).along) : 0, turn, size }); return;
+        cars.push({ model: m.v === 0 ? (i % 9 === 0 ? 3 : i % 3) : 3 + m.v, x: (q[0] + r[0]) / 2 + Math.sin(turn) * off, y: (q[1] + r[1]) / 2 - Math.cos(turn) * off, z: rise(p, cutLine(p.line, along)[2]), turn, size }); return;
       }
       if (!near) { g.setTransform(d, 0, 0, d, 0, 0); g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fillStyle = m.v === 1 ? '#c98a00' : '#1f2d3a'; g.fill(); g.lineWidth = 0.8; g.strokeStyle = '#fff'; g.stroke(); return; }
       const lanes = Math.max(1, Math.round(p.dir ? p.lanes : p.lanes / 2)), side = p.dir ? ((i % lanes) - (lanes - 1) / 2) * 3 : 1.6 + (i % lanes) * 3, z = Math.max(1, 1.9 / k) * k * d;
       g.setTransform(d, 0, 0, d, 0, 0); g.translate(x - Math.sin(ang) * side * k, y + Math.cos(ang) * side * k * squash); g.scale(1, squash); g.rotate(ang); g.scale(z / d, z / d); this.vehicle(m.v, i);
     });
-    const mid = this.map.getCenter(); if (kit || this.kit) this.kit!.layer.cars(cars, net.proj.to([mid.lng, mid.lat]));
+    this.kit?.layer.cars(cars);
+  }
+  private rain(w: number, h: number, d: number) {
+    const g = this.g, t = performance.now() / 1000; g.setTransform(d, 0, 0, d, 0, 0); g.strokeStyle = this.mood.hour === 'day' ? 'rgba(70,96,128,.34)' : 'rgba(205,218,255,.36)'; g.lineWidth = 1.1; g.beginPath();
+    for (let i = 0; i < 240; i++) { const a = (i * 0.61803) % 1, b = (i * 0.75487) % 1, fast = 1.5 + ((i * 0.317) % 1), y = ((b + t * fast) % 1) * (h + 60) - 30, x = ((a + t * 0.05) % 1) * (w + 60) - y * 0.12, l = 9 + fast * 7; g.moveTo(x, y); g.lineTo(x - l * 0.12, y + l); } g.stroke();
   }
   /** Simple top-down vehicles, facing right, in metres. */
   private vehicle(v: number, i: number) {

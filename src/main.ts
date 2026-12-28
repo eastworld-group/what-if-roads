@@ -9,7 +9,9 @@ import { Land, boxOf, type Leg } from './land';
 import { summarise, type Day, type Report, type Result } from './sim/compare';
 import { decodeIdea, encodeIdea } from './share';
 import { EXAMPLES, type Example } from './examples';
+import { openings, turnsOff } from './turns';
 import { MapView, type Look, type Pin } from './ui/mapview';
+import type { Extra, Mood } from './ui/deck';
 import { ICON } from './ui/icons';
 import { tilesNear } from './ui/footprints';
 
@@ -25,9 +27,9 @@ const glyph = (name: keyof typeof ICON) => { const s = h('span', { class: 'ico',
 const iconButton = (name: keyof typeof ICON, label: string, go: () => void) => h('button', { type: 'button', class: 'round', 'aria-label': label, title: label, onclick: go }, glyph(name));
 const LABEL: Record<string, string> = { car: 'Private cars', jeepney: 'Jeepneys', bus: 'Buses', truck: 'Trucks', tricycle: 'Tricycles', motorcycle: 'Motorcycles' };
 
-type Tool = Kind | 'uturn' | 'light' | 'block' | 'close' | 'oneway' | 'lanes' | 'speed' | 'limit' | 'ban' | 'nolight' | 'clear';
-const NAME: Record<Tool, string> = { road: 'Road', bridge: 'Bridge', tunnel: 'Tunnel', skyway: 'Skyway', ramp: 'Ramp', path: 'Walk + bike bridge', uturn: 'U-turn slot', light: 'Traffic light', block: 'Block a spot', close: 'Block a road', oneway: 'One-way', lanes: 'Lanes', speed: 'Speed limit', limit: 'Limit vehicles', ban: 'Ban a turn', nolight: 'Remove light', clear: 'Clear buildings' };
-const GROUPS: [string, Tool[]][] = [['Build', ['road', 'bridge', 'tunnel', 'skyway', 'ramp', 'path', 'uturn', 'light']], ['Change', ['clear', 'block', 'close', 'oneway', 'lanes', 'speed', 'limit', 'ban', 'nolight']]];
+type Tool = Kind | 'uturn' | 'light' | 'block' | 'close' | 'oneway' | 'lanes' | 'speed' | 'limit' | 'ban' | 'nolight' | 'clear' | 'nouturn' | 'moveuturn';
+const NAME: Record<Tool, string> = { road: 'Road', bridge: 'Bridge', tunnel: 'Tunnel', skyway: 'Skyway', ramp: 'Ramp', path: 'Walk + bike bridge', uturn: 'U-turn slot', light: 'Traffic light', block: 'Block a spot', close: 'Block a road', oneway: 'One-way', lanes: 'Lanes', speed: 'Speed limit', limit: 'Limit vehicles', ban: 'Ban a turn', nolight: 'Remove light', clear: 'Clear buildings', nouturn: 'Remove U-turn', moveuturn: 'Move U-turn' };
+const GROUPS: [string, Tool[]][] = [['Build', ['road', 'bridge', 'tunnel', 'skyway', 'ramp', 'path', 'uturn', 'light']], ['Change', ['clear', 'block', 'close', 'oneway', 'lanes', 'speed', 'limit', 'ban', 'nouturn', 'moveuturn', 'nolight']]];
 const BUILD: Record<Kind, { lanes: number; speed: number; oneway: boolean; tip: string }> = {
   road: { lanes: 2, speed: 40, oneway: false, tip: 'It makes a junction with every street-level road it crosses.' }, bridge: { lanes: 2, speed: 50, oneway: false, tip: 'It passes over other roads and joins only at its two ends.' },
   tunnel: { lanes: 4, speed: 60, oneway: false, tip: 'It passes under everything and joins only at its two ends.' }, skyway: { lanes: 4, speed: 80, oneway: false, tip: 'It passes over everything. Use the Ramp tool to connect it along the way.' },
@@ -38,7 +40,7 @@ const compass = (a: Pt, b: Pt) => ['east', 'north-east', 'north', 'north-west', 
 const slot = h('main', { class: 'sandbox' }), picker = h('select', { 'aria-label': 'Go to an area', onchange: () => open((picker as HTMLSelectElement).value) }, ...areas.map((a) => h('option', { value: a.id }, a.name))) as HTMLSelectElement;
 const about = h('dialog', { class: 'about', 'aria-labelledby': 'about-title' }, h('h2', { id: 'about-title' }, 'About What If Roads'),
   h('p', {}, 'Free to use, with no sign-up and no ads. Change the roads, run the same trips before and after, and see what might happen. Results are estimates from a simple model, not a traffic study.'),
-  h('h3', {}, 'Made with open data and open-source tools'), h('ul', {}, ...['Roads, buildings, parks and names: © OpenStreetMap contributors (ODbL), prepared by Overture Maps Foundation', 'Map colours: OpenStreetMap Carto (CC0)', 'Where people live: Meta and CIESIN High Resolution Settlement Layer (CC BY 4.0)', 'Where businesses are: Overture Places, counted per map square', 'Map engine: MapLibre GL and PMTiles (BSD)', 'Map tiles: Tippecanoe (BSD)', '3D cars: KayKit City Builder Bits by Kay Lousberg (CC0)', '3D bridges: three.js (MIT). Building heights in the 3D view are not real', 'Icons: Lucide (ISC). Lettering: Noto Sans (OFL)'].map((t) => h('li', {}, t))),
+  h('h3', {}, 'Made with open data and open-source tools'), h('ul', {}, ...['Roads, buildings, parks and names: © OpenStreetMap contributors (ODbL), prepared by Overture Maps Foundation', 'Map colours: OpenStreetMap Carto (CC0)', 'Where people live: Meta and CIESIN High Resolution Settlement Layer (CC BY 4.0)', 'Where businesses are: Overture Places, counted per map square', 'Map engine: MapLibre GL and PMTiles (BSD)', 'Map tiles: Tippecanoe (BSD)', '3D cars: KayKit City Builder Bits by Kay Lousberg (CC0). Jeepney, tricycle, bus, truck, motorcycle and trees: made for this site', '3D view: three.js (MIT). Building heights are real where OpenStreetMap has them; the rest are drawn low. Bridge heights, trees, street lights and lit windows are only for looks', 'Icons: Lucide (ISC). Lettering: Noto Sans (OFL)'].map((t) => h('li', {}, t))),
   button('Close', () => (about as HTMLDialogElement).close(), { class: 'main' }));
 let current: { close(): void; share(): void; load(e: Example): void; tell(words: string): void } | null = null;
 app.append(h('header', { class: 'site' }, h('strong', {}, 'What If Roads'), picker, h('span', { class: 'gap' }), button('About', () => (about as HTMLDialogElement).showModal(), { class: 'plain about-open' }), button('Share', () => current?.share())), slot, about);
@@ -63,6 +65,14 @@ async function open(id: string, edits: Edit[] = [], mapDate?: string | null, not
   } catch (e) { console.error(e); slot.replaceChildren(h('p', { class: 'loading', role: 'alert' }, `The roads of ${area.name} could not be loaded. Check your connection and reload the page.`)); }
 }
 
+/** Things in the 3D view that anyone can switch off. */
+const EXTRAS: [Extra, string][] = [['trees', 'Trees'], ['lights', 'Street lights'], ['shadows', 'Shadows'], ['names', 'Names']];
+/** A safe first choice of 3D detail for this computer. */
+function startQuality(): Mood['quality'] {
+  const n = navigator as Navigator & { deviceMemory?: number }; if ((n.hardwareConcurrency ?? 8) < 4 || (n.deviceMemory ?? 8) < 4 || matchMedia('(pointer: coarse)').matches) return 'low';
+  try { const g = document.createElement('canvas').getContext('webgl')!, x = g.getExtension('WEBGL_debug_renderer_info'), name = String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); g.getExtension('WEBGL_lose_context')?.loseContext(); if (/swiftshader|llvmpipe|software|basic render/i.test(name)) return 'low'; } catch { return 'low'; } return 'medium';
+}
+
 function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: string) {
   let net: Network = buildNetwork(map, edits); const baseNet = buildNetwork(map), baseFlow = buildFlow(baseNet), stale = !!mapDate && mapDate !== map.osmTimestamp;
   let past: Edit[][] = [], future: Edit[][] = [], tool: Tool | null = null, stops: DrawPt[] = [], legs: Leg[] = [], tip: DrawPt | null = null, ghost: Leg | null = null, straight = false, lanes = 2, speed = 40, mask = ALL_VEHICLES, oneway = false, whole = false, chosen: Piece | null = null, cut = 0, busy = 0.45, dir: 1 | -1 = 1;
@@ -81,20 +91,28 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const redo = iconButton('redo', 'Redo', () => { const p = future.pop(); if (p) { past.push(edits); edits = p; changed(); } });
   const reset = iconButton('trash', 'Reset: remove all changes', () => { if (edits.length || stops.length) { if (edits.length) past.push(edits); future = []; edits = []; stop(); changed(); toast('All changes removed. Undo brings them back.'); } });
   /** How the map looks is remembered for the next visit. `tilt` stays unset until someone chooses, so new bridges may open in 3D by themselves. */
-  const look: Look & { tilt?: boolean } = { buildings: 'simple', roads: 'plain' }; try { const s = JSON.parse(localStorage.getItem('look') ?? '{}'); if (['simple', 'detailed', 'none'].includes(s.buildings)) look.buildings = s.buildings; if (['plain', 'map', 'lanes'].includes(s.roads)) look.roads = s.roads; if (typeof s.tilt === 'boolean') look.tilt = s.tilt; } catch { /* storage is off */ }
+  const look: Look & { tilt?: boolean; hour: Mood['hour']; rain: boolean; hide: Extra[]; quality?: Mood['quality'] } = { buildings: 'simple', roads: 'plain', hour: 'day', rain: false, hide: [] }; try { const s = JSON.parse(localStorage.getItem('look') ?? '{}'); if (['simple', 'detailed', 'none'].includes(s.buildings)) look.buildings = s.buildings; if (['plain', 'map', 'lanes'].includes(s.roads)) look.roads = s.roads; if (typeof s.tilt === 'boolean') look.tilt = s.tilt; if (['day', 'sunset', 'night'].includes(s.hour)) look.hour = s.hour; if (['low', 'medium', 'high'].includes(s.quality)) look.quality = s.quality; look.rain = s.rain === true; if (Array.isArray(s.hide)) look.hide = EXTRAS.map((e) => e[0]).filter((e) => s.hide.includes(e)); } catch { /* storage is off */ }
   const keep = () => { try { localStorage.setItem('look', JSON.stringify(look)); } catch { /* storage is off */ } };
+  /** Medium suits most computers. Weak ones start on Low, and anyone can choose. */
+  let level: Mood['quality'] = look.quality ?? startQuality(); const mood = (): Mood => ({ hour: look.hour, rain: look.rain, quality: level, hide: look.hide });
   const tilt = (on: boolean) => { look.tilt = on; keep(); void view.tilt(on); press(); };
-  const solid = button('3D', () => tilt(!view.solid), { class: 'round', 'aria-label': '3D view', title: '3D view', 'aria-pressed': false }), press = () => { solid.setAttribute('aria-pressed', String(view.solid)); looks(); };
+  const solid = button('3D', () => tilt(!view.solid), { class: 'round', 'aria-label': '3D view', title: '3D view', 'aria-pressed': false }), press = () => { solid.setAttribute('aria-pressed', String(view.solid)); left.hidden = right.hidden = !view.solid; looks(); };
+  const left = iconButton('turnleft', 'Turn the view left', () => view.turn(-45)), right = iconButton('turnright', 'Turn the view right', () => view.turn(45)); left.hidden = right.hidden = true;
   const card = h('div', { class: 'looks', role: 'group', 'aria-label': 'How the map looks', hidden: true }), eye = iconButton('eye', 'View options', () => { card.hidden = !card.hidden; eye.setAttribute('aria-expanded', String(!card.hidden)); looks(); }); eye.setAttribute('aria-expanded', 'false');
   const looks = () => {
     if (card.hidden) return; const row = (name: string, items: [string, boolean, () => void][]) => h('div', { class: 'looks-row' }, h('b', {}, name), h('div', { class: 'seg' }, ...items.map(([n, on, go], i) => button(n, () => { go(); looks(); card.querySelectorAll<HTMLElement>(`[data-row="${name}"]`)[i]?.focus(); }, { 'aria-pressed': on, 'data-row': name }))));
     const wear = (part: Partial<Look>) => () => { Object.assign(look, part); keep(); void view.dress(look); };
+    const air = (part: Partial<typeof look>) => () => { Object.assign(look, part); if (part.quality) level = part.quality; keep(); view.setMood(mood()); if (!view.solid) tilt(true); };
     card.replaceChildren(row('Map', [['Flat', !view.solid, () => tilt(false)], ['3D', view.solid, () => tilt(true)]]),
+      row('Time', [['Day', look.hour === 'day', air({ hour: 'day' })], ['Sunset', look.hour === 'sunset', air({ hour: 'sunset' })], ['Night', look.hour === 'night', air({ hour: 'night' })]]),
+      row('Weather', [['Clear', !look.rain, air({ rain: false })], ['Rain', look.rain, air({ rain: true })]]),
+      row('3D detail', [['Low', level === 'low', air({ quality: 'low' })], ['Medium', level === 'medium', air({ quality: 'medium' })], ['High', level === 'high', air({ quality: 'high' })]]),
+      h('div', { class: 'looks-row' }, h('b', {}, 'Show'), h('div', { class: 'row' }, ...EXTRAS.map(([e, n], i) => button(n, () => { look.hide = look.hide.includes(e) ? look.hide.filter((x) => x !== e) : [...look.hide, e]; keep(); view.setMood(mood()); looks(); card.querySelectorAll<HTMLElement>('.extra')[i]?.focus(); }, { class: 'chip extra', 'aria-pressed': !look.hide.includes(e) })))),
       row('Buildings', [['Simple', look.buildings === 'simple', wear({ buildings: 'simple' })], ['Detailed', look.buildings === 'detailed', wear({ buildings: 'detailed' })], ['Hidden', look.buildings === 'none', wear({ buildings: 'none' })]]),
       row('Style', [['Clean', look.roads === 'plain', wear({ roads: 'plain' })], ['Colours', look.roads === 'map', wear({ roads: 'map' })], ['Lane lines', look.roads === 'lanes', wear({ roads: 'lanes' })]]),
       h('div', { class: 'looks-row' }, h('b', {}, 'Kinds of road'), h('div', { class: `kinds ${look.roads === 'plain' ? 'clean' : ''}` }, ...[['k7', 'Expressway'], ['k5', 'Main road'], ['k3', 'Street'], ['kb', 'Bridge or flyover'], ['kt', 'Tunnel'], ['kp', 'Walking path']].map(([c, n]) => h('span', {}, h('i', { class: c }), n)))));
   };
-  const area = h('div', { class: 'map', role: 'region', 'aria-label': `Map of ${map.name}` }, host, h('div', { class: 'side' }, undo, redo, reset, solid, eye), card, key, clockText, bubble);
+  const area = h('div', { class: 'map', role: 'region', 'aria-label': `Map of ${map.name}` }, host, h('div', { class: 'side' }, undo, redo, reset, solid, left, right, eye), card, key, clockText, bubble);
   slot.replaceChildren(area, box);
   const file = map.id === 'nuvali' ? 'nuvali' : 'metro-manila', view = new MapView(host, map, file);
   let ground: Land | null = null; const loaded = new Set<string>();
@@ -119,7 +137,8 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const nextId = () => Math.max(0, ...edits.map((e) => e.id), ...past.flat().map((e) => e.id), ...future.flat().map((e) => e.id)) + 1;
   const link = () => `${location.origin}${location.pathname}#i=${encodeIdea({ area: map.id, map: map.osmTimestamp, edits })}`;
   const roadName = (t: string) => (t.startsWith('in:') ? `every street ${t.length > 3 ? `in ${t.slice(3)}` : 'on this map'}` : t.startsWith('road:') ? `all of ${t.slice(5)}` : t.startsWith('n') ? 'your new road' : baseNet.pieces.find((p) => p.key === t)?.name ?? 'unnamed road');
-  const describe = (e: Edit) => (e.type === 'add' ? `New ${NAME[e.kind].toLowerCase()}` : e.type === 'light' ? (e.on ? 'New traffic light' : 'Traffic light removed') : e.type === 'uturn' ? 'U-turn slot' : e.type === 'block' ? 'Spot blocked' : e.type === 'clear' ? 'Buildings cleared' : e.type === 'ban' ? `No turn: ${roadName(e.from)} to ${roadName(e.to)}`
+  const slotKeys = new Map(openings(baseNet).map((o) => [o.piece.key, o.road]));
+  const describe = (e: Edit) => (e.type === 'close' && slotKeys.has(e.target) ? `U-turn on ${slotKeys.get(e.target)} removed` : e.type === 'add' ? `New ${NAME[e.kind].toLowerCase()}` : e.type === 'light' ? (e.on ? 'New traffic light' : 'Traffic light removed') : e.type === 'uturn' ? 'U-turn slot' : e.type === 'block' ? 'Spot blocked' : e.type === 'clear' ? 'Buildings cleared' : e.type === 'ban' ? `No turn: ${roadName(e.from)} to ${roadName(e.to)}`
     : `${{ close: 'Blocked', oneway: 'One-way', lanes: 'Lanes', speed: 'Speed limit', limit: 'Vehicles limited' }[e.type]}: ${roadName(e.target)}`);
 
   const wasDir = new Map(baseNet.pieces.map((p) => [p.key, p.dir])), turned = () => net.pieces.filter((p) => !p.isNew && p.dir !== (wasDir.get(p.key) ?? 0)).map((p) => p.key);
@@ -137,18 +156,22 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     typed = words; const r = ask(words, net, nextId()); missed = r.missed; if (!r.edits.length) return panel();
     past.push(edits); future = []; stop(); edits = [...edits, ...r.edits].slice(-200); story = null; changed(); arrive(); test();
   };
+  const pins = (): Pin[] => edits.flatMap((e): Pin[] => {
+
+      if (e.type === 'uturn' || e.type === 'block' || e.type === 'light') return [{ p: e.at.p, icon: ICON[e.type === 'light' ? (e.on ? 'light' : 'nolight') : e.type], label: describe(e) }];
+      if (e.type === 'ban') { const a = net.pieces.find((p) => p.key === e.from), b = net.pieces.find((p) => p.key === e.to), n = a && b && [a.a, a.b].find((q) => q === b.a || q === b.b); return n ? [{ p: net.proj.from(net.xy[n]), icon: ICON.ban, label: describe(e) }] : []; }
+      return [];
+  });
   function changed() {
     result = null; cancelAnimationFrame(frame); view.setScene(null, null); key.hidden = clockText.hidden = true; net = buildNetwork(map, edits);
     const touched = new Set(edits.flatMap((e) => ('target' in e && e.type !== 'close' ? (e.target.startsWith('in:') ? turned() : e.target.startsWith('road:') ? net.pieces.filter((p) => p.name === e.target.slice(5)).map((p) => p.key) : [e.target]) : [])));
     view.setNet(net, touched, edits); chosen = null; view.pick([]);
-    view.setPins(edits.flatMap((e): Pin[] => {
-      if (e.type === 'uturn' || e.type === 'block' || e.type === 'light') return [{ p: e.at.p, icon: ICON[e.type === 'light' ? (e.on ? 'light' : 'nolight') : e.type], label: describe(e) }];
-      if (e.type === 'ban') { const a = net.pieces.find((p) => p.key === e.from), b = net.pieces.find((p) => p.key === e.to), n = a && b && [a.a, a.b].find((q) => q === b.a || q === b.b); return n ? [{ p: net.proj.from(net.xy[n]), icon: ICON.ban, label: describe(e) }] : []; }
-      return [];
-    }));
+    view.setPins(pins());
     const lost = edits.length ? cutOff(baseFlow, buildFlow(net)) : []; cut = lost.length; void clearLand(); view.alerts(lost.map((n) => net.xy[n] as Pt));
     history.replaceState(null, '', edits.length ? link() : `${location.pathname}#a=${map.id}`); panel();
   }
+  /** Several changes that belong together, so one Undo takes them all back. */
+  const commitAll = (list: Edit[]) => { past.push(edits); future = []; edits = [...edits, ...list].slice(-200); stop(); changed(); };
   const commit = (e: Edit) => { past.push(edits); future = []; edits = [...edits, e]; const again = tool && (isKind(tool) || tool === 'clear') ? tool : null; stop(); tool = again; changed();
     if (e.type === 'add') { const at = e.pts.map((d) => net.proj.to(d.p)); if (HIGH.has(e.kind) && (look.tilt ?? true)) { void view.tilt(true, at).then(() => view.construct(e)); press(); } else { view.focus(at); view.construct(e); } } };
   const HIGH = new Set<Kind>(['bridge', 'skyway', 'ramp', 'path']);
@@ -168,11 +191,14 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   /** What a new road may join at this point. */
   const joinAt = (at: Pt, t: Kind) => view.hit(at, (p) => (t === 'path' ? p.walk : p.mask > 0 && !p.uturn) && !p.closed && !((t === 'road' || t === 'path') && (p.bridge || p.tunnel) && project(p.line, at).along > 12 && project([...p.line].reverse(), at).along > 12));
   const snapped = (at: Pt, t: Kind): DrawPt => { const q = joinAt(at, t); return q ? { p: net.proj.from(q.at), on: q.piece.key } : { p: net.proj.from(at) }; };
-  function stop() { tool = null; stops = []; legs = []; ghost = tip = null; chosen = null; bubble.hidden = true; if (agreed.size) { agreed = new Set(); view.cleared(gone, gone.map((k) => land().shapes[k])); } view.sketch([]); view.pick([]); view.doomed([]); }
+  function stop() { if (tool === 'nouturn' || tool === 'moveuturn') view.setPins(pins()); tool = null; stops = []; legs = []; ghost = tip = null; chosen = null; bubble.hidden = true; if (agreed.size) { agreed = new Set(); view.cleared(gone, gone.map((k) => land().shapes[k])); } view.sketch([]); view.pick([]); view.doomed([]); }
   const sameRoad = () => net.pieces.filter((p) => p.name === chosen!.name && p.mask > 0);
   const show = () => view.pick(!chosen ? [] : whole && chosen.name ? sameRoad() : net.pieces.filter((p) => p.key === chosen!.key));
-  const start = (t: Tool) => { prepare(); stop(); tool = t; whole = false; dir = 1; mask = t === 'limit' ? bit('car') : t === 'skyway' ? ALL_VEHICLES & ~bit('tricycle') : ALL_VEHICLES; if (isKind(t)) { ({ lanes, speed, oneway } = BUILD[t]); setTimeout(land); } panel(); };
+  const start = (t: Tool) => { prepare(); stop(); tool = t; whole = false; dir = 1; mask = t === 'limit' ? bit('car') : t === 'skyway' ? ALL_VEHICLES & ~bit('tricycle') : ALL_VEHICLES; if (isKind(t)) { ({ lanes, speed, oneway } = BUILD[t]); setTimeout(land); } showSlots(); if (t === 'nouturn' || t === 'moveuturn') { const all = slots(); if (!all.length) toast('No U-turn openings are mapped here.'); else if (view.zoom < 13.5) view.zoomTo(all.sort((a, b) => Math.hypot(...a.at) - Math.hypot(...b.at))[0].at); } panel(); };
 
+  /** U-turn openings already on the map, shown as dots while someone removes or moves one. */
+  const slots = () => openings(net).map((o) => ({ ...o, at: project(o.piece.line, o.piece.line[o.piece.line.length >> 1]).at }));
+  const showSlots = () => { if (tool === 'nouturn' || (tool === 'moveuturn' && !chosen)) view.setPins([...pins(), ...slots().map((s): Pin => ({ p: net.proj.from(s.at), icon: ICON.uturn, label: `U-turn on ${s.road}`, soft: true }))]); else view.setPins(pins()); };
   view.onTap = (at) => {
     if (!tool || result || workers.length) return;
     const t = tool;
@@ -181,9 +207,14 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       const next = snapped(at, t), last = stops[stops.length - 1]; if (last && Math.hypot(...(net.proj.to(last.p).map((v, i) => v - net.proj.to(next.p)[i]) as Pt)) < 8) return;
       if (last) legs.push(leg(last, next)); stops.push(next); ghost = tip = null; sketch(); settle(stops.slice(-2)); return panel();
     }
+    if (t === 'nouturn' || (t === 'moveuturn' && !chosen)) {
+      const near = slots().map((s) => ({ ...s, d: Math.hypot(s.at[0] - at[0], s.at[1] - at[1]) })).sort((a, b) => a.d - b.d)[0]; if (!near) return toast('No U-turn openings are mapped here.'); if (near.d > Math.max(40, 45 / view.scale)) return toast('Click one of the U-turn dots.');
+      if (t === 'nouturn') { commitAll([{ id: nextId(), type: 'close', target: near.piece.key }]); toast(`U-turn on ${near.road} removed.`); return start('nouturn'); } chosen = near.piece; view.pick([near.piece]); showSlots(); return panel();
+    }
     const hit = view.hit(at, (p) => p.mask > 0 && !p.uturn);
     if (!hit) return toast(map.detail === 'major' ? 'Click a main road. To change small streets, choose a close-up area at the top.' : 'Click closer to a road, or zoom in first.');
     const spot = { p: net.proj.from(hit.at), on: hit.piece.key };
+    if (t === 'moveuturn') { const id = nextId(); return commitAll([{ id, type: 'close', target: chosen!.key }, { id: id + 1, type: 'uturn', at: spot }]); }
     if (t === 'uturn' || t === 'block') return commit({ id: nextId(), type: t, at: spot });
     if (t === 'light' || t === 'nolight') return commit({ id: nextId(), type: 'light', on: t === 'light', at: spot });
     if (t === 'ban' && chosen) {
@@ -264,14 +295,15 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       return;
     }
     if (t === 'clear') return void box.replaceChildren(title, note('Drag a box over the buildings to clear. Roads stay. In real life, the people living there would need new homes first.'), gone.length ? note(`${many(gone.length)} cleared so far.`) : '', h('div', { class: 'go two' }, button('Done', () => { stop(); panel(); }), button('Test it', test, { class: 'main', disabled: !edits.length })));
-    if (!chosen) return void box.replaceChildren(title, note({ uturn: 'Click the road where drivers may turn back.', light: 'Click the junction or crossing that needs a traffic light.', nolight: 'Click the traffic light to remove.', block: 'Click the exact spot to block. On a divided road this blocks only the side you tap.', ban: 'Click the road drivers are coming from.' }[t as string] ?? 'Click the road to change.'), cancel);
-    if (t === 'ban') return void box.replaceChildren(title, note(`From ${chosen.name ?? 'this road'}. Now click the road they may not turn into.`), cancel);
+    if (t === 'moveuturn' && chosen) return void box.replaceChildren(title, note('Now click the road where the U-turn should go.'), cancel);
+    if (!chosen) return void box.replaceChildren(title, note({ nouturn: 'Click a U-turn dot to close it. Drivers will turn somewhere else.', moveuturn: 'Click the U-turn dot you want to move.', uturn: 'Click the road where drivers may turn back.', light: 'Click the junction or crossing that needs a traffic light.', nolight: 'Click the traffic light to remove.', block: 'Click the exact spot to block. On a divided road this blocks only the side you tap.', ban: 'Click the road drivers are coming from.' }[t as string] ?? 'Click the road to change.'), cancel);
+    if (t === 'ban') return void box.replaceChildren(title, note(`From ${chosen.name ?? 'this road'}. Now click the road they may not turn into, or ban every turn on one side.`), chosen.name ? choice([['This section', !whole, () => { whole = false; show(); }], [`All of ${chosen.name}`, whole, () => { whole = true; show(); }]]) : '', h('div', { class: 'row fill' }, ...(['left', 'right'] as const).map((side) => button(`No ${side} turns`, () => { const list = turnsOff(net, whole && chosen!.name ? sameRoad() : net.pieces.filter((p) => p.key === chosen!.key), side), id = nextId(); if (!list.length) return toast(`There is no ${side} turn here to ban.`); if (list.length > 60) toast(`That is ${list.length} turns, so the first 60 are banned.`); commitAll(list.slice(0, 60).map(([from, to], i): Edit => ({ id: id + i, type: 'ban', from, to }))); }))), cancel);
     const body: Child[] = [];
     if (t === 'oneway') {
       let a: Pt, b: Pt; if (whole && chosen.name) { const r = alongRoad(sameRoad()); a = r.start; b = r.end; } else { a = chosen.line[0]; b = chosen.line[chosen.line.length - 1]; }
       body.push(choice([[`Towards ${compass(a, b)}`, dir === 1, () => (dir = 1)], [`Towards ${compass(b, a)}`, dir === -1, () => (dir = -1)]]));
     }
-    if (t === 'lanes') body.push(stepper(chosen.dir ? 'Lanes on each side' : 'Lanes, both ways', lanes, '', 1, 1, 16, (n) => (lanes = n)));
+    if (t === 'lanes') body.push(button('Make it one lane each way', () => { lanes = chosen!.dir ? 1 : 2; panel(); }), stepper(chosen.dir ? 'Lanes on each side' : 'Lanes, both ways', lanes, '', 1, 1, 16, (n) => (lanes = n)));
     if (t === 'speed') body.push(stepper('Speed limit', speed, ' km/h', 5, 10, 100, (n) => (speed = n)));
     if (t === 'limit') body.push(note('Allowed vehicles:'), allow());
     const apply = () => { const base = { id: nextId(), target: whole && chosen!.name ? `road:${chosen!.name}` : chosen!.key }; commit(t === 'oneway' ? { ...base, type: t, dir } : t === 'lanes' ? { ...base, type: t, lanes } : t === 'speed' ? { ...base, type: t, speed } : t === 'limit' ? { ...base, type: t, mask } : { ...base, type: 'close' }); };
@@ -319,6 +351,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       h('div', { class: r.verdict }, h('p', { class: 'big' }, title), h('p', { class: 'soft' }, range)), h('div', { class: 'pair' }, h('div', {}, 'Before', h('b', {}, mins(r.before))), h('div', {}, 'After', h('b', {}, mins(r.after)))),
       ...(r.users ? [h('p', { class: 'users' }, h('b', {}, `About ${(Math.round(r.users.count / 10) * 10).toLocaleString()} vehicles an hour would use it.`), ` Their trip goes from ${mins(r.users.before)} to ${mins(r.users.after)}.`)] : []),
       h('p', {}, `Of all trips on this map, ${few(r.faster)} get clearly faster and ${few(r.slower)} get clearly slower.`), ...(!r.settled ? [h('p', { class: 'warn' }, `Travel times did not fully settle after ${r.rounds} rounds, so ${steady ? 'trust the direction, not the exact number' : 'do not rely on this result'}. Drivers could still save ${(Math.max(r.gapBefore, r.gapAfter) * 100).toFixed(0)}% by switching routes.`)] : []),
+      ...(Math.abs(r.change) > 40 ? [h('p', { class: 'warn' }, 'This is an unusually big change. It often means one junction jams and the queue spreads, partly because drivers cannot leave this map to go around. Trust the direction, not the size.')] : []),
       ...(r.unfinished > 0.02 ? [h('p', { class: 'warn' }, `${few(r.unfinished)} of trips were still stuck when the test ended, so the real delay is higher than shown.`)] : []), ...[...new Set(r.warnings)].map((w) => h('p', { class: 'warn' }, w)), ...(r.blocked && r.verdict !== 'blocked' ? [h('p', { class: 'warn' }, `Some trips can no longer be made (${few(r.blocked)}).`)] : []),
       ...(edits.some((e) => e.type === 'add' && e.kind === 'path') ? r.walk : []).map((w) => h('p', {}, w.before === null ? `Walking across the new link takes ${mins(w.after)}. There was no mapped walking route before.` : `Walking between its two ends: ${mins(w.before)} before, ${mins(w.after)} after.`)), ...(r.switched ? [h('p', {}, `About ${r.switched} short trips switch to walking or cycling.`)] : []),
       ...(planned() ? [h('p', {}, planned())] : []), ...(gone.length ? [h('p', { class: 'warn' }, `The price: ${many(gone.length)} cleared to make room.`)] : []),
@@ -327,6 +360,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       ...(r.roads.length ? [h('details', {}, h('summary', {}, 'Roads that change most'), h('ul', {}, ...r.roads.map((q) => h('li', {}, `${q.name}: ${Math.abs(q.hours).toFixed(0)} vehicle-hours ${q.hours < 0 ? 'less' : 'more'} waiting`))))] : []),
       h('details', {}, h('summary', {}, 'How far to trust this'), h('ul', {}, ...['This is a simple estimate, not a traffic study. Use it to compare ideas, not to predict exact minutes.', 'The roads are from OpenStreetMap. The trips are estimated from road sizes and buildings, not from real traffic counts.', 'Where the map has no lane count or speed limit, a typical value for that kind of road is used.', 'Jeepneys and buses pick quick main roads here. Real ones follow fixed routes.', 'It ignores cost, land, flooding, parking, loading stops and new trips a road may attract.', `It tested ${r.trips.toLocaleString()} trips over ${r.tests} days, using the same trips before and after.`].map((t) => h('li', {}, t)))));
   }
+  view.setMood(mood()); view.onSlow = () => { if (level === 'low' || look.quality) return; level = level === 'high' ? 'medium' : 'low'; view.setMood(mood()); looks(); toast(`3D detail is now ${level === 'low' ? 'Low' : 'Medium'}, so the replay stays smooth. Change it under the eye button.`); };
   changed();
   void view.dress(look); if (look.tilt && !edits.length) { void view.tilt(true); press(); }
  const spots = () => { const pts = net.pieces.filter((p) => p.isNew || p.closed).flatMap((p) => p.line); if (pts.length) return pts; const at = edits.flatMap((e) => ('at' in e ? [net.proj.to(e.at.p)] : [])); if (at.length) return at; const keys = new Set(turned()); return net.pieces.filter((p) => keys.has(p.key) || edits.some((e) => 'target' in e && (e.target === p.key || (!!p.name && e.target === `road:${p.name}`)))).flatMap((p) => p.line); }, focus = () => view.focus(spots());

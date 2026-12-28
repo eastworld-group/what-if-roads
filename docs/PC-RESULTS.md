@@ -16,10 +16,10 @@ Windows 10, RTX 3070 with 8 GB, graphics driver 560.94. This PC has no winget, s
 
 | Tool | Version | Licence | Where |
 |---|---|---|---|
-| Git for Windows | 2.56.1.2 | GPL-2.0 | `C:\Users\Jeck\Tools\Git` |
-| Node.js | 26.15.1 LTS | MIT | `C:\Users\Jeck\Tools\node` |
-| Blender | 5.2.6 LTS | GPL | `C:\Users\Jeck\Tools\blender` |
-| Playwright with Chromium | 1.66.1 | Apache-2.0 | `C:\Users\Jeck\Tools\playwright` |
+| Git for Windows | 2.56.1.2 | GPL-2.0 | `%USERPROFILE%\Tools\Git` |
+| Node.js | 26.15.1 LTS | MIT | `%USERPROFILE%\Tools\node` |
+| Blender | 5.2.6 LTS | GPL | `%USERPROFILE%\Tools\blender` |
+| Playwright with Chromium | 1.66.1 | Apache-2.0 | `%USERPROFILE%\Tools\playwright` |
 | gltf-validator (checks model files) | 2.0.0-dev.3.10 | Apache-2.0 | same folder |
 
 ## 2 and 3. Models

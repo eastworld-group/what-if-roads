@@ -40,7 +40,7 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 ## Next steps
 1. **Phase 1, building and look:** 3D for existing bridges, check cars on raised bridges, and the better look below.
 2. **Phase 2, bottlenecks:** remove and move U-turns, easy "one lane" and "no right turn", Balintawak Cloverleaf and Walter Mart examples, a tunnel from Balintawak to QC Circle. EDSA U-turn openings near Balintawak: `1055616890000:0` and `1055616891000:0`.
-3. **Phase 3, realism:** real lane counts, compare EDSA with MMDA counts, let local governments add their own traffic counts, all of EDSA one-way with U-turn slots, a faster Metro Manila map.
+3. **Phase 3, realism:** real lane counts from open data (no requests to MMDA or any LGU), all of EDSA one-way with U-turn slots, a faster Metro Manila map.
 4. **Phase 4, sharing:** a short replay showing the percent saved.
 5. **Phase 5:** full detail for all of Metro Manila, then mobile, then decide on other places.
 
