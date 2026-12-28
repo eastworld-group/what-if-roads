@@ -21,4 +21,6 @@ The cloud session builds the site: all the code in `src/`, the tests and the exa
 5. **Speed and look check.** Open the site from the latest `main` in Chrome on the 3070. For Low, Medium and High, in Makati with 3D on and a test replay playing, note frames per second, anything that looks wrong, and take screenshots at 1920x1080. Then repeat Low with Chrome's hardware acceleration turned off. Write plain numbers in `docs/PC-RESULTS.md`. Never guess a number.
 6. **MMDA traffic counts.** Look for the yearly traffic counts (AADT) for EDSA and C-5 on foi.gov.ph. Record the link, the year, the terms of use and the figures in `docs/PC-RESULTS.md`. Do not add the files themselves if the terms are unclear.
 
+When these are done, continue with `docs/PC-PHASES.md`.
+
 Not needed: TripoSR, TRELLIS, MOSS or CUDA. The traffic test runs on the processor.
