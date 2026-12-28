@@ -82,6 +82,7 @@ async function request(words: string, hasEdits: boolean): Promise<string | null>
 async function goTo(at: Pt) { if (!current?.see(at)) { await open(spotAt(at)); current?.see(at); } }
 
 async function open(id: string, edits: Edit[] = [], mapDate?: string | null, notice?: string) {
+  slot.classList.remove('greeting'); // leaving the welcome screen for another place must bring the buttons back
   if (spotBox(id)) {
     current?.close(); current = null; pickSpot(id); slot.replaceChildren(h('p', { class: 'loading', role: 'status' }, 'Loading every street here…')); const mine = id;
     try { const map = await loadSpot(id); if (picker.value === mine) current = sandbox(map, edits, mapDate, notice); } catch (e) { console.error(e); if (picker.value === mine) slot.replaceChildren(h('p', { class: 'loading', role: 'alert' }, 'These streets could not be loaded. Check your connection and reload the page.')); } return;
