@@ -34,6 +34,9 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Going underground** (`src/ui/dive.ts`, `pit` in `src/ui/deck.ts`): tunnels and underpasses, new ones and the real ones OpenStreetMap marks as below the street, have an open way down with walls and a dark mouth. Cars drive down and disappear. The hole is cut with the stencil buffer. Depth (5.6 m) and slope are only for looks. A new tunnel must be under before the first street it passes, and buildings standing on its two ramps must be cleared.
 - **Trains** (`src/ui/rails.ts`, `public/data/rails.json`, made by `scripts/build_rails.py`): real tracks from OpenStreetMap, raised or underground where it says so. Trains run on LRT-1, LRT-2 and MRT-3, evenly spaced and only for looks. MRT-7 has tracks but no trains until it opens (last reported target: second quarter of 2027). They can be switched off under the eye button.
 - **Jeepneys that stop:** 735 real routes, 335 of them jeepneys, from OpenStreetMap (`public/data/routes.json`, `scripts/build_routes.py`, `src/routes.ts`). Only routes that volunteers have mapped are there. Stopping jeepneys take part of the kerb lane (`kerbLoss`, from the US Highway Capacity Manual's bus-blockage rule). Ten jeepneys an hour for each route is a guess.
+- **City game** (`src/game.ts`, the game part of `src/main.ts`): 2027 to 2031, a budget, people's support, four goals and a final mark. Traffic grows 3% a year. It can be played on `PLAYABLE` maps only, where goals were checked. Prices and support are made up. The game is kept in this browser.
+- **First steps:** a small guide for newcomers, gone once they have tested an idea.
+- **People** on the pavements (`pavements`, `strollers` in `src/ui/mapview.ts`), only for looks, not on Low detail.
 - **Rules:** number coding (lift it, or odd-even), loading bays, and longer green for one road.
 - **Sun:** its real direction over Manila for the chosen time, from SunCalc (BSD). By day it is kept high, so the city stays white.
 - **Level of service:** clicking a road shows a letter from A to F and how much of its room is used.
@@ -60,7 +63,7 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Style:** an architect's model: white buildings with their real outlines, flat roofs, quiet map colours. The owner does not want a cute look.
 - **Look:** a first screen over live 3D Makati, a floating panel, a tool dock along the bottom, and Overpass lettering.
 - **Results:** Before and After replay, a verdict from three test days, share links, a short video made in the browser, and sounds (off until turned on).
-- 65 automatic checks pass.
+- 69 automatic checks pass.
 
 ## Results so far
 All from 28 December 2026, after jeepneys were made to stop. Evening rush, one test day. Earlier numbers no longer apply.

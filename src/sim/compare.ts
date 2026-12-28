@@ -12,7 +12,7 @@ export interface Moving { v: number; path: Int32Array; at: Float32Array }
 export interface Scene { level: Uint8Array; bins: number; links: { piece: number; back: boolean }[]; moving: Moving[]; /** How many real vehicles each drawn one stands for. */ each: number; /** Vehicles that used each link in the busy hour. */ cars: Float32Array; /** Average speed in km/h on each link, by time slice. */ speed: Uint8Array }
 export interface Report {
   verdict: 'better' | 'worse' | 'same' | 'unsure' | 'blocked'; change: number; low: number; high: number;
-  before: number; after: number; faster: number; slower: number; blocked: number; switched: number; /** Private cars an hour that number coding keeps at home (above zero) or lets back on the road (below zero). */ coded: number;
+  before: number; after: number; faster: number; slower: number; blocked: number; switched: number; /** Private cars an hour that number coding keeps at home (above zero) or lets back on the road (below zero). */ coded: number; /** Hours all people together save in the test hour. Below zero, they lose them. */ saved: number;
   byVehicle: { v: number; before: number; after: number; n: number }[];
   roads: { name: string; hours: number }[]; walk: WalkLink[];
   settled: boolean; gapBefore: number; gapAfter: number; rounds: number; unfinished: number; squeezed: number;
@@ -40,7 +40,7 @@ const roadHours = (net: Network, f: Flow, a: Assignment, sign: number, into: Map
     if (name) into.set(name, (into.get(name) ?? 0) + (sign * Math.max(0, a.spent[i] - a.count[i] * (f.free[i] + f.delay[i]))) / 3600);
   });
 
-interface Sums { users: number; ub: number; ua: number; b: number; a: number; w: number; faster: number; slower: number; n: number; all: number; blocked: number; switched: number; coded: number; unfinished: number; squeezed: number }
+interface Sums { users: number; ub: number; ua: number; b: number; a: number; w: number; faster: number; slower: number; n: number; all: number; blocked: number; switched: number; coded: number; saved: number; unfinished: number; squeezed: number }
 /** One test day. Plain data, so it can be sent back from a worker. */
 export interface Day { index: number; sum: Sums; by: { v: number; before: number; after: number; n: number }[]; hours: [string, number][]; settled: boolean; gapBefore: number; gapAfter: number; rounds: number;
   walk: Report['walk']; warnings: string[]; cutOff: [number, number][]; scenes?: Pick<Result, 'before' | 'after'> }
@@ -103,7 +103,7 @@ export function* trial(map: MapData, edits: Edit[], o: DayOptions, progress: (sh
   for (;;) { const r = run.next(); if (r.done) { b = r.value; break; } const now = r.value.out.tripTime, lost = trips.map((_, i) => where[i] >= 0 && Number.isNaN(now[where[i]]) && !Number.isNaN(usual.tripTime[i])), n = lost.filter(Boolean).length; yield live ? { round: r.value.k, gap: r.value.gap, before: n || home.size ? minutes(trips, usual.tripTime.map((t, i) => (lost[i] || home.has(i) ? NaN : t))) : normal, after: minutes(riders.slice(0, compared), now), blocked: n / trips.length, scene: rec1 && scene(f1, { ...r.value.out, paths: r.value.paths }, riders, weight) } : null; }
   const a = today.after(b.rounds, tell(2, 'checking against today'));
   const fresh = f1.links.map((l) => net1.pieces[l.piece].isNew && net1.pieces[l.piece].mask > 0);
-  const sum: Sums = { users: 0, ub: 0, ua: 0, b: 0, a: 0, w: 0, faster: 0, slower: 0, n: 0, all: 0, blocked: 0, switched: shift.size * weight, coded: (home.size - extra.length) * weight, unfinished: (a.unfinished + b.unfinished) / (2 * trips.length), squeezed: a.squeezed + b.squeezed };
+  const sum: Sums = { users: 0, ub: 0, ua: 0, b: 0, a: 0, w: 0, faster: 0, slower: 0, n: 0, all: 0, blocked: 0, switched: shift.size * weight, coded: (home.size - extra.length) * weight, saved: 0, unfinished: (a.unfinished + b.unfinished) / (2 * trips.length), squeezed: a.squeezed + b.squeezed };
   trips.forEach((t, i) => {
     const x = a.tripTime[i]; if (Number.isNaN(x)) return;
     if (home.has(i)) return;
@@ -115,7 +115,7 @@ export function* trial(map: MapData, edits: Edit[], o: DayOptions, progress: (sh
     if (y < x - 60 && y < x * 0.95) sum.faster++; else if (y > x + 60 && y > x * 1.05) sum.slower++;
     by[t.vehicle].before += x; by[t.vehicle].after += y; by[t.vehicle].n++;
   });
-  roadHours(net0, f0, a, -1, hours); roadHours(net1, f1, b, 1, hours);
+  sum.saved = ((sum.b - sum.a) * weight) / 3600; roadHours(net0, f0, a, -1, hours); roadHours(net1, f1, b, 1, hours);
   return { index: o.index, sum, by, hours: [...hours], settled: a.settled && b.settled, gapBefore: a.gap, gapAfter: b.gap, rounds: usual.rounds + b.rounds,
     walk: newWalk ? linkEnds(net0, net1, map.zones) : [], warnings: net1.warnings, cutOff: cutOff(f0, f1).slice(0, 200).map((n) => net1.xy[n] as [number, number]),
     scenes: record && { before: scene(f0, a, trips, weight), after: scene(f1, b, riders, weight) } };
@@ -130,7 +130,7 @@ export function summarise(days: Day[]): Result {
   const by = days[0].by.map((q, v) => days.reduce((t, d) => ({ v, before: t.before + d.by[v].before, after: t.after + d.by[v].after, n: t.n + d.by[v].n }), { ...q, before: 0, after: 0, n: 0 }));
   return { ...days.find((d) => d.scenes)!.scenes!, report: {
     verdict, change, low, high, before: total('b') / total('w') / 60, after: total('a') / total('w') / 60, faster: total('faster') / total('n'), slower: total('slower') / total('n'), blocked,
-    switched: Math.round(total('switched') / n), coded: Math.round(total('coded') / n), byVehicle: by.filter((q) => q.n > 20).map((q) => ({ ...q, before: q.before / q.n / 60, after: q.after / q.n / 60 })),
+    switched: Math.round(total('switched') / n), coded: Math.round(total('coded') / n), saved: total('saved') / n, byVehicle: by.filter((q) => q.n > 20).map((q) => ({ ...q, before: q.before / q.n / 60, after: q.after / q.n / 60 })),
     roads: [...hours].map(([name, h]) => ({ name, hours: h })).filter((q) => Math.abs(q.hours) >= 1).sort((p, q) => Math.abs(q.hours) - Math.abs(p.hours)).slice(0, 6),
     walk: days[0].walk, settled, gapBefore: Math.max(...days.map((d) => d.gapBefore)), gapAfter: Math.max(...days.map((d) => d.gapAfter)), rounds: Math.max(...days.map((d) => d.rounds)),
     users: total('users') ? { count: Math.round(total('users') / n / HOURS), before: total('ub') / total('users') / 60, after: total('ua') / total('users') / 60 } : null,

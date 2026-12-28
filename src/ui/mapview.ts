@@ -246,6 +246,16 @@ export class MapView {
     return out;
   }
   /** Raised train stations at their real places, instead of the plain block. */
+  /** Pavements near the middle of the view, for people to walk on. How many walk there is only for looks: more on busy streets, fewer late at night. */
+  private walks: { p: Piece; long: number; side: number; n: number }[] = [];
+  private pavements(mid: Pt) {
+    this.walks = []; if (!this.solid || this.mood.quality === 'low' || this.mood.hide.includes('people') || this.map.getZoom() < 16.6) return; let all = 0; const near = this.boxes.filter(({ p, box }) => p.walk && p.mask && !p.bridge && !p.tunnel && !p.uturn && !p.closed && !p.far && !this.sunk.has(p.key) && box[0] < mid[0] + 260 && box[2] > mid[0] - 260 && box[1] < mid[1] + 260 && box[3] > mid[1] - 260);
+    for (const { p } of near) { const long = lineLength(p.line), r = classInfo(p.cls).rank, share = (r >= 5.5 ? 0.6 : r >= 3 ? 2 : 1) * (this.mood.hour === 'night' ? 0.35 : 1); if (long < 15) continue; for (const side of p.dir ? [1] : [-1, 1]) { const luck = Math.abs(Math.sin(p.line[0][0] * 7.3 + side)) , n = Math.min(12, Math.floor((long / 34) * share + luck)); if (n && all < 650) { this.walks.push({ p, long, side, n }); all += n; } } }
+  }
+  private strollers(w: number) {
+    const t = performance.now() / 1000, out: { x: number; y: number; turn: number; tint: number }[] = []; if (this.walks.length && this.map.getZoom() >= 16.6 && w) this.walks.forEach(({ p, long, side, n }, k) => { const off = this.half(p) + 1.3; for (let i = 0; i < n; i++) { const seed = Math.abs(Math.sin(k * 12.9898 + i * 78.233) * 43758.5453) % 1, way = seed > 0.5 ? 1 : -1, s = (((seed * long * 7 + way * t * (0.9 + seed * 0.6)) % long) + long) % long, a = cutLine(p.line, Math.max(0, s - 1))[2], b = cutLine(p.line, Math.min(long, s + 1))[2], turn = Math.atan2(b[1] - a[1], b[0] - a[0]), q: Pt = [(a[0] + b[0]) / 2 + Math.sin(turn) * (off + seed * 0.9) * side, (a[1] + b[1]) / 2 - Math.cos(turn) * (off + seed * 0.9) * side]; if (s < 9 || s > long - 9) continue; out.push({ x: q[0], y: q[1], turn: turn + (way < 0 ? Math.PI : 0), tint: Math.floor(seed * 97) }); } });
+    this.kit?.layer.folk(out);
+  }
   private rail: Track[] = []; /** Where trains are now, for tests. */ get running() { const c = this.map.getCenter(); return coaches(this.rail, performance.now() / 1000, this.net.proj.to([c.lng, c.lat]), 4000).map((t) => this.net.proj.from([t.x, t.y])); } private platforms: Prop[] = []; private trains = new Map<string, Pt>();
   /** Train stations named on the background map. */
   private rails() { const was = this.trains.size; for (const f of this.map.querySourceFeatures('map', { sourceLayer: 'spots', filter: ['==', ['get', 'kind'], 'station'] })) if (f.geometry.type === 'Point') { const p = f.geometry.coordinates as Pt; this.trains.set(p.map((v) => v.toFixed(4)).join(), this.net.proj.to(p)); } if (this.trains.size !== was) this.town3 = null; }
@@ -315,11 +325,11 @@ export class MapView {
       const out = new Set(this.gone); layer.homes(m.getZoom() < 15 ? [] : this.town!.filter((h) => h.small && close(h.x, h.y) && !out.has(h.id) && !((this.tall.get(h.id) ?? 0) > 11)).sort((a, b) => Math.hypot(a.x - mid[0], a.y - mid[1]) - Math.hypot(b.x - mid[0], b.y - mid[1])).slice(0, low ? 9000 : high ? 60000 : 32000).map((h) => ({ ...h, high: this.tall.get(h.id) })));
       layer.blocks(new Map([...this.group()].filter(([, g]) => close(g.at[0] + 250, g.at[1] + 250, Math.max(reach, low ? 1500 : 3200) + 250))));
     }
-    if (!shown || m.getZoom() < 15) { layer.bridges([], mid, 0, ''); layer.trees([]); layer.lamps([]); layer.props('street', []); layer.pits([], ''); layer.rails([], mid, 0, () => false); layer.trains([]); return; }
+    if (!shown || m.getZoom() < 15) { layer.bridges([], mid, 0, ''); layer.trees([]); layer.lamps([]); layer.props('street', []); layer.pits([], ''); layer.rails([], mid, 0, () => false); layer.trains([]); this.walks = []; layer.folk([]); return; }
     for (const s of this.spans) s.colour = s.walk ? '#e2dfd8' : this.tone(classInfo(s.lift.piece.cls).rank); const joins = this.joins(); for (const s of this.spans) s.gaps = joins.filter((g) => g.key === s.lift.piece.key);
     layer.bridges(this.spans, mid, Math.max(900, reach), `${this.look.roads}${+this.air}:${joins.map((g) => `${g.key}${g.p.map(Math.round)}`).join(';')}`); this.jams();
     layer.trees(low || this.mood.hide.includes('trees') ? [] : this.plants(mid, Math.min(high ? 1500 : 900, reach))); layer.lamps((low && this.mood.hour === 'day') || this.mood.hide.includes('lights') ? [] : this.lights(mid, Math.min(high ? 1100 : 750, reach)));
-    layer.rails(this.rail, mid, Math.min(low ? 900 : 1500, reach), (p) => !this.onRoad(p, 0)); this.holes(mid, 1500); layer.props('street', [...(on ? this.platforms.filter((p) => close(p.x, p.y)) : []), ...(low ? this.furniture(mid, 350) : this.furniture(mid, Math.min(high ? 1100 : 700, reach)))]);
+    layer.rails(this.rail, mid, Math.min(low ? 900 : 1500, reach), (p) => !this.onRoad(p, 0)); this.pavements(mid); this.holes(mid, 1500); layer.props('street', [...(on ? this.platforms.filter((p) => close(p.x, p.y)) : []), ...(low ? this.furniture(mid, 350) : this.furniture(mid, Math.min(high ? 1100 : 700, reach)))]);
   };
   /** Where new raised roads join existing ones, on both sides of a divided road. */
   private joins() {
@@ -607,7 +617,7 @@ export class MapView {
   private vehicles() {
     const c = this.over, r = this.map.getContainer(), d = Math.min(2, devicePixelRatio || 1), w = r.clientWidth, h = r.clientHeight, g = this.g;
     if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); const sc = this.scene; this.arrows(w, h, d); if (this.kit) { const c = this.map.getCenter(); this.kit.layer.trains(this.solid && this.map.getZoom() >= 15 && !this.mood.hide.includes('trains') ? coaches(this.rail, performance.now() / 1000, this.net.proj.to([c.lng, c.lat]), Math.min(1600, w / this.metre + 200)) : []); } if (this.mood.rain && this.solid) this.rain(w, h, d); if (!sc) { this.kit?.layer.cars([]); return; }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); const sc = this.scene; this.arrows(w, h, d); if (this.kit) { this.strollers(this.solid ? w : 0); const c = this.map.getCenter(); this.kit.layer.trains(this.solid && this.map.getZoom() >= 15 && !this.mood.hide.includes('trains') ? coaches(this.rail, performance.now() / 1000, this.net.proj.to([c.lng, c.lat]), Math.min(1600, w / this.metre + 200)) : []); } if (this.mood.rain && this.solid) this.rain(w, h, d); if (!sc) { this.kit?.layer.cars([]); return; }
     const net = this.sceneNet!, k = this.metre, near = k > 0.95 || (this.solid && k > 0.5); if (!near) { this.kit?.layer.cars([]); return; }
     const lean = (this.map.getPitch() * Math.PI) / 180, squash = Math.cos(lean), kit = this.solid && this.map.getZoom() >= NEAR ? this.kit : null;
     const mine = new Map(kit ? this.adds.filter((q) => raised(q.e.kind)).map((q) => [q.e.id, { line: q.line, up: heightOf(q.e.kind, lineLength(q.line), this.ends(q.e)) }]) : []);

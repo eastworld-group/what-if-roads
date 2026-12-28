@@ -3,15 +3,15 @@
 Written as a licensed urban planner and traffic engineer trying the sandbox for fun. Role-play only: nobody at MMDA, an LGU or any other office was contacted.
 
 ## Score
-| | Out of 10 | Grade |
-|---|---|---|
-| Fun to look at | 9 | A |
-| Easy to start: a first bridge takes 4 clicks, and a 5th tests it | 8 | B+ |
-| Building tools | 8 | B+ |
-| Feels like a city-building game: no money, goals or growth | 6 | C+ |
-| Trustworthy for comparing ideas | 7 | B |
-| Trustworthy for real approval | 4 | D |
-| **Overall** (average) | **7** | **B** |
+| | Before | Now | Grade | What would make it A+ |
+|---|---|---|---|---|
+| Fun to look at | 9 | 9.5 | A | Real building fronts and signs, from an open source |
+| Easy to start | 8 | 9 | A | Watch five real beginners and fix where they get stuck |
+| Building tools | 8 | 8.5 | A- | Real lane and junction shapes |
+| Feels like a city-building game | 6 | 8 | B+ | Homes and shops that grow, more maps with goals |
+| Trustworthy for comparing ideas | 7 | 7 | B | Big roads must carry their real traffic |
+| Trustworthy for real approval | 4 | 5 | C- | Not possible with software alone: it needs real counts and a licensed engineer |
+| **Overall** (average) | **7** | **7.8** | **B+** | |
 
 These are my own judgement, not a user survey. No real beginner has been watched using it.
 
@@ -40,6 +40,9 @@ All settled (gap under 0.05). The order makes sense to a planner: a roundabout c
 6. **Jeepneys stop** on their real routes and take part of the kerb lane. Loading bays give it back.
 7. **Longer green** for one road at its lights. The 100-second cycle itself is still the same everywhere.
 
+8. **A game** with a budget, support, goals and 3% more traffic each year. A strong plan was tested for both maps it can be played on: BGC and C5 reached -8.6% (A) for 1.4 billion, Makati -12.0% (A+, not fully settled) for 6.2 of the 9 billion a player gets.
+9. **The printed report** now has hours saved, road grades, and what a licensed engineer still has to do.
+
 The C-5 test above was made before items 5 to 7.
 
 ## Still missing, most useful first
@@ -47,7 +50,7 @@ The C-5 test above was made before items 5 to 7.
 2. **People crossing the road.** They do not slow anyone down yet.
 3. **Results in people, not only vehicles.** A bus lane may look bad for cars and still move more people.
 4. **Trains carry nobody in the test.** A new road or line does not change how people choose to travel.
-5. **Cost and homes.** Show a rough price range and the number of homes cleared beside every result.
+5. **Real cost.** The game has made-up prices. A real price range needs an open source.
 6. **Flooding.** An underpass in a flood-prone street is a bad idea, and the sandbox does not say so.
 7. **More cars later.** New roads attract more traffic after a few years. The test only looks at today.
 8. **Big roads still carry too little.** EDSA on the BGC map: about 4,300 an hour each way at its busy parts against 6,000 to 7,500 published. C-5: about 3,800 against 5,000 to 7,200.

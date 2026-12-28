@@ -11,6 +11,7 @@ import { summarise, type Day, type Live, type Report, type Result, type Scene } 
 import type { Ask, Tell } from './sim/worker';
 import { find, inMetro, loadSpot, middle, spotAt, spotBox, spotName, type Found } from './region';
 import { PLACES } from './places';
+import { FIRST, YEARS, busier, goals, keepGame, mark, money, newGame, pesos, price, saved, spent, support, type Game } from './game';
 import { routesOn, withRoutes } from './routes';
 import { decodeIdea, encodeIdea } from './share';
 import { asCode, forget, fromCode, looksLikeCode, save, saves } from './saves';
@@ -74,8 +75,11 @@ const about = h('dialog', { class: 'about', 'aria-labelledby': 'about-title' }, 
   h('p', {}, 'Free to use, with no sign-up and no ads. Change the roads, run the same trips before and after, and see what might happen. Results are estimates from a simple model, not a traffic study.'),
   h('h3', {}, 'Made with open data and open-source tools'), h('ul', {}, ...['Roads, buildings, parks and names: © OpenStreetMap contributors (ODbL), prepared by Overture Maps Foundation', 'Bus stops, train lines, stations, and jeepney and bus routes: © OpenStreetMap contributors (ODbL)', 'Place of the sun: SunCalc (BSD)', 'Satellite photo: contains modified Copernicus Sentinel data 2024–2026, blended by us from clear days', 'Map colours: OpenStreetMap Carto (CC0)', 'Where people live: Meta and CIESIN High Resolution Settlement Layer (CC BY 4.0)', 'Where businesses are: Overture Places, counted per map square', 'Map engine: MapLibre GL and PMTiles (BSD)', 'Map tiles: Tippecanoe (BSD)', '3D vehicles and trees: made for this site', '3D view: three.js (MIT). Building heights are real where OpenStreetMap has them; the rest are drawn low. Bridge heights, trees, street lights and lit windows are only for looks', 'Lettering: Overpass (SIL Open Font Licence)', 'Sounds: Freesound recordings by Tadina, Rubaoliva, sbda, SieuAmThanh, Jummit and Rob_Marion (all CC0)', 'Icons: Lucide (ISC). Lettering: Noto Sans (OFL)'].map((t) => h('li', {}, t))),
   button('Close', () => (about as HTMLDialogElement).close(), { class: 'main' }));
-let greet = false;
-let current: { see(at: Pt): boolean; close(): void; share(): void; load(e: Example): void; tell(words: string): void } | null = null;
+let greet = false; /** The city game being played, if any. */ let game: Game | null = null;
+let current: { see(at: Pt): boolean; close(): void; share(): void; load(e: Example): void; tell(words: string): void; play(): void } | null = null;
+/** Maps where the goals were checked and can be reached. */
+const PLAYABLE = ['bgc-c5', 'makati'];
+async function playGame() { if (picker.value !== PLAYABLE[0]) await open(PLAYABLE[0]); if (picker.value === PLAYABLE[0]) current?.play(); }
 /** The mark: a road that bends into a question mark. */
 const brand = h('div', { class: 'brand' }); brand.innerHTML = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 14.5a9 9 0 1 1 13.6 7.7C21.4 24 20 25.6 20 29" fill="none" stroke="#16222e" stroke-width="8.5" stroke-linecap="round"/><path d="M11 14.5a9 9 0 1 1 13.6 7.7C21.4 24 20 25.6 20 29" fill="none" stroke="#fff" stroke-width="1.3" stroke-dasharray="3 2.6"/><circle cx="20" cy="36.2" r="3.4" fill="#ffd11a" stroke="#16222e" stroke-width="1.4"/></svg>'; brand.append(h('strong', {}, 'What If Roads'), picker);
 app.append(h('header', { class: 'site' }, brand, finder, h('span', { class: 'gap' }), button('About', () => (about as HTMLDialogElement).showModal(), { class: 'plain about-open' }), button('Share', () => current?.share())), slot, about);
@@ -95,6 +99,7 @@ async function request(words: string, hasEdits: boolean): Promise<string | null>
 async function goTo(at: Pt) { if (!current?.see(at)) { await open(spotAt(at)); current?.see(at); } }
 
 async function open(id: string, edits: Edit[] = [], mapDate?: string | null, notice?: string) {
+  document.body.classList.remove('playing'); game = null; // the game belongs to one map; it can be continued there
   slot.classList.remove('greeting'); // leaving the welcome screen for another place must bring the buttons back
   if (spotBox(id)) {
     current?.close(); current = null; pickSpot(id); slot.replaceChildren(h('p', { class: 'loading', role: 'status' }, 'Loading every street here…')); const mine = id;
@@ -109,7 +114,7 @@ async function open(id: string, edits: Edit[] = [], mapDate?: string | null, not
 }
 
 /** Things in the 3D view that anyone can switch off. */
-const EXTRAS: [Extra, string][] = [['trees', 'Trees'], ['trains', 'Trains'], ['lights', 'Street lights'], ['shadows', 'Shadows'], ['names', 'Names']];
+const EXTRAS: [Extra, string][] = [['trees', 'Trees'], ['trains', 'Trains'], ['people', 'People'], ['lights', 'Street lights'], ['shadows', 'Shadows'], ['names', 'Names']];
 /** The city starts at the visitor's own time of day. */
 const hourNow = (): Mood['hour'] => { const t = new Date().getHours(); return t >= 6 && t < 17 ? 'day' : t >= 17 && t < 19 ? 'sunset' : 'night'; };
 /** A safe first choice of 3D detail for this computer. */
@@ -124,14 +129,14 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   let story: Example | null = null;
   let result: Result | null = null, workers: Worker[] = [], frame = 0, side: 'before' | 'after' = 'after', playing = true;
   /** One worker for each test day. They start as soon as the map opens and follow every change, so traffic is always live and a result is often ready before anyone asks. */
-  let crew: Worker[] = [], ahead: When | null = null, turn_ = 0, days: Day[] = [], parts: number[] = [], today: Live | null = null, live: Live | null = null, track: number[] = [], broken = ''; const DAYS = 3;
+  let crew: Worker[] = [], ahead = '', turn_ = 0, days: Day[] = [], parts: number[] = [], today: Live | null = null, live: Live | null = null, track: number[] = [], broken = ''; const DAYS = 3;
   const fire = () => { crew.forEach((w) => w.terminate()); crew = []; };
   const end = () => { workers = []; };
   const say = (w: Worker, m: Ask) => w.postMessage(m);
   /** Sends the newest idea to every test day. Work on an older idea is dropped. */
   const follow = () => { turn_++; days = []; parts = new Array(DAYS).fill(0); live = null; track = []; broken = ''; crew.forEach((w) => say(w, { edits, turn: turn_ })); };
   const prepare = () => {
-    if (crew.length && ahead === when) return; fire(); ahead = when; today = null;
+    const more = busier(game), now = `${when.id} ${more}`; if (crew.length && ahead === now) return; fire(); ahead = now; today = null;
     crew = Array.from({ length: DAYS }, (_, day) => {
       const w = new Worker(new URL('./sim/worker.ts', import.meta.url), { type: 'module' }), fail = (m: string) => { broken = m; if (workers.length) { end(); panel(); } meter(); };
       w.onerror = (e) => fail(e.message || 'the page ran out of room');
@@ -140,7 +145,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
         if ('live' in data) { live = data.live; track.push(live.after); if (!result) flow(); } else if ('day' in data) { days.push(data.day); parts[day] = 1; } else parts[day] = data.share;
         if (days.length === DAYS && workers.length) return reveal(); meter();
       };
-      say(w, { map: { ...map, buildings: [], water: [], rivers: [] }, busy: when.busy, out: when.out, day }); return w;
+      say(w, { map: { ...map, buildings: [], water: [], rivers: [] }, busy: when.busy * more, out: when.out, day }); return w;
     }); follow();
   };
   const host = h('div', { class: 'gl' }), box = h('section', { class: 'panel', 'aria-label': 'Toolbox' }), key = h('div', { class: 'key', hidden: true }), clockText = h('div', { class: 'clock', hidden: true }), bubble = h('div', { class: 'bubble', hidden: true, 'aria-hidden': 'true' }), guide = h('div', { class: 'guide', hidden: true, role: 'status' });
@@ -242,7 +247,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     dialog.append(h('h2', { id: 'save-title' }, 'Save this idea'), h('label', { for: 'idea-name' }, 'Name', field), h('p', { class: 'soft' }, 'It stays in this browser. To open it on another computer, copy its code.'), h('div', { class: 'row fill' }, button('Copy code', () => void copyCode(pack())), button('Save', go, { class: 'main' }))); document.body.append(dialog); dialog.showModal(); field.select();
   }
   /** A clean map again. Undo brings the last idea back. */
-  function fresh() { if (edits.length) past.push(edits); future = []; edits = []; story = null; typed = ''; missed = []; result = null; playing = true; stop(); changed(); toast('New idea started. Undo brings the last one back.'); }
+  function fresh() { if (game) return begin(); if (edits.length) past.push(edits); future = []; edits = []; story = null; typed = ''; missed = []; result = null; playing = true; stop(); changed(); toast('New idea started. Undo brings the last one back.'); }
   /** Saved ideas, and a box for a code. */
   const shelfBox = () => {
     const list = saves(), field = h('input', { type: 'text', placeholder: 'Paste a code or link', 'aria-label': 'Paste a code or link', onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') unpack(field.value); } }) as HTMLInputElement;
@@ -260,6 +265,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       return [];
   });
   function changed() {
+    if (game && !game.over && past.length && edits.length && purse() < 0 && edits !== past[past.length - 1] && spent(edits, baseNet) > spent(past[past.length - 1], baseNet)) { const short = -purse(); edits = past.pop()!; toast(`Not enough money: ${pesos(short)} short. Try something smaller, or wait for next year.`); }
     result = null; key.hidden = clockText.hidden = true; net = buildNetwork(map, edits); if (crew.length) follow();
     const touched = new Set(edits.flatMap((e) => ('target' in e && e.type !== 'close' ? (e.target.startsWith('in:') ? turned() : e.target.startsWith('road:') ? net.pieces.filter((p) => p.name === e.target.slice(5)).map((p) => p.key) : [e.target]) : [])));
     view.setNet(net, touched, edits); chosen = null; view.pick([]);
@@ -342,6 +348,44 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   /** Starts a ramp at a place on a raised road. `up` means cars drive up to it. */
   const rampFrom = (d: DrawPt, up: boolean) => { menu.hidden = true; start('ramp'); rising = up; stops.push(d); sketch(); panel(); toast(up ? 'Now click the road the cars should come from.' : 'Now click the road it should come down to.'); };
   const ramps = (d: DrawPt) => [h('button', { type: 'button', onclick: () => rampFrom(d, false) }, glyph('ramp'), 'Down ramp here: cars come down'), h('button', { type: 'button', onclick: () => rampFrom(d, true) }, glyph('ramp'), 'On-ramp here: cars go up')];
+  /** Money left in the game, in millions of pesos. */
+  const purse = () => (game ? money(game, edits, baseNet, gone.length, homesThen) : 0); let homesThen = 0, closing = false;
+  const latest = () => { const r = result?.report ?? (days.length === DAYS ? summarise(days).report : null); return !edits.length ? 0 : r ? r.change : live && live.before ? ((live.after - live.before) / live.before) * 100 : 0; };
+  const hud = h('div', { class: 'hud', role: 'group', 'aria-label': 'City game', hidden: true }); slot.append(hud);
+  function score() {
+    hud.hidden = !game || slot.classList.contains('greeting'); document.body.classList.toggle('playing', !!game); if (!game) return; const c = latest(), s = support(edits, baseNet, gone.length, c), cash = purse();
+    hud.replaceChildren(h('b', { class: 'year' }, String(Math.min(game.year, FIRST + YEARS - 1))), h('span', { class: cash < 0 ? 'cash bad' : 'cash' }, h('i', {}, 'Budget'), pesos(cash)), h('span', { class: s.score < 60 ? 'bad' : '' }, h('i', {}, 'Support'), `${s.score}%`), h('span', { class: c > 1 ? 'bad' : '' }, h('i', {}, 'Trips'), edits.length ? `${c > 0 ? '+' : c < 0 ? '−' : ''}${Math.abs(c).toFixed(1)}%` : 'as usual'), game.over ? button('See the result', final) : button('Next year', nextYear, { class: 'main', disabled: cash < 0 || workers.length > 0 }));
+  }
+  /** Ends the year: three test days first, so the score is never a guess from a half-finished test. */
+  function nextYear() { if (!game || game.over) return; if (tool) stop(); if (edits.length && !result) { closing = true; return test(); } endYear(); }
+  function endYear() {
+    if (!game) return; closing = false; const r = result?.report ?? null, change = r?.change ?? 0, s = support(edits, baseNet, gone.length, change), done = game.year, cost = spentThis(purse());
+    game = { ...game, paid: game.paid + cost, built: edits, year: game.year + 1, past: [...game.past, { year: done, change, support: s.score, sure: r?.settled ?? true }], over: game.year + 1 >= FIRST + YEARS }; homesThen = gone.length; past = []; future = []; result = null; keepGame(game); view.setNet(net, new Set(), edits); view.setPins(pins());
+    if (game.over) { final(); return; } prepare(); flow(); panel(); toast(`Welcome to ${game.year}. Traffic grew by 3%, and you have ${pesos(purse())} to spend.`); noise.once('success');
+  }
+  /** What was spent this year: the money there was, less what is left. */
+  const spentThis = (now: number) => (game ? money({ ...game, built: edits }, edits, baseNet, 0, 0) - now : 0);
+  function final() {
+    if (!game) return; const y = game.past[game.past.length - 1], c = y?.change ?? 0, s = y?.support ?? 0, g = mark(c, s, gone.length), dialog = h('dialog', { class: 'about final', 'aria-labelledby': 'final-title' }) as HTMLDialogElement;
+    dialog.append(h('div', { class: 'grade' }, g), h('h2', { id: 'final-title' }, `${map.name} in ${FIRST + YEARS - 1}`), h('p', {}, `Trips are ${Math.abs(c).toFixed(1)}% ${c <= 0 ? 'shorter' : 'longer'} than if nothing had been done. ${s}% of people support you.`), goalList(c, s, gone.length), h('p', { class: 'soft' }, 'A game score from a simple traffic test. The prices and the support are made up.'), h('div', { class: 'row fill' }, button('Keep building freely', () => { dialog.close(); leave(); }), button('Play again', () => { dialog.close(); begin(); }, { class: 'main' }))); dialog.addEventListener('close', () => dialog.remove()); document.body.append(dialog); dialog.showModal(); if (/^[AB]/.test(g)) party(); score(); panel();
+  }
+  const goalList = (c: number, s: number, homes: number) => h('ul', { class: 'goals' }, ...goals(c, s, homes).map((g) => h('li', { class: g.done ? 'done' : '' }, h('i', { 'aria-hidden': 'true' }, g.done ? '✓' : ''), `${g.text}${g.done ? ' (done)' : ''}`)));
+  const begin = () => { game = newGame(map.id); homesThen = 0; keepGame(game); if (edits.length) { edits = []; story = null; } past = []; future = []; result = null; stop(); changed(); prepare(); flow(); panel(); };
+  const leave = () => { game = null; keepGame(null); result = null; prepare(); flow(); panel(); };
+  /** The game's card in the panel, or the button that starts it. */
+  const gameBox = (): HTMLElement => {
+    if (!game && !PLAYABLE.includes(map.id)) return h('div', { class: 'play' }, h('div', {}, h('b', {}, 'Play the city game'), h('span', {}, 'It starts in BGC and C5.')), button('Play', () => void playGame(), { class: 'main' }));
+    if (!game) { const g = saved(); return h('div', { class: 'play' }, h('div', {}, h('b', {}, 'Play the city game'), h('span', {}, 'Five years, a budget and four goals.')), button(g && g.area === map.id && !g.over ? `Go on, ${g.year}` : 'Play', () => { if (g && g.area === map.id && !g.over) { game = g; edits = g.built; past = []; future = []; result = null; stop(); changed(); void clearLand().then(() => { homesThen = gone.length; score(); }); prepare(); panel(); } else if (!edits.length || confirm('The game starts with today’s roads. Your current idea will be removed. Save it first if you want to keep it. Start now?')) begin(); }, { class: 'main' })); }
+    const c = latest(), s = support(edits, baseNet, gone.length, c), fresh_ = edits.filter((e) => !game!.built.includes(e)); return h('div', { class: 'group' }, h('h2', {}, `${game.over ? 'Five years done' : `Your goals for ${FIRST + YEARS - 1}`}`), goalList(c, s.score, gone.length),
+      fresh_.length ? h('details', { open: '' }, h('summary', {}, `This year: ${pesos(spent(fresh_, baseNet))}`), h('ul', { class: 'bill' }, ...fresh_.map((e) => h('li', {}, h('span', {}, describe(e)), h('b', {}, pesos(price(e, baseNet))))))) : h('p', { class: 'soft' }, 'Build or change something, then press Next year. Traffic grows by 3% each year.'),
+      s.reasons.length ? h('details', {}, h('summary', {}, `Why ${s.score}% support you`), h('ul', { class: 'bill' }, ...s.reasons.map((q) => h('li', {}, h('span', {}, q.why), h('b', { class: q.by < 0 ? 'bad' : 'good' }, `${q.by > 0 ? '+' : '−'}${Math.abs(q.by)}`))))) : '', game.past.length ? h('details', {}, h('summary', {}, 'Years so far'), h('ul', { class: 'bill' }, ...game.past.map((q) => h('li', {}, h('span', {}, `${q.year}${q.sure ? '' : ' (rough)'}`), h('b', {}, `${q.change > 0 ? '+' : ''}${q.change.toFixed(1)}%, ${q.support}%`))))) : '', h('p', { class: 'soft' }, 'Prices and support are made up for the game.'), button('Leave the game', () => { if (confirm('Leave the game? Your roads stay on the map, but the game ends.')) leave(); }));
+  };
+  /** First steps, ticked off as they are done. */
+  let taught = false; try { taught = localStorage.getItem('taught') === '1'; } catch { taught = true; } let tried = false;
+  const lesson = (): HTMLElement | '' => {
+    if (taught || game) return ''; const steps: [string, boolean][] = [['Pick a tool below, such as Bridge', !!tool || edits.length > 0], ['Click a road to start, then where it should end', stops.length > 1 || edits.length > 0], ['Press Build it', edits.length > 0], ['Press Test it and see if trips get shorter', tried]], now = steps.findIndex((q) => !q[1]); const end_ = () => { taught = true; try { localStorage.setItem('taught', '1'); } catch { /* storage is off */ } panel(); };
+    if (now < 0) { setTimeout(end_); return ''; } return h('div', { class: 'lesson' }, h('div', { class: 'head' }, h('b', {}, 'Your first road'), iconButton('x', 'Close these steps', end_)), h('ol', {}, ...steps.map(([t, on], i) => h('li', { class: on ? 'done' : i === now ? 'now' : '' }, t))));
+  };
   const drop = (e: Edit) => { menu.hidden = true; past.push(edits); future = []; edits = edits.filter((q) => q !== e); changed(); toast(`Deleted: ${describe(e)}. Undo brings it back.`); };
   /** Click anything you added, a marker or a new road, to delete it. */
   function mineMenu(e: Edit, at: Pt, on?: string) {
@@ -450,23 +494,23 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       : [h('span', { class: 'more' }, reshaping ? 'Drag the dots, or click to go further' : 'Not done? Keep clicking to go further'), button(blocked().length && !wet() ? `Clear ${many(blocked().length)} and build` : 'Build it', () => { if (wet()) return toast('Water is in the way. Use a bridge instead.'); inWay().forEach((k) => agreed.add(k)); build(); }, { class: 'main' }), stuck ? '' : key('Enter'), button('Cancel', again), key('Esc'), ]));
   };
   function panel() {
-    stock(); hear(); steer(); meter();
+    stock(); hear(); steer(); meter(); score();
     view.mode = tool === 'clear' ? 'box' : tool && isKind(tool) ? 'build' : 'move'; view.cursor(tool ? 'crosshair' : ''); undo.toggleAttribute('disabled', !past.length && !stops.length); redo.toggleAttribute('disabled', !future.length); reset.toggleAttribute('disabled', !edits.length && !stops.length);
     if (result) return verdict(result.report);
     if (!tool) {
       box.replaceChildren(...[notice ? warn(notice) : '', stale && edits.length ? warn('The map has been updated since this link was made. Check that the idea still looks right.') : '', ...[...new Set(net.warnings)].map(warn),
         cut > 2 ? h('p', { class: 'warn', role: 'alert' }, `This cuts off part of the map. ${cut} junction${cut > 1 ? 's' : ''} can no longer be reached and left by car (red dots).`) : '',
         gone.length ? h('p', { class: 'soft' }, `This idea clears ${many(gone.length)}.`) : '',
-        planned() ? h('p', { class: 'soft' }, planned()) : '', meterBox, askBox(), shelfBox(),
-        !edits.length ? h('div', { class: 'group' }, h('h2', {}, 'Or try a ready-made idea'), h('div', { class: 'ideas' }, ...near.slice(0, 4).map(ideaCard)), h('details', {}, h('summary', {}, `${near.length - 4} more ideas`), h('div', { class: 'ideas' }, ...near.slice(4).map(ideaCard)))) : story ? h('div', { class: 'story' }, h('h2', {}, story.title), h('p', { class: 'soft' }, story.about)) : '',
-        edits.length ? h('div', { class: 'row fill' }, button('Save', keepIdea), button('New idea', fresh)) : '',
+        planned() ? h('p', { class: 'soft' }, planned()) : '', lesson(), meterBox, gameBox(), game ? '' : askBox(), game ? '' : shelfBox(),
+        game ? '' : !edits.length ? h('div', { class: 'group' }, h('h2', {}, 'Or try a ready-made idea'), h('div', { class: 'ideas' }, ...near.slice(0, 4).map(ideaCard)), h('details', {}, h('summary', {}, `${near.length - 4} more ideas`), h('div', { class: 'ideas' }, ...near.slice(4).map(ideaCard)))) : story ? h('div', { class: 'story' }, h('h2', {}, story.title), h('p', { class: 'soft' }, story.about)) : '',
+        edits.length && !game ? h('div', { class: 'row fill' }, button('Save', keepIdea), button('New idea', fresh)) : '',
         edits.length ? h('details', { class: 'idea' }, h('summary', {}, `Your idea: ${edits.length} change${edits.length > 1 ? 's' : ''}`), h('ul', {}, ...edits.map((e) => h('li', {}, describe(e), h('button', { type: 'button', class: 'plain', 'aria-label': `Remove: ${describe(e)}`, onclick: () => { past.push(edits); future = []; edits = edits.filter((q) => q !== e); changed(); } }, glyph('x')))))) : ''].filter((c): c is HTMLElement => c !== ''));
       return;
     }
     const t = tool, cancel = button(tool === 'nouturn' ? 'Done' : 'Cancel', () => { stop(); panel(); }), title = h('h2', {}, style ? AS[style].name : NAME[t]), note = (s: string) => h('p', { class: 'soft' }, s);
     if (isKind(t)) {
       const oneEnd = stops.length > 1 && (!stops[0].on || !stops[stops.length - 1].on);
-      box.replaceChildren(title, note(!stops.length ? `Press on a road and drag to where it should go. ${(style ? AS[style].tip : BUILD[t].tip)}` : stops.length === 1 ? 'Now click where it should go.' : 'Keep clicking to go further, or drag the road to bend it. It is only built when you press Build it.'), slice(), ...facts(t), ...(oneEnd ? [warn('An end is not on a road yet, so it will be a dead end.')] : []),
+      box.replaceChildren(lesson(), title, ...(game && stops.length > 1 ? [h('p', { class: 'fine' }, `Price: ${pesos(price({ id: 0, type: 'add', kind: t, pts: points(), lanes, speed }, baseNet) + blocked().length * 6)}. You have ${pesos(purse())}.`)] : []), note(!stops.length ? `Press on a road and drag to where it should go. ${(style ? AS[style].tip : BUILD[t].tip)}` : stops.length === 1 ? 'Now click where it should go.' : 'Keep clicking to go further, or drag the road to bend it. It is only built when you press Build it.'), slice(), ...facts(t), ...(oneEnd ? [warn('An end is not on a road yet, so it will be a dead end.')] : []),
         ...(t === 'ramp' ? [choice([['Down ramp', !rising, () => (rising = false)], ['On-ramp', rising, () => (rising = true)]]), h('p', { class: 'fine' }, rising ? 'Cars drive up from the road onto the skyway.' : 'Cars leave the skyway and come down to the road.')] : []),
         ...(t === 'tunnel' ? [] : [choice([['Find a way', !straight, () => { straight = false; reroute(); sketch(); }], ['Straight line', straight, () => { straight = true; reroute(); sketch(); }]])]),
         ...(t === 'path' ? [] : [h('details', { ...(more ? { open: '' } : {}), ontoggle: (ev: Event) => { more = (ev.target as HTMLDetailsElement).open; } }, h('summary', {}, `Options: ${lanes} lane${lanes > 1 ? 's' : ''}, ${speed} km/h`), stepper(oneway ? 'Lanes' : 'Lanes, both ways', lanes, '', oneway ? 1 : 2, oneway ? 1 : 2, 12, (n) => { lanes = n; reroute(); sketch(); }), stepper('Speed', speed, ' km/h', 10, 20, 100, (n) => (speed = n)),
@@ -509,6 +553,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const meterBox = h('div', { class: 'meter', role: 'status' }), inMinutes = (n: number) => `${n.toFixed(1)} min`;
   /** The live card: trip times now, how the idea is doing, and whether drivers have settled yet. */
   function meter() {
+    score();
     if (workers.length) { const bar = box.querySelector('progress'); if (bar) bar.value = parts.reduce((a, b) => a + b, 0) / DAYS; } if (result) return;
     if (broken) return void meterBox.replaceChildren(h('p', { class: 'warn', role: 'alert' }, `Live traffic stopped: ${broken}. Reload the page to start it again.`));
     if (!today) return void meterBox.replaceChildren(h('b', {}, 'Starting today’s traffic…'), h('span', { class: 'soft' }, map.detail === 'major' ? 'All of Metro Manila takes a minute or two. Zoom in for a faster map.' : 'A few seconds.'));
@@ -521,7 +566,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     meterBox.replaceChildren(h('div', { class: 'now' }, h('b', { class: Math.abs(pc) < 1 ? '' : pc > 0 ? 'up' : 'down' }, `${pc > 0 ? '+' : pc < 0 ? '−' : ''}${Math.abs(pc).toFixed(0)}%`), h('span', {}, `${inMinutes(before)} to ${inMinutes(after)}`, h('br'), h('span', { class: 'soft' }, !done && (live?.blocked ?? 0) > 0.01 ? `${Math.round(live!.blocked! * 100)}% of trips can no longer be made, so do not trust this number.` : done ? headline(done).title.split(':')[0] : live && live.round < 4 ? `Day ${live.round} after the change. Drivers are surprised.` : `Day ${live?.round ?? 1}. Drivers are finding new routes.`))), line, views,
       done ? button('See the full result', test, { class: 'main' }) : h('progress', { max: 1, value: parts.reduce((a, b) => a + b, 0) / DAYS, 'aria-label': 'Checking three test days' }));
   }
-  function reveal() { end(); const again = days; result = summarise(again); press(); view.time = 900; play('after'); if (result.report.verdict === 'better') { party(); noise.once('success'); } else if (result.report.verdict === 'worse' || result.report.verdict === 'blocked') noise.once('jeepney_horn', 0.35); }
+  function reveal() { end(); tried = true; const again = days; result = summarise(again); press(); if (closing) return endYear(); view.time = 900; play('after'); if (result.report.verdict === 'better') { party(); noise.once('success'); } else if (result.report.verdict === 'worse' || result.report.verdict === 'blocked') noise.once('jeepney_horn', 0.35); }
   function test() {
     prepare(); if (broken) return meter(); if (days.length === DAYS) return reveal(); workers = crew; stock(); steer();
     box.replaceChildren(h('h2', {}, 'Checking three test days'), h('ul', {}, ...edits.slice(0, 8).map((e) => h('li', {}, describe(e))), edits.length > 8 ? h('li', {}, `and ${edits.length - 8} more`) : ''), planned() ? h('p', { class: 'soft' }, planned()) : '', ...missed.map(warn), h('progress', { max: 1, value: 0, 'aria-label': 'Test progress' }), h('p', { class: 'soft' }, 'Watch the map: drivers are trying new routes now.'), button('Keep editing', () => { end(); panel(); })); for (const b of [undo, redo, reset]) b.setAttribute('disabled', ''); meter();
@@ -575,18 +620,19 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const give = (blob: Blob, name: string) => { const a = h('a', { href: URL.createObjectURL(blob), download: name }) as HTMLAnchorElement; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
   async function picture() { (await snapshot()).toBlob((b) => { if (b) { give(b, 'what-if-roads.png'); toast('Picture saved to your downloads.'); } }, 'image/png'); }
   /** Traffic on each named road, before and after, worked out from the test shown on the map. */
-  function roadTable(): { name: string; km: number; before: number; after: number; was: number; now: number }[] {
-    const sum = (sc: Scene, n: Network) => { const m = new Map<string, { m: number; v: number; h: number }>(); sc.links.forEach((l, i) => { const p = n.pieces[l.piece]; if (!p?.name || p.far || p.cls.endsWith('_link')) return; const len = lineLength(p.line), q = m.get(p.name) ?? m.set(p.name, { m: 0, v: 0, h: 0 }).get(p.name)!; let s = 0, c = 0; for (let b = 3; b < 12; b++) { const v = sc.speed[b * sc.links.length + i]; if (v) { s += v; c++; } } q.m += len; q.v += sc.cars[i] * len; q.h += (sc.cars[i] * len) / 1000 / Math.max(1, c ? s / c : 30); }); return m; };
-    const a = sum(result!.before, baseNet), b = sum(result!.after, net); return [...a].map(([name, q]) => { const z = b.get(name); return { name, km: q.m / 1000, before: q.v / q.m, after: z ? z.v / z.m : 0, was: q.v / 1000 / Math.max(1e-6, q.h), now: z ? z.v / 1000 / Math.max(1e-6, z.h) : 0 }; }).filter((q) => q.km > 0.3 && q.before + q.after > 60).sort((x, y) => Math.abs(y.after - y.before) * y.km - Math.abs(x.after - x.before) * x.km);
+  function roadTable(): { name: string; km: number; before: number; after: number; was: number; now: number; used: [number, number] }[] {
+    const sum = (sc: Scene, n: Network) => { const m = new Map<string, { m: number; v: number; h: number; c: number }>(), f = flowOf(n); sc.links.forEach((l, i) => { const p = n.pieces[l.piece]; if (!p?.name || p.far || p.cls.endsWith('_link')) return; const len = lineLength(p.line), q = m.get(p.name) ?? m.set(p.name, { m: 0, v: 0, h: 0, c: 0 }).get(p.name)!; q.c += (f.capacity[i] ?? 0) * len; let s = 0, c = 0; for (let b = 3; b < 12; b++) { const v = sc.speed[b * sc.links.length + i]; if (v) { s += v; c++; } } q.m += len; q.v += sc.cars[i] * len; q.h += (sc.cars[i] * len) / 1000 / Math.max(1, c ? s / c : 30); }); return m; };
+    const a = sum(result!.before, baseNet), b = sum(result!.after, net); return [...a].map(([name, q]) => { const z = b.get(name); return { name, km: q.m / 1000, before: q.v / q.m, after: z ? z.v / z.m : 0, was: q.v / 1000 / Math.max(1e-6, q.h), now: z ? z.v / 1000 / Math.max(1e-6, z.h) : 0, used: [q.v / (q.c || 1), z ? z.v / (z.c || 1) : 0] as [number, number] }; }).filter((q) => q.km > 0.3 && q.before + q.after > 60).sort((x, y) => Math.abs(y.after - y.before) * y.km - Math.abs(x.after - x.before) * x.km);
   }
   /** A plain report on one or two sheets, for a meeting. It always says how far it can be trusted. */
   async function report(r: Report) {
     const shot = await snapshot(), rows = roadTable(), { title } = headline(r), n = (v: number) => Math.round(v / 10) * 10, link = location.href, img = h('img', { src: shot.toDataURL('image/jpeg', 0.88), alt: 'The map' });
     const sheet = h('dialog', { class: 'sheet', 'aria-label': 'Report' }) as HTMLDialogElement, page = h('article', {}, h('h1', {}, story?.title ?? (edits.length === 1 ? describe(edits[0]) : `${edits.length} road changes`)), h('p', { class: 'soft' }, `${map.name}. ${when.name}. ${new Date().toLocaleDateString('en-PH', { dateStyle: 'long' })}`), img,
-      h('h2', {}, title), h('p', {}, `Average trip: ${r.before.toFixed(1)} minutes before, ${r.after.toFixed(1)} after. Across ${r.tests} test days the change was ${r.low.toFixed(1)}% to ${r.high.toFixed(1)}%. ${r.settled ? 'Traffic settled.' : 'Traffic did not fully settle, so do not rely on the exact number.'}`), h('p', {}, `${Math.round(r.faster * 100)}% of trips get clearly faster and ${Math.round(r.slower * 100)}% clearly slower.${r.blocked ? ` ${Math.max(0.1, r.blocked * 100).toFixed(1)}% can no longer be made.` : ''}`),
+      h('h2', {}, title), h('p', {}, `Average trip: ${r.before.toFixed(1)} minutes before, ${r.after.toFixed(1)} after. Across ${r.tests} test days the change was ${r.low.toFixed(1)}% to ${r.high.toFixed(1)}%. ${r.settled ? 'Traffic settled.' : 'Traffic did not fully settle, so do not rely on the exact number.'}`), h('p', {}, `${Math.round(r.faster * 100)}% of trips get clearly faster and ${Math.round(r.slower * 100)}% clearly slower.${r.blocked ? ` ${Math.max(0.1, r.blocked * 100).toFixed(1)}% can no longer be made.` : ''}${r.settled && Math.abs(r.change) > REAL_CHANGE ? ` Together, people ${r.saved > 0 ? 'save' : 'lose'} about ${(Math.round(Math.abs(r.saved) / 10) * 10).toLocaleString()} hours in this hour of traffic.` : ''}`),
       h('h3', {}, 'What changes'), h('ul', {}, ...edits.map((e) => h('li', {}, describe(e)))), gone.length ? h('p', {}, `${many(gone.length)} would have to be cleared.`) : '',
       h('h3', {}, 'By vehicle, average trip in minutes'), h('table', {}, h('tr', {}, ...['Vehicle', 'Before', 'After'].map((t) => h('th', {}, t))), ...r.byVehicle.map((v) => h('tr', {}, h('td', {}, LABEL[VEHICLES[v.v]]), h('td', {}, v.before.toFixed(1)), h('td', {}, v.after.toFixed(1))))),
-      h('h3', {}, 'Roads that change most (one test day)'), h('table', {}, h('tr', {}, ...['Road', 'Vehicles an hour before', 'after', 'Speed before', 'after'].map((t) => h('th', {}, t))), ...rows.slice(0, 12).map((q) => h('tr', {}, h('td', {}, q.name), h('td', {}, String(n(q.before))), h('td', {}, String(n(q.after))), h('td', {}, `${q.was.toFixed(0)} km/h`), h('td', {}, `${q.now.toFixed(0)} km/h`)))),
+      h('h3', {}, 'Roads that change most (one test day)'), h('table', {}, h('tr', {}, ...['Road', 'Vehicles an hour before', 'after', 'Speed before', 'after', 'Grade before', 'after'].map((t) => h('th', {}, t))), ...rows.slice(0, 12).map((q) => h('tr', {}, h('td', {}, q.name), h('td', {}, String(n(q.before))), h('td', {}, String(n(q.after))), h('td', {}, `${q.was.toFixed(0)} km/h`), h('td', {}, `${q.now.toFixed(0)} km/h`), h('td', {}, grade(q.used[0])[0]), h('td', {}, grade(q.used[1])[0])))), h('p', { class: 'soft' }, 'Grade: how full the road is on average, from A (free) to F (over its limit). One jammed junction can hide inside a good average.'),
+      h('h3', {}, 'What a licensed engineer still has to do'), h('ul', { class: 'todo' }, ...['Count vehicles, turns and people crossing at every junction the idea touches.', 'Survey the land: who owns it, what is under it, and how high the ground is.', 'Design slopes, bends, merging lengths and turning space for buses and trucks.', 'Check flooding and drainage, above all for a tunnel or underpass.', 'Check safety for people walking and cycling.', 'Work out the real cost, and new homes for anyone who must move.', 'Repeat the traffic study with the real counts.'].map((t) => h('li', {}, t))),
       h('h3', {}, 'Before you use this'), h('ul', {}, ...['This is a simple estimate for comparing ideas. It is not a traffic study, and a traffic engineer has not checked it.', `Trips are estimated, not counted. Rush hour is set so that cars average near the speed published for Manila, but single roads are not checked, and big roads such as EDSA carry fewer vehicles here than published counts.`, `Differences under ${REAL_CHANGE}% can be chance.`, 'Cost, land, flooding, parking, stops for loading and people crossing are not included.'].map((t) => h('li', {}, t))), h('p', { class: 'soft' }, 'Open this idea: ', h('a', { href: link }, 'link to the map')), h('p', { class: 'soft' }, 'What If Roads. Map data © OpenStreetMap contributors, Overture Maps Foundation.'));
     const csv = () => give(new Blob([['Road,Length km,Vehicles an hour before,Vehicles an hour after,Speed before km/h,Speed after km/h', ...rows.map((q) => [`"${q.name.replace(/"/g, '""').replace(/^[=+@-]/, "'$&")}"`, q.km.toFixed(2), n(q.before), n(q.after), q.was.toFixed(1), q.now.toFixed(1)].join(','))].join('\n')], { type: 'text/csv' }), 'what-if-roads.csv');
     sheet.append(h('div', { class: 'row fill noprint' }, button('Print or save as PDF', () => print(), { class: 'main' }), button('Numbers for a spreadsheet', csv), button('Close', () => sheet.close())), page); sheet.addEventListener('close', () => { sheet.remove(); document.body.classList.remove('printing'); }); document.body.append(sheet); document.body.classList.add('printing'); sheet.showModal();
@@ -600,6 +646,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     box.replaceChildren(h('div', { class: 'row' }, h('div', { class: 'seg' }, button('Before', () => play('before'), { 'aria-pressed': side === 'before' }), button('After', () => play('after'), { 'aria-pressed': side === 'after' })), iconButton(playing ? 'pause' : 'play', playing ? 'Pause' : 'Play', () => { playing = !playing; panel(); })), slider,
       h('div', { class: r.verdict }, h('p', { class: 'big' }, title), h('p', { class: 'soft' }, range)), h('div', { class: 'pair' }, ...([['Before', r.before, ''], ['After', r.after, 'after']] as const).map(([n, v, c]) => h('div', { class: c }, h('i', { style: `width:${(v / Math.max(r.before, r.after)) * 100}%` }), h('span', {}, n), h('b', {}, mins(v))))),
       ...(r.users ? [h('p', { class: 'users' }, h('b', {}, `About ${(Math.round(r.users.count / 10) * 10).toLocaleString()} vehicles an hour would use it.`), ` Their trip goes from ${mins(r.users.before)} to ${mins(r.users.after)}.`)] : []),
+      ...(Math.abs(r.change) > REAL_CHANGE && r.settled ? [h('p', { class: 'users' }, h('b', {}, `Together, people ${r.saved > 0 ? 'save' : 'lose'} about ${(Math.round(Math.abs(r.saved) / 10) * 10).toLocaleString()} hours`), ' in this one hour of traffic.')] : []),
       h('p', {}, `Of all trips on this map, ${few(r.faster)} get clearly faster and ${few(r.slower)} get clearly slower.`), ...(!r.settled ? [h('p', { class: 'warn' }, `Travel times did not fully settle after ${r.rounds} rounds, so ${steady ? 'trust the direction, not the exact number' : 'do not rely on this result'}. Drivers could still save ${(Math.max(r.gapBefore, r.gapAfter) * 100).toFixed(0)}% by switching routes.`)] : []),
       ...(Math.abs(r.change) > 40 ? [h('p', { class: 'warn' }, 'This is an unusually big change. It often means one junction jams and the queue spreads, partly because drivers cannot leave this map to go around. Trust the direction, not the size.')] : []),
       ...(r.unfinished > 0.02 ? [h('p', { class: 'warn' }, `${few(r.unfinished)} of trips were still stuck when the test ended, so the real delay is higher than shown.`)] : []), ...[...new Set(r.warnings)].map((w) => h('p', { class: 'warn' }, w)), ...(r.blocked && r.verdict !== 'blocked' ? [h('p', { class: 'warn' }, `Some trips can no longer be made (${few(r.blocked)}).`)] : []),
@@ -619,13 +666,13 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   if (greet && !edits.length) {
     greet = false; slot.classList.add('greeting'); const was = look.tilt; void view.tilt(true).then(() => view.tour()); press();
     const go = (then?: () => void) => { hello.remove(); slot.classList.remove('greeting'); view.rest(); look.tilt = was ?? true; press(); then?.(); };
-    const hello = h('section', { class: 'hello', 'aria-label': 'Welcome' }, h('div', {}, h('h1', {}, 'Fix Manila traffic. Or make it worse.'), h('p', {}, 'Change any road on the real map, press “Test it”, and watch what happens to everyone’s trip.'), h('div', { class: 'row' }, button('Start building', () => go(), { class: 'main' }), button('Show me an idea', () => go(() => openExample(EXAMPLES.find((e) => e.id === 'mckinley')!))))));
+    const hello = h('section', { class: 'hello', 'aria-label': 'Welcome' }, h('div', {}, h('h1', {}, 'Fix Manila traffic. Or make it worse.'), h('p', {}, 'Change any road on the real map, press “Test it”, and watch what happens to everyone’s trip.'), h('div', { class: 'row' }, button('Start building', () => go(), { class: 'main' }), button('Play the city game', () => go(() => void playGame())), button('Show me an idea', () => go(() => openExample(EXAMPLES.find((e) => e.id === 'mckinley')!))))));
     slot.append(hello);
   }
   /** Offers the streets around the middle of the view, when this map does not have them. */
   const here = h('button', { type: 'button', class: 'here', hidden: true, onclick: () => { const at = view.centre; if (map.detail !== 'major' && edits.length && edits.every((e) => 'target' in e || 'at' in e || e.type === 'add' || e.type === 'clear')) { const id = spotAt(at), b = spotBox(id)!, fits = edits.every((e) => (e.type === 'add' ? e.pts.map((d) => d.p) : 'at' in e ? [e.at.p] : []).every(([x, y]) => x > b[1] && x < b[3] && y > b[0] && y < b[2])); if (spotBox(map.id) && fits) return void open(id, edits).then(() => current?.see(at)); if (!confirm('Moving to these streets starts a new idea. Continue?')) return; } void goTo(at); } }); area.append(here);
   view.onStay = (at) => { const [s, w, n, e] = map.bbox, m = 0.004, off = map.detail === 'major' ? view.zoom >= 13.6 : at[1] < s + m || at[1] > n - m || at[0] < w + m || at[0] > e - m; here.hidden = !off || !inMetro(at) || !!result || workers.length > 0 || slot.classList.contains('greeting'); here.textContent = map.detail === 'major' ? 'Only main roads here. Open every street' : 'Open every street here'; };
-  const load = (e: Example) => { if (edits.length) past.push(edits); future = []; stop(); edits = e.edits; story = e; changed(); arrive(); prepare(); };
+  const load = (e: Example) => { if (game) { game = null; prepare(); } if (edits.length) past.push(edits); future = []; stop(); edits = e.edits; story = e; changed(); arrive(); prepare(); };
   const keys = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input,select,textarea,dialog') || (about as HTMLDialogElement).open || workers.length || result) return; const z = (e.ctrlKey || e.metaKey) && e.key.toLowerCase();
     if (z === 'z') { e.preventDefault(); (e.shiftKey ? redo : undo).click(); } else if (z === 'y') { e.preventDefault(); redo.click(); }
@@ -633,7 +680,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     else if (e.key === 'Enter' && stops.length > 1 && !(e.target as HTMLElement).closest('button')) { if (blocked().length) toast('Buildings are in the way. Clear them first, or try another way.'); else build(); }
   };
   addEventListener('keydown', keys);
-  return { see(at: Pt) { const [s, w, n, e] = map.bbox, m = 0.003; if (map.detail === 'major' || at[1] < s + m || at[1] > n - m || at[0] < w + m || at[0] > e - m) return false; view.visit(at); return true; }, close() { removeEventListener('keydown', keys); end(); fire(); cancelAnimationFrame(frame); result = null; noise.close(); view.remove(); }, share, load, tell };
+  return { see(at: Pt) { const [s, w, n, e] = map.bbox, m = 0.003; if (map.detail === 'major' || at[1] < s + m || at[1] > n - m || at[0] < w + m || at[0] > e - m) return false; view.visit(at); return true; }, close() { removeEventListener('keydown', keys); end(); fire(); cancelAnimationFrame(frame); result = null; noise.close(); view.remove(); }, share, load, tell, play: begin };
 }
 
 function route() {

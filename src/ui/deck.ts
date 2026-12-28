@@ -17,7 +17,7 @@ export interface Span { lift: Lift; half: number; colour: string; walk: boolean;
 export interface Block { id: number; ring: Pt[]; high: number; seed: number; /** Height of the underside, for something that stands over a road, such as a station. */ over?: number }
 export type Hour = 'day' | 'sunset' | 'night'; export type Quality = 'low' | 'medium' | 'high';
 /** `hide` lists the extras someone has switched off. */
-export type Extra = 'trees' | 'trains' | 'lights' | 'shadows' | 'names';
+export type Extra = 'trees' | 'trains' | 'people' | 'lights' | 'shadows' | 'names';
 export interface Mood { hour: Hour; /** Clock hour in Manila, so shadows fall where they really do. */ clock?: number; quality: Quality; rain: boolean; hide: Extra[]; /** Looking straight down, with roofs in the colours seen from the air. */ top?: boolean; /** Dark ground, so arrows are drawn white. */ dark?: boolean }
 /** One of our own models standing on the map: its file name, place, direction, and a stretch along, across and up. */
 export interface Prop { model: string; x: number; y: number; z?: number; turn: number; size?: V }
@@ -334,6 +334,12 @@ export class DeckLayer implements gl.CustomLayerInterface {
   trains(list: Coach[]) {
     if (!list.length && !this.coaches.some((m) => m.count)) return; if (!this.coaches.length) { const names = ['train_car', 'train_end']; if (names.some((n) => !this.kit.has(n))) { for (const n of names) void this.want(n); return; } this.coaches = names.map((n) => { const m = this.many(this.kit.get(n)!, PLAIN, 120); m.castShadow = m.receiveShadow = true; return m; }); }
     const at = new THREE.Matrix4(), turn = new THREE.Matrix4(); for (const m of this.coaches) m.count = 0; for (const c of list) { const m = this.coaches[+c.end]; if (m.count < 120) m.setMatrixAt(m.count++, at.makeTranslation(c.x, c.y, c.z + 0.15).multiply(turn.makeRotationZ(c.turn)).multiply(new THREE.Matrix4().makeRotationY(-c.tilt))); } for (const m of this.coaches) m.instanceMatrix.needsUpdate = true;
+  }
+  private crowd: THREE.InstancedMesh | null = null;
+  /** Small plain figures on the pavements, like the people in an architect's model. */
+  folk(list: { x: number; y: number; turn: number; tint: number }[]) {
+    if (!this.crowd) { if (!list.length) return; const s = new Shape(); s.beam([0, -0.1, 0], [0.12, -0.1, 0.86], 0.17, '#ffffff'); s.beam([0, 0.1, 0], [-0.12, 0.1, 0.86], 0.17, '#ffffff'); s.beam([0, 0, 0.82], [0, 0, 1.42], 0.42, '#ffffff', 0.26); s.beam([0, 0, 1.45], [0, 0, 1.74], 0.22, '#ead9c8'); this.crowd = this.many(s.mesh().geometry, PLAIN, 700); this.crowd.castShadow = true; }
+    const at = new THREE.Matrix4(), turn = new THREE.Matrix4(), c = new THREE.Color(), m = this.crowd; m.count = 0; for (const p of list) { if (m.count >= 700) break; m.setColorAt(m.count, c.set(['#f4f2ee', '#8fa3b5', '#5d6b78', '#d9c7a8', '#c98d74', '#aab7a0'][p.tint % 6])); m.setMatrixAt(m.count++, at.makeTranslation(p.x, p.y, 0.05).multiply(turn.makeRotationZ(p.turn)).scale(new THREE.Vector3(1.15, 1.15, 1.15))); } m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
   private low = new Map<number, THREE.InstancedMesh>();
   async load(base: string) {
