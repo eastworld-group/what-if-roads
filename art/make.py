@@ -2,7 +2,7 @@
 
 blender --background --factory-startup --python art/make.py -- fleet                 everything in fleet.py
 blender --background --factory-startup --python art/make.py -- fleet taxi suv_large  only these
-blender --background --factory-startup --python art/make.py -- buildings             everything in buildings.py
+blender --background --factory-startup --python art/make.py -- buildings             everything in buildings.py; the same for street and city
 Add --draft to skip the baking and the export. Pictures go to art/raw/previews, which Git ignores.
 """
 import importlib
@@ -85,13 +85,18 @@ def shade(thing, reach):
     mesh.corner_normals.foreach_get('vector', nor)
     mesh.loops.foreach_get('vertex_index', vert)
     ao, col, nor = ao.reshape(-1, 4)[:, 0], col.reshape(-1, 4), nor.reshape(-1, 3)
-    if ao.mean() < 0.2:
+    if ao.max() < 0.2:                                                     # thin railings can be dark on average, a failed bake is black everywhere
         raise RuntimeError(f'{thing.name}: the shading came out black, so nothing was exported')
     if names[0] != 'fleet':                                                # a big roof has corners only at its edges, so their shadow would cover all of it
         for f in mesh.polygons:
             if f.normal.z > 0.3 and f.area > 4:
                 ids = list(f.loop_indices)
                 ao[ids] = 1 - (1 - ao[ids]) * 0.2
+    if names[0] in ('street', 'city'):                                     # the ends of thin bars sit inside other parts, which would darken the whole bar
+        for f in mesh.polygons:
+            if min((mesh.vertices[a].co - mesh.vertices[b].co).length for a, b in f.edge_keys) < 0.2:
+                ids = list(f.loop_indices)
+                ao[ids] = 1 - (1 - ao[ids]) * 0.25
     groups = defaultdict(list)
     for i in range(n):
         groups[(vert[i], *np.round(nor[i], 2), *np.round(col[i, :3], 3))].append(i)
@@ -162,13 +167,13 @@ def look_round(bm, first, lifts):
 
 def limit(name):
     """The most triangles a model may have. art/check.mjs checks the same numbers."""
-    return 200 if name.endswith('_far') or name.startswith('r_') else 1500 if name.startswith('b_') else 2500
+    return 200 if name.endswith('_far') or name.startswith('r_') else 600 if name.startswith('s_') else 1500 if name.startswith('b_') else 400 if names[0] == 'city' else 2500
 
 
 def spare(thing):
     """Roughly how many bytes the file may still grow: 32 for each corner that differs in place, direction or colour, 6 for each triangle."""
     name, mesh = thing.name, thing.data
-    most = 12 if name.endswith('_far') else 15 if name.startswith('r_') else 80 if name.startswith('b_') else 120
+    most = 12 if name.endswith('_far') else 15 if name.startswith('r_') else 40 if name.startswith('s_') else 80 if name.startswith('b_') else 100 if names[0] == 'city' else 120
     paint = mesh.color_attributes['Col'].data
     corners = {(l.vertex_index, *(round(v, 2) for v in mesh.corner_normals[l.index].vector), *(round(v, 3) for v in paint[l.index].color[:3])) for l in mesh.loops}
     mesh.calc_loop_triangles()
