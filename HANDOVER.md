@@ -19,9 +19,11 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Live traffic:** cars move as soon as a map opens. Three workers follow every change. Each round is shown as a day in which drivers adapt, so a first number appears within seconds. The final verdict is the same as a normal test.
 - **Building:** roads, bridges, tunnels, skyways, ramps, walk or bike bridges, U-turn slots and traffic lights by dragging or clicking. Close roads, one-way, lanes, vehicle limits, ban single turns or every left or right turn, remove or move mapped U-turns, undo and reset.
 - **Saving** (`src/saves.ts`): Save keeps an idea in the browser under "My ideas", its WIR- code opens it on any computer, and New idea starts clean (Undo brings the last one back).
-- **More or fewer cars:** after a change, roads that clearly gain cars get a solid purple line and roads that lose cars a dashed green one (`changes` in `src/ui/mapview.ts`). Differences under 90 cars or 15% are left out as chance. It can be switched off under the eye button.
+- **Traffic on the map** (the owner dislikes many small moving arrows): smooth green, amber and red bands on each side of the road, thicker where it is worse, with the speed written on slow roads. A few long white arrows, centred on the bands, show direction; keep them few and calm. Cars appear only up close. Our own colours, not copied from any map app.
+- **What changed:** a switch on the live card shows roads that gain cars (solid purple) and lose cars (dashed green) after a change. Differences under 90 cars or 15% are left out as chance.
+- **Speed of time:** real time, 10 times faster, or 1 minute per second.
 - **Click a road** with no tool chosen and a menu opens there: one-way, lanes, speed, vehicles, close.
-- **Cars:** each vehicle in the test stands for several real ones. Up close they are all drawn, so roads look as full as the test says.
+- **Cars:** each vehicle in the test stands for several real ones. Up close they are all drawn, so roads look as full as the test says. 31 vehicle looks from the PC (`LOOKS` in `src/ui/deck.ts`; the mix is our own guess and only changes looks, not results). Light `_far` files load first and are used far away and on Low; detailed ones follow. The bicycle and train files are not used yet.
 - **Old tabs:** `version.json` lets an open tab notice a newer build and offer "Update now".
 - **Typed requests**, such as "no right turn from Ayala Avenue into Makati Avenue" or "no U-turns on EDSA", and text to copy into any AI.
 - **3D:** existing bridges and flyovers are raised (`src/ui/lift.ts` works out believable heights), and cars drive on them. 30,668 buildings have their real height from OpenStreetMap (`scripts/build_heights.py`); the rest are drawn low. Day, sunset, night and rain, shadows, park trees, street lights, headlights and lit windows. The Metro Manila map reads its buildings from the background map.
@@ -71,7 +73,7 @@ One test day is not enough for a verdict. The site always runs three.
 3. **Coverage (Phase 5):** full street detail is done. Next: phones, then decide on Rizal, Cavite, Laguna and Bulacan.
 
 ## Open-source things to try (check each licence first)
-- Used now: MapLibre, PMTiles, three.js, Lucide icons, KayKit city models (CC0), Overture and OpenStreetMap data.
+- Used now: MapLibre, PMTiles, three.js, Lucide icons, Overture and OpenStreetMap data.
 - [osm2streets](https://github.com/a-b-street/osm2streets): real lane and junction shapes.
 - [SUMO](https://github.com/eclipse-sumo/sumo): a respected traffic simulator, for checking our results.
 - [Kenney](https://kenney.nl/assets) and [Poly Haven](https://polyhaven.com): free models, textures and skies.

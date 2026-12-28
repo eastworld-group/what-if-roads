@@ -9,7 +9,7 @@ import { linkEnds, modeShift } from './active';
 import { rng } from './geo';
 
 export interface Moving { v: number; path: Int32Array; at: Float32Array }
-export interface Scene { level: Uint8Array; bins: number; links: { piece: number; back: boolean }[]; moving: Moving[]; /** How many real vehicles each drawn one stands for. */ each: number; /** Vehicles that used each link in the busy hour. */ cars: Float32Array }
+export interface Scene { level: Uint8Array; bins: number; links: { piece: number; back: boolean }[]; moving: Moving[]; /** How many real vehicles each drawn one stands for. */ each: number; /** Vehicles that used each link in the busy hour. */ cars: Float32Array; /** Average speed in km/h on each link, by time slice. */ speed: Uint8Array }
 export interface Report {
   verdict: 'better' | 'worse' | 'same' | 'unsure' | 'blocked'; change: number; low: number; high: number;
   before: number; after: number; faster: number; slower: number; blocked: number; switched: number;
@@ -24,15 +24,15 @@ export interface Result { report: Report; before: Scene; after: Scene }
 const HOURS = 1, BINS = 36;
 
 const scene = (f: Flow, a: Pick<Assignment, 'fill' | 'times' | 'entered' | 'paths' | 'count'>, trips: Trip[], weight: number): Scene => {
-  const L = f.links.length, level = new Uint8Array(BINS * L);
+  const L = f.links.length, level = new Uint8Array(BINS * L), speed = new Uint8Array(BINS * L);
   for (let b = 0; b < BINS; b++) for (let l = 0; l < L; l++) {
-    const i = b * L + l, normal = f.free[l] + f.delay[l], r = normal / a.times.t[i];
+    speed[b * L + l] = Math.min(255, Math.round((f.links[l].len / Math.max(1, a.times.t[b * L + l])) * 3.6)); const i = b * L + l, normal = f.free[l] + f.delay[l], r = normal / a.times.t[i];
     // 0 means nobody used it; 1 moving, 2 slow, 3 jammed. Tiny waits on short roads do not count as jams.
     level[i] = !a.fill[i] ? 0 : a.times.t[i] - normal < 8 || r > 0.6 ? 1 : r > 0.3 ? 2 : 3;
   }
   const moving: Moving[] = [];
   a.entered?.forEach((at, i) => { if (at && a.paths[i]) moving.push({ v: trips[i].vehicle, path: Int32Array.from(a.paths[i]!), at }); });
-  return { level, bins: BINS, links: f.links.map((l) => ({ piece: l.piece, back: l.back })), moving, each: moving.length ? (weight * trips.length) / moving.length : 1, cars: Float32Array.from(a.count) };
+  return { level, bins: BINS, links: f.links.map((l) => ({ piece: l.piece, back: l.back })), moving, each: moving.length ? (weight * trips.length) / moving.length : 1, cars: Float32Array.from(a.count), speed };
 };
 const roadHours = (net: Network, f: Flow, a: Assignment, sign: number, into: Map<string, number>) =>
   f.links.forEach((l, i) => {
