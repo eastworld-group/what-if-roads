@@ -55,7 +55,7 @@ All from 28 December 2026, late, evening rush, one test day. Earlier numbers no 
 
 | Idea | Trips | Settled (0.05 or less) |
 |---|---|---|
-| All Makati one-way | see `npm run day -- makati-oneway 0`, much longer | no |
+| All Makati one-way | 33.8% longer | no, 0.080 |
 | McKinley one-way to Ayala | 7.0% longer (6.8% to 8.6% over three days) | yes |
 | McKinley one-way to BGC | 8.0% longer | yes |
 | Lawton to C-5 bridge | 0.7% longer, no real difference | yes |
@@ -66,6 +66,7 @@ All from 28 December 2026, late, evening rush, one test day. Earlier numbers no 
 | Tunnel from Balintawak to QC Circle | 10.7% shorter | no, 0.088 |
 | Close both EDSA U-turns | 4.4% longer | no, 0.103 |
 | Move the EDSA U-turns | 14.3% longer | no, 0.151 |
+| Finish NLEX Segment 8.2 | not run again yet: over 110 seconds a day | |
 
 **C-5 at R. Lanuza Avenue** (`npm run junction`), three days each: no lights +9% to +27%, large roundabout +29% to +35%, no left turn +3% to +13%, two underpasses +1% to +7%, one more lane -1.5% to -3.5% (close to chance), bus lane unclear. Its mapped lights are doing their job.
 
