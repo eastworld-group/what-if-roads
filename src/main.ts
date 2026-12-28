@@ -95,7 +95,7 @@ async function open(id: string, edits: Edit[] = [], mapDate?: string | null, not
 }
 
 /** Things in the 3D view that anyone can switch off. */
-const EXTRAS: [Extra, string][] = [['trees', 'Trees'], ['lights', 'Street lights'], ['shadows', 'Shadows'], ['names', 'Names']];
+const EXTRAS: [Extra, string][] = [['changes', 'More or fewer cars'], ['trees', 'Trees'], ['lights', 'Street lights'], ['shadows', 'Shadows'], ['names', 'Names']];
 /** The city starts at the visitor's own time of day. */
 const hourNow = (): Mood['hour'] => { const t = new Date().getHours(); return t >= 6 && t < 17 ? 'day' : t >= 17 && t < 19 ? 'sunset' : 'night'; };
 /** A safe first choice of 3D detail for this computer. */
@@ -155,7 +155,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       row('Time', [['Day', look.hour === 'day', air({ hour: 'day' })], ['Sunset', look.hour === 'sunset', air({ hour: 'sunset' })], ['Night', look.hour === 'night', air({ hour: 'night' })]]),
       row('Weather', [['Clear', !look.rain, air({ rain: false })], ['Rain', look.rain, air({ rain: true })]]),
       row('3D detail', [['Low', level === 'low', air({ quality: 'low' })], ['Medium', level === 'medium', air({ quality: 'medium' })], ['High', level === 'high', air({ quality: 'high' })]]),
-      h('div', { class: 'looks-row' }, h('b', {}, 'Show'), h('div', { class: 'row' }, ...EXTRAS.map(([e, n], i) => button(n, () => { look.hide = look.hide.includes(e) ? look.hide.filter((x) => x !== e) : [...look.hide, e]; keep(); view.setMood(mood()); looks(); card.querySelectorAll<HTMLElement>('.extra')[i]?.focus(); }, { class: 'chip extra', 'aria-pressed': !look.hide.includes(e) })))),
+      h('div', { class: 'looks-row' }, h('b', {}, 'Show'), h('div', { class: 'row' }, ...EXTRAS.map(([e, n], i) => button(n, () => { look.hide = look.hide.includes(e) ? look.hide.filter((x) => x !== e) : [...look.hide, e]; keep(); view.setMood(mood()); if (!result) flow(); looks(); card.querySelectorAll<HTMLElement>('.extra')[i]?.focus(); }, { class: 'chip extra', 'aria-pressed': !look.hide.includes(e) })))),
       row('Buildings', [['Simple', look.buildings === 'simple', wear({ buildings: 'simple' })], ['Detailed', look.buildings === 'detailed', wear({ buildings: 'detailed' })], ['Hidden', look.buildings === 'none', wear({ buildings: 'none' })]]),
       row('Style', [['Clean', look.roads === 'plain', wear({ roads: 'plain' })], ['Colours', look.roads === 'map', wear({ roads: 'map' })], ['Lane lines', look.roads === 'lanes', wear({ roads: 'lanes' })]]),
       h('div', { class: 'looks-row' }, h('b', {}, 'Kinds of road'), h('div', { class: `kinds ${look.roads === 'plain' ? 'clean' : ''}` }, ...[['k7', 'Expressway'], ['k5', 'Main road'], ['k3', 'Street'], ['kb', 'Bridge or flyover'], ['kt', 'Tunnel'], ['kp', 'Walking path']].map(([c, n]) => h('span', {}, h('i', { class: c }), n)))));
@@ -434,7 +434,8 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   /** Shows the newest traffic on the map while someone plays: today's, or the idea's as drivers get used to it. */
   function flow() {
     if (result) return; if (!edits.length) { if (today?.scene) view.setScene(today.scene, baseNet, true); else view.setScene(null, null); } else if (live?.scene) view.setScene(live.scene, net, true);
-    key.hidden = !view.scene; if (view.scene) legend(true); if (view.scene && !frame) run();
+    const moved = view.changes(edits.length && live?.scene && today?.scene ? { scene: today.scene, net: baseNet } : null);
+    key.hidden = !view.scene; if (view.scene) legend(true, moved.more + moved.fewer > 0); if (view.scene && !frame) run();
   }
   const meterBox = h('div', { class: 'meter', role: 'status' }), inMinutes = (n: number) => `${n.toFixed(1)} min`;
   /** The live card: trip times now, how the idea is doing, and whether drivers have settled yet. */
@@ -461,8 +462,9 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     slot.append(p); setTimeout(() => p.remove(), 5600);
   }
   const clock = () => { clockText.textContent = `${Math.floor(view.time / 60)} min into the busy hour`; };
-  const legend = (short: boolean) => key.replaceChildren(...([['Moving', '#2f9e5b', 'solid', 3], ['Slow', '#f08c00', 'dashed', 4], ['Jammed', '#d02b2b', 'solid', 7]] as const).slice(short ? 1 : 0).map(([n, c, st, w]) => h('span', {}, h('i', { style: `border-top:${w}px ${st} ${c}` }), n)));
+  const legend = (short: boolean, moved = false) => key.replaceChildren(...(moved ? ([['More cars than before', '#7a3be0', 'solid', 7], ['Fewer cars than before', '#0b8f7a', 'dashed', 5]] as const).map(([n, c, st, w]) => h('span', {}, h('i', { style: `border-top:${w}px ${st} ${c}` }), n)) : []), ...([['Moving', '#2f9e5b', 'solid', 3], ['Slow', '#f08c00', 'dashed', 4], ['Jammed', '#d02b2b', 'solid', 7]] as const).slice(short ? 1 : 0).map(([n, c, st, w]) => h('span', {}, h('i', { style: `border-top:${w}px ${st} ${c}` }), n)));
   function play(which: 'before' | 'after') {
+    view.changes(null);
     side = which; view.setScene(result![which], which === 'before' ? baseNet : net); view.setNet(which === 'before' ? baseNet : net, new Set(), which === 'before' ? [] : edits);
     key.hidden = clockText.hidden = false; legend(false);
     panel(); clock(); run();

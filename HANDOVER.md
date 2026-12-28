@@ -19,6 +19,7 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Live traffic:** cars move as soon as a map opens. Three workers follow every change. Each round is shown as a day in which drivers adapt, so a first number appears within seconds. The final verdict is the same as a normal test.
 - **Building:** roads, bridges, tunnels, skyways, ramps, walk or bike bridges, U-turn slots and traffic lights by dragging or clicking. Close roads, one-way, lanes, vehicle limits, ban single turns or every left or right turn, remove or move mapped U-turns, undo and reset.
 - **Saving** (`src/saves.ts`): Save keeps an idea in the browser under "My ideas", its WIR- code opens it on any computer, and New idea starts clean (Undo brings the last one back).
+- **More or fewer cars:** after a change, roads that clearly gain cars get a solid purple line and roads that lose cars a dashed green one (`changes` in `src/ui/mapview.ts`). Differences under 90 cars or 15% are left out as chance. It can be switched off under the eye button.
 - **Click a road** with no tool chosen and a menu opens there: one-way, lanes, speed, vehicles, close.
 - **Cars:** each vehicle in the test stands for several real ones. Up close they are all drawn, so roads look as full as the test says.
 - **Old tabs:** `version.json` lets an open tab notice a newer build and offer "Update now".
