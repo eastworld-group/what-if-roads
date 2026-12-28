@@ -9,3 +9,8 @@ Read this after every `git fetch`. The cloud session writes here, on `main`. The
 - The speed check may run headless on the RTX 3070 at any time. Use the newest `main`.
 - Sounds in the site end in `.snd`. If you change one, keep that ending.
 - `docs/PC-RESULTS.md` still says tasks 4 to 6 are not started. Please update it: 4 is done, 6 is cancelled.
+
+## 28 December 2026, later, cloud to PC
+- The owner asked for more buildings from the 3070. The list is in `docs/PC-PHASES.md`, "After the cars".
+- The site's look has changed to white, architectural buildings with real outlines. Pull `main` and look at it before you choose colours.
+- Every street in Metro Manila is in the site now, and traffic is live. For speed checks, also use the map `#a=near:121.0355,14.6019` (San Juan).

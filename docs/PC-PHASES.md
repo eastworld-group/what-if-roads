@@ -6,7 +6,7 @@ Do `docs/PC-TASKS.md` first (sounds, speed check). Then do these in order. The r
 The owner does not carry messages between sessions. GitHub is the only meeting place.
 1. **After every item:** commit, push `pc-art`, run `git fetch`, merge `origin/main` into `pc-art`, and read this file and `docs/PC-TASKS.md` again. They may have changed. Then go straight on to the next item without waiting for the owner.
 2. **Mailbox:** read `docs/MAILBOX.md` for answers from the cloud session. Write questions in `docs/PC-QUESTIONS.md` and push. Never wait for an answer: choose sensibly and carry on.
-3. **Order:** the cars under "Do this first", then the rest of `docs/PC-TASKS.md`, then **Phase G (the 3070)**, then A, B, D, E, C, F. Skip anything in Phase A that the car list already covers.
+3. **Order:** the cars under "Do this first", then the buildings list, then the rest of `docs/PC-TASKS.md`, then **Phase G (the 3070)**, then A, B, D, E, C, F. Skip anything in Phase A that the car list already covers.
 4. **When everything is done,** check GitHub for new work once an hour, up to 8 times. Then stop and tell the owner.
 5. **No downloads or installs on the PC.** Make things with the tools already there and push them. For anything that must be downloaded, write the link in `docs/PC-RESULTS.md` instead, and the cloud session will get it.
 6. Stop and ask the owner only when something costs money, needs an account or a password, or cannot be undone.
@@ -27,6 +27,14 @@ Same file rules (one `.glb` each in `public/models/`, metres, facing +X, one mes
 5. Emergency: ambulance, fire truck, patrol car. No real badges or agency names.
 6. Rail: one light-rail car and one end car.
 Our own designs only, with no real brand's shape, badge or grille. Put a picture of all of them side by side in `art/cars.jpg`, and push after every five models, so the site can use them early.
+
+## After the cars: buildings, made on the 3070
+The site now draws every building from its real outline with a flat roof, in white and light grey. So plain boxes are not needed. What is missing is **recognisable types** and **roof detail**. This list replaces Phase A item 5 and Phase G item 4.
+Rules: architectural style as above, Blender, one mesh, vertex colours, ambient occlusion baked with Cycles. No real building copied, no logos, no readable signs.
+1. **Types,** real size in metres, front facing +X, at most 1,500 triangles and 80 KB each, named `b_<name>.glb`: parish church, chapel, mosque, public school block, university hall, hospital, city hall, public market, mall block, supermarket, petrol station, covered basketball court, sports arena, parking building, warehouse, factory with sawtooth roof, bus terminal, raised rail station, fire station, water tower, mobile phone mast, billboard frame (blank), electric substation.
+2. **Homes and shops,** same limits: row of townhouses, two-storey house with gate, three-storey walk-up apartment, shophouse with awning, sari-sari store, mid-rise condominium (12 floors), high-rise condominium (35 floors), glass office tower (30 floors), stepped office tower (25 floors).
+3. **Roof pieces,** at most 200 triangles and 15 KB each, named `r_<name>.glb`, foot at height 0: water tank, air-conditioning units, lift room, solar panels, helipad, roof garden, satellite dish, laundry lines.
+4. A picture of all of them in one row, in daylight, in `art/buildings.jpg`. Push after every five models.
 
 ## What we are building, and what it needs
 A free website where anyone changes real roads in Greater Manila, presses "Test it" and sees what happens. It succeeds when a visitor

@@ -18,6 +18,7 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Every street in Metro Manila** (271,090 roads): stored in 248 small squares in `public/streets/` (`scripts/build_streets.py`). `src/region.ts` joins the squares around a point into a full map about 5 km across. People get there with the search box (26,939 street names), the city list, or "Open every street" when they zoom in. The whole-Metro map still tests main roads only.
 - **Live traffic:** cars move as soon as a map opens. Three workers follow every change. Each round is shown as a day in which drivers adapt, so a first number appears within seconds. The final verdict is the same as a normal test.
 - **Building:** roads, bridges, tunnels, skyways, ramps, walk or bike bridges, U-turn slots and traffic lights by dragging or clicking. Close roads, one-way, lanes, vehicle limits, ban single turns or every left or right turn, remove or move mapped U-turns, undo and reset.
+- **Saving** (`src/saves.ts`): Save keeps an idea in the browser under "My ideas", its WIR- code opens it on any computer, and New idea starts clean (Undo brings the last one back).
 - **Typed requests**, such as "no right turn from Ayala Avenue into Makati Avenue" or "no U-turns on EDSA", and text to copy into any AI.
 - **3D:** existing bridges and flyovers are raised (`src/ui/lift.ts` works out believable heights), and cars drive on them. 30,668 buildings have their real height from OpenStreetMap (`scripts/build_heights.py`); the rest are drawn low. Day, sunset, night and rain, shadows, park trees, street lights, headlights and lit windows. The Metro Manila map reads its buildings from the background map.
 - **Roads:** zoomed in, streets are drawn at their real width in metres (`pave` in `src/ui/mapview.ts`). Roads side by side share the room between them, and new raised roads are cut to the edge of the road they join. Moving arrows show which way traffic flows.
@@ -26,7 +27,7 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Style:** an architect's model: white buildings with their real outlines, flat roofs, quiet map colours. The owner does not want a cute look.
 - **Look:** a first screen over live 3D Makati, a floating panel, a tool dock along the bottom, and Overpass lettering.
 - **Results:** Before and After replay, a verdict from three test days, share links, a short video made in the browser, and sounds (off until turned on).
-- 49 automatic checks pass.
+- 51 automatic checks pass.
 
 ## Results so far
 | Idea | Result | Checked |

@@ -11,6 +11,7 @@ import type { Ask, Tell } from './sim/worker';
 import { find, inMetro, loadSpot, middle, spotAt, spotBox, spotName, type Found } from './region';
 import { PLACES } from './places';
 import { decodeIdea, encodeIdea } from './share';
+import { asCode, forget, fromCode, looksLikeCode, save, saves } from './saves';
 import { EXAMPLES, type Example } from './examples';
 import { openings, turnsOff } from './turns';
 import { Sound } from './ui/sound';
@@ -199,12 +200,32 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const planned = () => { const { made, kept } = net.plan, km = (m: number) => `${Math.round(m / 1000)} km`; return made + kept > 0 ? `${km(made)} of streets become one-way. ${km(kept)} stay two-way because they are dead ends or the only way out.` : ''; };
   const askBox = () => {
     const field = h('textarea', { rows: 2, maxlength: 4000, 'aria-label': 'Tell it what to change', placeholder: 'Make everything in Makati one-way', oninput: () => { typed = field.value; prepare(); } }) as HTMLTextAreaElement; field.value = typed;
-    const go = async () => { const words = field.value.trim() || field.placeholder; typed = words; const id = await request(words, edits.length > 0); if (id) { missed = [`That is on another map: ${areas.find((a) => a.id === id)!.name}. Share or reset this idea first, then ask again.`]; panel(); } };
+    const go = async () => { const words = field.value.trim() || field.placeholder; if (looksLikeCode(words)) return unpack(words); typed = words; const id = await request(words, edits.length > 0); if (id) { missed = [`That is on another map: ${areas.find((a) => a.id === id)!.name}. Share or reset this idea first, then ask again.`]; panel(); } };
     field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void go(); } });
     return h('div', { class: 'group ask' }, h('h2', {}, 'Tell it what to change'), field, button('Do it and test', () => void go(), { class: 'main' }), ...missed.map(warn),
       h('details', {}, h('summary', {}, 'Plan it with your own AI'), h('p', { class: 'soft' }, 'Copy this map’s roads and rules into any AI chat, then paste its answer above. The AI never touches this site.'), button('Copy for my AI', async () => { try { await navigator.clipboard.writeText(brief(baseNet, map.name, typed)); toast('Copied. Paste it into your AI, then paste its answer here.'); } catch { toast('Your browser blocked copying. Allow clipboard access and try again.'); } })));
   };
+  /** Opens a pasted code or link. */
+  const unpack = (text: string) => { const idea = fromCode(text); if (!idea) return toast('That code is broken or incomplete. Copy all of it and try again.'); void open(idea.area, idea.edits, idea.map); };
+  const pack = () => encodeIdea({ area: map.id, map: map.osmTimestamp, edits });
+  const copyCode = async (code: string) => { try { await navigator.clipboard.writeText(asCode(code)); toast('Code copied. Paste it here on any computer to open the idea again.'); } catch { toast('Your browser blocked copying. Allow clipboard access and try again.'); } };
+  const title = () => story?.title ?? (edits.length === 1 ? describe(edits[0]) : `${edits.length} changes, ${map.name}`);
+  /** Asks for a name, then keeps the idea in this browser. */
+  function keepIdea() {
+    if (!edits.length) return toast('Make a change first, then save it.'); const field = h('input', { type: 'text', maxlength: 60, id: 'idea-name', value: title() }) as HTMLInputElement, dialog = h('dialog', { class: 'about', 'aria-labelledby': 'save-title' }) as HTMLDialogElement;
+    const go = () => { const ok = save({ name: field.value.trim() || title(), code: pack(), place: map.name, result: result ? headline(result.report).title : '', when: Date.now() }); dialog.close(); toast(ok ? 'Saved. Find it under “My ideas”.' : 'Your browser does not allow saving here. Copy the code instead.'); if (!result) panel(); };
+    field.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } }); dialog.addEventListener('close', () => dialog.remove());
+    dialog.append(h('h2', { id: 'save-title' }, 'Save this idea'), h('label', { for: 'idea-name' }, 'Name', field), h('p', { class: 'soft' }, 'It stays in this browser. To open it on another computer, copy its code.'), h('div', { class: 'row fill' }, button('Copy code', () => void copyCode(pack())), button('Save', go, { class: 'main' }))); document.body.append(dialog); dialog.showModal(); field.select();
+  }
+  /** A clean map again. Undo brings the last idea back. */
+  function fresh() { if (edits.length) past.push(edits); future = []; edits = []; story = null; typed = ''; missed = []; result = null; playing = true; stop(); changed(); toast('New idea started. Undo brings the last one back.'); }
+  /** Saved ideas, and a box for a code. */
+  const shelfBox = () => {
+    const list = saves(), field = h('input', { type: 'text', placeholder: 'Paste a code or link', 'aria-label': 'Paste a code or link', onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') unpack(field.value); } }) as HTMLInputElement;
+    return h('details', { class: 'saved' }, h('summary', {}, list.length ? `My ideas (${list.length})` : 'My ideas'), ...(list.length ? [h('ul', {}, ...list.map((s) => h('li', {}, h('button', { type: 'button', class: 'plain', onclick: () => unpack(asCode(s.code)) }, h('b', {}, s.name), h('span', {}, [s.result, s.place].filter(Boolean).join(' · '))), h('button', { type: 'button', class: 'plain', 'aria-label': `Copy the code of ${s.name}`, title: 'Copy code', onclick: () => void copyCode(s.code) }, glyph('copy')), h('button', { type: 'button', class: 'plain', 'aria-label': `Delete ${s.name}`, title: 'Delete', onclick: () => { if (confirm(`Delete “${s.name}”?`)) { forget(s.code); panel(); } } }, glyph('x')))))] : [h('p', { class: 'soft' }, 'Nothing saved yet.')]), h('div', { class: 'paste' }, field, button('Open', () => unpack(field.value))));
+  };
   const tell = (words: string) => {
+    if (looksLikeCode(words)) return unpack(words);
     typed = words; const r = ask(words, net, nextId()); missed = r.missed; if (!r.edits.length) return panel();
     past.push(edits); future = []; stop(); edits = [...edits, ...r.edits].slice(-200); story = null; changed(); arrive(); test();
   };
@@ -348,8 +369,9 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       box.replaceChildren(...[notice ? warn(notice) : '', stale && edits.length ? warn('The map has been updated since this link was made. Check that the idea still looks right.') : '', ...[...new Set(net.warnings)].map(warn),
         cut ? h('p', { class: 'warn', role: 'alert' }, `This cuts off part of the map. ${cut} junction${cut > 1 ? 's' : ''} can no longer be reached and left by car (red dots).`) : '',
         gone.length ? h('p', { class: 'soft' }, `This idea clears ${many(gone.length)}.`) : '',
-        planned() ? h('p', { class: 'soft' }, planned()) : '', meterBox, askBox(),
+        planned() ? h('p', { class: 'soft' }, planned()) : '', meterBox, askBox(), shelfBox(),
         !edits.length ? h('div', { class: 'group' }, h('h2', {}, 'Or try a ready-made idea'), h('div', { class: 'ideas' }, ...near.slice(0, 4).map(ideaCard)), h('details', {}, h('summary', {}, `${near.length - 4} more ideas`), h('div', { class: 'ideas' }, ...near.slice(4).map(ideaCard)))) : story ? h('div', { class: 'story' }, h('h2', {}, story.title), h('p', { class: 'soft' }, story.about)) : '',
+        edits.length ? h('div', { class: 'row fill' }, button('Save', keepIdea), button('New idea', fresh)) : '',
         edits.length ? h('details', { class: 'idea' }, h('summary', {}, `Your idea: ${edits.length} change${edits.length > 1 ? 's' : ''}`), h('ul', {}, ...edits.map((e) => h('li', {}, describe(e), h('button', { type: 'button', class: 'plain', 'aria-label': `Remove: ${describe(e)}`, onclick: () => { past.push(edits); future = []; edits = edits.filter((q) => q !== e); changed(); } }, glyph('x')))))) : ''].filter((c): c is HTMLElement => c !== ''));
       return;
     }
@@ -460,7 +482,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
       ...(r.unfinished > 0.02 ? [h('p', { class: 'warn' }, `${few(r.unfinished)} of trips were still stuck when the test ended, so the real delay is higher than shown.`)] : []), ...[...new Set(r.warnings)].map((w) => h('p', { class: 'warn' }, w)), ...(r.blocked && r.verdict !== 'blocked' ? [h('p', { class: 'warn' }, `Some trips can no longer be made (${few(r.blocked)}).`)] : []),
       ...(edits.some((e) => e.type === 'add' && e.kind === 'path') ? r.walk : []).map((w) => h('p', {}, w.before === null ? `Walking across the new link takes ${mins(w.after)}. There was no mapped walking route before.` : `Walking between its two ends: ${mins(w.before)} before, ${mins(w.after)} after.`)), ...(r.switched ? [h('p', {}, `About ${r.switched} short trips switch to walking or cycling.`)] : []),
       ...(planned() ? [h('p', {}, planned())] : []), ...(gone.length ? [h('p', { class: 'warn' }, `The price: ${many(gone.length)} cleared to make room.`)] : []),
-      h('div', { class: 'row fill' }, button('Keep editing', () => { result = null; key.hidden = clockText.hidden = true; playing = true; view.setNet(net, new Set(), edits); view.setPins(pins()); flow(); panel(); }), button('Share', share, { class: 'main' })), canRecord() ? button('Make a short video', film) : '',
+      h('div', { class: 'row fill' }, button('Keep editing', () => { result = null; key.hidden = clockText.hidden = true; playing = true; view.setNet(net, new Set(), edits); view.setPins(pins()); flow(); panel(); }), button('Share', share, { class: 'main' })), h('div', { class: 'row fill' }, button('Save', keepIdea), button('New idea', fresh)), canRecord() ? button('Make a short video', film) : '',
       h('details', {}, h('summary', {}, 'By vehicle'), h('table', {}, h('tr', {}, ...['Average trip', 'Before', 'After'].map((t) => h('th', {}, t))), ...r.byVehicle.map((v) => h('tr', {}, h('td', {}, LABEL[VEHICLES[v.v]]), h('td', {}, mins(v.before)), h('td', {}, mins(v.after)))))),
       ...(r.roads.length ? [h('details', {}, h('summary', {}, 'Roads that change most'), h('ul', {}, ...r.roads.map((q) => h('li', {}, `${q.name}: ${Math.abs(q.hours).toFixed(0)} vehicle-hours ${q.hours < 0 ? 'less' : 'more'} waiting`))))] : []),
       h('details', {}, h('summary', {}, 'How far to trust this'), h('ul', {}, ...['This is a simple estimate, not a traffic study. Use it to compare ideas, not to predict exact minutes.', 'The roads are from OpenStreetMap. The trips are estimated from road sizes and buildings, not from real traffic counts.', 'Where the map has no lane count or speed limit, a typical value for that kind of road is used.', 'Jeepneys and buses pick quick main roads here. Real ones follow fixed routes.', 'It ignores cost, land, flooding, parking, loading stops and new trips a road may attract.', `It tested ${r.trips.toLocaleString()} trips over ${r.tests} days, using the same trips before and after.`].map((t) => h('li', {}, t)))));
