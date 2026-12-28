@@ -22,7 +22,7 @@ type V = [number, number, number];
 /** Sun, sky and ground colours for each time of day. `glow` is how strongly lamps and windows shine. */
 const SKY: Record<Hour, { sun: string; power: number; from: V; sky: string; ground: string; fill: number; shade: number; glow: number }> = {
   day: { sun: '#fff1d6', power: 2.5, from: [-0.6, -0.5, 1], sky: '#e6f1ff', ground: '#c9c0ae', fill: 1.75, shade: 0.3, glow: 0 },
-  sunset: { sun: '#ffb36b', power: 2.9, from: [-1, -0.25, 0.5], sky: '#cdc6e0', ground: '#bfa08c', fill: 1.45, shade: 0.4, glow: 0.45 },
+  sunset: { sun: '#ffc48a', power: 2.7, from: [-1, -0.25, 0.5], sky: '#e2daf0', ground: '#d6b8a4', fill: 1.95, shade: 0.4, glow: 0.45 },
   night: { sun: '#9db4ff', power: 0.7, from: [0.5, -0.45, 1], sky: '#56689f', ground: '#33385a', fill: 0.8, shade: 0.28, glow: 1 },
 };
 /** Shared by every material, so one change turns on all lamps and windows. */
@@ -218,7 +218,7 @@ export class DeckLayer implements gl.CustomLayerInterface {
   private many(g: THREE.BufferGeometry, m: THREE.Material, n: number) { const f = new THREE.InstancedMesh(g, m, n); f.count = 0; f.frustumCulled = false; this.world.add(f); return f; }
   async load(base: string) {
     const load = new GLTFLoader(), sets = await Promise.all(CARS.map(async (n) => {
-      const { scene } = await load.loadAsync(`${base}models/car_${n}.gltf`), parts: THREE.BufferGeometry[] = []; let skin: THREE.Texture | null = null; scene.updateMatrixWorld(true);
+      const { scene } = await load.loadAsync(`${base}models/car_${n}.glb`), parts: THREE.BufferGeometry[] = []; let skin: THREE.Texture | null = null; scene.updateMatrixWorld(true);
       scene.traverse((o) => { if (o instanceof THREE.Mesh) { const g = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrixWorld); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); parts.push(g); skin ??= (o.material as THREE.MeshStandardMaterial).map; } });
       const g = mergeGeometries(parts); g.rotateX(Math.PI / 2); g.rotateZ(Math.PI / 2); g.computeBoundingBox(); const b = g.boundingBox!, k = 4.5 / (b.max.x - b.min.x); g.translate(0, 0, -b.min.z); g.scale(k, k, k); return paint(g, skin);
     }));

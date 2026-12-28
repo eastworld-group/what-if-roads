@@ -2,6 +2,15 @@
 
 Do `docs/PC-TASKS.md` first (sounds, speed check). Then do these in order. The rules in that file still apply: branch `pc-art` only, no edits to `src/`, `tests/` or `package.json`, licences read first, results written in plain words in `docs/PC-RESULTS.md`, and a push after every item. **Never request data from MMDA, any LGU or any other government office, and do not use the FOI portal.** You may also add files in `research/`. Merge `main` into `pc-art` before each phase.
 
+## How the two sessions work together (GitHub only)
+The owner does not carry messages between sessions. GitHub is the only meeting place.
+1. **After every item:** commit, push `pc-art`, run `git fetch`, merge `origin/main` into `pc-art`, and read this file and `docs/PC-TASKS.md` again. They may have changed. Then go straight on to the next item without waiting for the owner.
+2. **To tell the cloud session something,** write it in `docs/PC-RESULTS.md` under "For the cloud session". The cloud session reads it each time it merges.
+3. **Order:** the rest of `docs/PC-TASKS.md`, then **Phase G (the 3070)**, then A, B, D, E, C, F.
+4. **When everything is done,** check GitHub for new work once an hour, up to 8 times. Then stop and tell the owner.
+5. **No downloads or installs on the PC.** Make things with the tools already there and push them. For anything that must be downloaded, write the link in `docs/PC-RESULTS.md` instead, and the cloud session will get it.
+6. Stop and ask the owner only when something costs money, needs an account or a password, or cannot be undone.
+
 ## What we are building, and what it needs
 A free website where anyone changes real roads in Greater Manila, presses "Test it" and sees what happens. It succeeds when a visitor
 1. **recognises the place** within seconds: this is my city;
@@ -22,33 +31,40 @@ Same rules as before: `.glb`, metres, facing +X, one mesh, one material, vertex 
 6. One preview picture of everything: `art/preview-2.jpg`.
 
 ## Phase B: make it feel alive (sound)
-CC0 only, and list every source in `public/sounds/SOURCES.md`.
+Do not download sounds. Find CC0 ones by reading their pages, and list the link, author, licence and use of each in `public/sounds/WANTED.md`. The cloud session will get them.
 1. City sound by time of day: morning, night, rain on roofs. Seamless loops of 20 to 40 seconds, at most 300 KB each.
 2. Jeepney engine, tricycle, bus brakes, distant siren.
 3. Game sounds under 1 second: place road, not allowed, demolish, undo, road opens, result better, result worse.
-4. Make all of them equally loud, and check that each loop repeats without a click.
 
 ## Phase C: make the traffic believable (open data only, no requests, no guessing)
 Use only data anyone can already download under an open licence, such as OpenStreetMap, Overture Maps and published research datasets. No government requests of any kind. For every number, give the link, the date, the licence, and whether it was measured or estimated. If nothing suitable exists, write "not found" and move on.
 1. **Lanes:** on the 30 busiest roads, list where OpenStreetMap has no lane count or where its lane counts disagree along the same road. Save as `research/lanes.csv`. Never use Google Maps, Waze, Street View or satellite pictures for this.
-2. **SafeTravelPH Open Data Inventory** (found by the owner): look only at files that can be downloaded straight away, never ones that must be requested. Most useful for us: jeepney and bus routes and EDSA Busway stops. Read the licence of each file, then save a summary in `research/open-data.md`: link, date, licence, what is inside, and whether we may use it. Also check the older Metro Manila public transport feed at github.com/sakayph/gtfs. `HANDOVER.md` says Sakay's data is not open, so do not use it unless its own licence file clearly allows it.
+2. **SafeTravelPH Open Data Inventory** (found by the owner): read its pages only, and list files that anyone could download straight away, never ones that must be requested. Do not download them. Most useful for us: jeepney and bus routes and EDSA Busway stops. Read the licence of each file, then save a summary in `research/open-data.md`: link, date, licence, what is inside, and whether we may use it. Also check the older Metro Manila public transport feed at github.com/sakayph/gtfs. `HANDOVER.md` says Sakay's data is not open, so do not use it unless its own licence file clearly allows it.
 3. **Not needed:** Geofabrik and HDX road files (the same OpenStreetMap data we already have), MapTiler, and incident lists copied from MMDA posts. Skip everything that comes from MMDA or an FOI request, even if someone has already published it.
 
 ## Phase D: check our simulator against others (long computing runs)
 1. Run every ready-made idea on 3 days: `npm run day -- <idea> 0`, then `1`, then `2`. Save the full output in `research/runs/`.
 2. Check whether each map settles with `npm run gap`, using the command in `CLAUDE.md`. List which maps stay above 0.05.
-3. Build the same small area (McKinley) in SUMO and UXsim with the same trips, before and after the one-way idea. Report direction and size of the change next to ours. If they disagree, say so plainly. Never tune anything to make them match.
+3. **Skip unless SUMO or UXsim is already installed.** Build the same small area (McKinley) in them with the same trips, before and after the one-way idea. Report direction and size of the change next to ours. If they disagree, say so plainly. Never tune anything to make them match.
 4. Time how long a test takes on this PC, for each map.
 
 ## Phase E: check it like a player
 Repeat whenever the cloud session finishes a phase.
-1. Low, Medium and High at 1920x1080 and 1366x768, in Chrome, Edge and Firefox: frames per second, memory used, loading time.
+1. Low, Medium and High at 1920x1080 and 1366x768, in the browsers already installed: frames per second, memory used, loading time.
 2. Chrome's network throttling at "Slow 4G": seconds until the map can be used.
 3. Play for 15 minutes as a first-time visitor. List the 10 most confusing or ugly things, each with a screenshot.
 4. Record three clips of 20 to 30 seconds at 1080p: night flyover of Makati, building a bridge, and Before and After. At most 15 MB each, kept in `art/clips/`, which stays out of Git. Tell the owner where they are.
 
 ## Phase F: Greater Manila
 Metro Manila must be finished before the owner decides on covering more. So this phase is preparation only. Do not add any of it to the site.
-1. Measure how big the map files would be if they also covered Rizal (Antipolo, Cainta, Taytay), Cavite (Bacoor, Imus, Dasmariñas), Laguna (San Pedro to Calamba) and Bulacan (Meycauayan to Malolos). Use `scripts/build_map.py` and `scripts/build_tiles.py` in a copy outside the project folder. Tippecanoe needs WSL.
-2. For each province, report the number of roads, buildings, bridges and mapped building heights, the file size, and the obvious gaps in the map.
-3. List the 10 worst bottlenecks people complain about in public news, with links and coordinates. These can become ready-made ideas.
+1. **Moved to the cloud session** (needs large downloads): map sizes for Rizal, Cavite, Laguna and Bulacan.
+2. List the 10 worst bottlenecks people complain about in public news, with links and coordinates. These can become ready-made ideas.
+
+## Phase G: jobs for the RTX 3070
+Run browsers headless. Headless Chrome can still use the graphics card: `chromium.launch({ headless: true, channel: 'chromium', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu'] })`. First confirm that `WEBGL_debug_renderer_info` names the RTX 3070. If it says SwiftShader, the numbers do not count.
+1. **Speed on the real card.** Latest `main`, 1920x1080, Low, Medium and High, on Makati and on Metro Manila zoomed in to Ayala, with 3D on, in day and night, with a test replay playing. Record average and worst frame time over 20 seconds, and graphics memory. Then the same with 4x processor slowdown (Chrome's CPU throttling), to stand in for an ordinary laptop.
+2. **Look check on High.** Twelve screenshots at 1920x1080 in `docs/look/` (JPEG, at most 300 KB each): Ayala, BGC, Magallanes, Guadalupe Bridge, Balintawak and Ortigas, each by day and by night. Under each, list what looks wrong: flicker, gaps between roads and bridges, floating things, wrong shadows, ugly colours.
+3. **Baked soft shading.** With Blender Cycles on the 3070 (OptiX), bake ambient occlusion into the vertex colours of every model in `public/models/` that we made. Same triangles, same file limits. Darken the colours by at most 45% in the deepest corners. Add before and after pictures in `art/`.
+4. **Building kit** from Phase A item 5, with the same baked shading. This makes the biggest difference on screen, so do it before the rest of Phase A.
+5. **Pictures for sharing.** From the site on High: `public/share.jpg` (1200x630, at most 250 KB, Makati at sunset, no text, no page buttons), and one 480x270 picture for each ready-made idea in `src/examples.ts`, named `public/ideas/<idea id>.jpg`, at most 40 KB each. Turn off the panel, dock and buttons with a small style rule while taking them.
+6. **Hero models** (Cycles for shading, at most 3,000 triangles and 150 KB each): a detailed jeepney and a detailed modern jeepney for close-up views. Our own designs, no real brands, no readable signs.

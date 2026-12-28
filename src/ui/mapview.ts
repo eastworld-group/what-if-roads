@@ -43,9 +43,10 @@ export class MapView {
 
   constructor(host: HTMLElement, private data: MapData, private file: string) {
     const [s, w, n, e] = data.bbox, pad = 0.02;
-    this.map = new gl.Map({ container: host, style: mapStyle(file), bounds: [w, s, e, n], fitBoundsOptions: { padding: 0 }, maxBounds: [w - pad, s - pad, e + pad, n + pad], maxZoom: 19.5, dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: false });
+    this.map = new gl.Map({ container: host, style: mapStyle(file), maxPitch: 65, bounds: [w, s, e, n], fitBoundsOptions: { padding: 0 }, maxBounds: [w - pad, s - pad, e + pad, n + pad], maxZoom: 19.5, dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: false });
     this.map.touchZoomRotate.disableRotation(); this.map.addControl(new gl.AttributionControl({ compact: false }), 'bottom-right');
     if (data.detail === 'major') this.map.jumpTo({ center: [121.045, 14.575], zoom: 11.6 }); else this.map.jumpTo({ center: [(w + e) / 2, (s + n) / 2], zoom: 14.2 });
+    this.room(); this.map.on('resize', () => this.room());
     this.over = document.createElement('canvas'); this.over.className = 'vehicles'; host.append(this.over); this.g = this.over.getContext('2d')!;
     this.dragging();
     this.map.on('click', (ev) => { if (performance.now() > this.quiet) this.onTap(this.net.proj.to([ev.lngLat.lng, ev.lngLat.lat])); });
@@ -119,6 +120,17 @@ export class MapView {
     if (!this.solid || !this.scene || document.hidden) { this.ticks = []; return; } const now = performance.now(); if (this.ticks.length && now - this.ticks[this.ticks.length - 1] > 1500) this.ticks = []; this.ticks.push(now);
     if (this.ticks.length > 60) { const each = (now - this.ticks[0]) / 60; this.ticks = []; if (each > 55) this.onSlow(); }
   }
+  /** A slow look around the towers of Ayala, behind the first screen. */
+  async tour() {
+    await this.ready; const m = this.map; m.jumpTo({ center: [121.0262, 14.5545], zoom: 16.1, pitch: 60, bearing: -38 }); this.near();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches && this.mood.quality !== 'low') m.easeTo({ bearing: 32, duration: 80000, easing: (t) => t });
+  }
+  rest() { this.map.stop(); this.near(); }
+  /** Keeps the middle of the view clear of the panel and dock. */
+  private room() { const wide = this.map.getContainer().clientWidth > 760; this.map.setPadding(wide ? { left: 366, right: 60, top: 60, bottom: 100 } : { left: 0, right: 0, top: 50, bottom: 0 }); }
+  /** The pictures that make up the view, and a way to act right after each one is drawn, for making a video. */
+  pictures = () => [this.map.getCanvas(), this.over];
+  frames = (go: () => void) => { const f = () => { go(); }; this.map.on('render', f); const id = setInterval(() => this.map.triggerRepaint(), 33); return () => { clearInterval(id); this.map.off('render', f); }; };
   turn(by: number) { this.map.easeTo({ bearing: this.map.getBearing() + by, duration: 500 }); }
   /** Light names on a dark map at night, and the usual ones otherwise. */
   private names() {
@@ -356,7 +368,7 @@ export class MapView {
     this.pins = list.map((q) => { const e = document.createElement('div'); e.className = q.soft ? 'pin soft-pin' : 'pin'; e.innerHTML = q.icon; e.setAttribute('role', 'img'); e.setAttribute('aria-label', q.label); return new gl.Marker({ element: e }).setLngLat(q.p).addTo(this.map); });
   }
   focus(pts: Pt[], bottom = 40) {
-    if (!pts.length) return; const b = new gl.LngLatBounds(); pts.forEach((p) => b.extend(this.net.proj.from(p))); this.map.fitBounds(b, { padding: { top: 90, left: 50, right: 50, bottom }, maxZoom: 16.6, pitch: this.solid ? TILT : 0, duration: 900 });
+    if (!pts.length) return; const b = new gl.LngLatBounds(); pts.forEach((p) => b.extend(this.net.proj.from(p))); this.map.fitBounds(b, { padding: { top: 40, left: 40, right: 40, bottom }, maxZoom: 16.6, pitch: this.solid ? TILT : 0, duration: 900 });
   }
   /** Closest road to a tap, within a finger's width. */
   hit(at: Pt, ok: (p: Piece) => boolean) {

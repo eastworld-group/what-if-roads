@@ -30,6 +30,7 @@ Pushing to `main` runs the tests and publishes the site. "Download map data" is 
 ## Code map
 - `src/sim/`: roads to network, trips, route search, queues, comparison. Runs in Web Workers.
 - `src/ui/`: map, styles, 3D houses, bridges and vehicles (`deck.ts` loads only when 3D is used).
+- `src/turns.ts`: turn bans and mapped U-turns. `src/ui/lift.ts`: bridge heights. `src/ui/clip.ts`: videos. `src/ui/sound.ts`: sounds.
 - `src/ask.ts`: typed requests. `src/share.ts`: share links; treat every link as untrusted input.
 - `src/examples.ts`: ready-made ideas. `scripts/`: builds the map files.
 
