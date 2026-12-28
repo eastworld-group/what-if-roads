@@ -8,10 +8,10 @@ Answers to `docs/PC-TASKS.md`. Work is on the branch `pc-art`.
 | 2. Philippine vehicles | Done, then redone in the new style (section 6) |
 | 3. City pieces | Done, 5 models |
 | 4. Sounds | Done, 6 sounds |
-| 5. Speed and look check | Speed done for Makati. Screenshots come next |
+| 5. Speed and look check | Done: speed for Makati, and twelve pictures (section 7) |
 | 6. MMDA traffic counts | Cancelled by the owner |
 
-**Progress:** speed results (section 5) and all 33 vehicles (section 6) are done. Next: screenshots of six places on High, by day and by night.
+**Progress:** speed results (section 5), all 33 vehicles (section 6) and the look check (section 7) are done. Next: buildings.
 
 ## 1. Set up (28 December 2026)
 Windows 10, RTX 3070 with 8 GB, graphics driver 560.94. This PC has no winget, so everything came from the makers' own sites, and each download's fingerprint (or signature) was checked. Nothing needed administrator rights.
@@ -121,6 +121,27 @@ Notes:
 - Bus doors and the tricycle's sidecar are on the right-hand side.
 - The colour is part of the file. To vary car colours, tint the white ones.
 - On white far versions the headlights hardly show.
-- Seen in Blender only, not inside the site yet.
+- The new bus was seen inside the site, on EDSA, and sits correctly on the road. The others were only seen in Blender.
 
 To rebuild: `blender --background --factory-startup --python art/make.py -- fleet`, or add names after `fleet` for only those.
+
+## 7. Look check on High (28 December 2026)
+Twelve pictures in `docs/look/`, 1920 x 1080, taken on the RTX 3070 with the page buttons hidden. Built from `main` at `14226cb` with the new vehicles; its 51 tests pass. No page errors. To take them again: `npm run build`, then `node art/pictures.cjs`. Flicker cannot be seen in still pictures, so it was not checked.
+
+**In every place, most important first**
+1. **Street names lie across towers.** Examples: "Nieva Street" and "Perea Street" on Ayala towers, "Pioneer Street" on a roof near Guadalupe, "Sapphire Road" in Ortigas. They should be hidden behind buildings or drawn only on the ground.
+2. **Direction arrows are bigger than the cars** and draw the eye first. Where two directions run close together they overlap into X and diamond shapes.
+3. **The small cars are bright red and green,** which clashes with the quiet style. The new white, silver, grey and dark models would solve this.
+4. **Night is too even.** Roofs are bright blue, the ground is purple, and nearly every tower is covered in lit windows, so roads and traffic do not stand out. Darker roofs and fewer lit windows would help.
+
+**Place by place**
+| Place | Day | Night |
+|---|---|---|
+| Ayala | Hardly any vehicles on Ayala Avenue, Makati Avenue or Paseo de Roxas, though these are busy streets. | White arrows are the brightest thing on the road, and few headlights show. |
+| BGC | Clean and easy to recognise. Few vehicles inside BGC. | Lit windows become noise in the distance. |
+| Magallanes | The Skyway over EDSA reads well, with pillars in place. The Magallanes station is a solid block across EDSA. | The Skyway almost disappears into the ground colour. |
+| Guadalupe Bridge | The Guadalupe station is a long solid block on top of EDSA and hides the road just before the bridge. The bridge decks rise in a hump. | River and land are nearly the same colour. |
+| Balintawak | The cloverleaf is clear and the jams stand out. The Balintawak station block cuts EDSA in two, so vehicles seem to drive into a wall. | The red jams read very well. |
+| Ortigas | EDSA is clear. The Ortigas station blocks sit on the road, as above. | A tower in front has much denser windows than the others. |
+
+**Best single fix:** draw buildings that are train stations over a road as a raised roof on pillars, or leave them out. The raised rail station in the building list can take their place.
