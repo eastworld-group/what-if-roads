@@ -1,27 +1,20 @@
-// Measures frames per second in the installed Chrome while a Makati replay plays in 3D, at 1920x1080.
-// npm run build, then npx vite preview --port 4179, then: node art/speed.cjs on     (or: off = Chrome's graphics acceleration setting off)
-// PLAYWRIGHT is the folder where Playwright is installed. Uses a new, empty Chrome profile, never the owner's own.
-const { createRequire } = require('node:module'), { mkdtempSync, mkdirSync, writeFileSync } = require('node:fs'), { tmpdir } = require('node:os'), { join } = require('node:path');
-const { chromium } = createRequire(join(process.env.PLAYWRIGHT ?? __dirname, 'x.js'))('playwright');
-const on = process.argv[2] !== 'off', words = process.argv[3] ?? 'Make all of Makati one-way', shots = join(__dirname, 'raw', 'speed'), name = on ? 'gpu' : 'nogpu';
-mkdirSync(shots, { recursive: true });
+// Frame times in 3D while a replay plays, at 1920x1080, in a hidden Chrome on the real graphics card.
+// node art/speed.cjs <area> [seconds] [words]      node art/speed.cjs makati 20
+// NOGPU=1 turns Chrome's graphics acceleration off and measures Low only.
+const { execFileSync } = require('node:child_process'), { serve, browser } = require('./site.cjs');
+const area = process.argv[2] ?? 'makati', secs = +(process.argv[3] ?? 20), words = process.argv[4] ?? 'Make everything in Makati one-way', gpu = !process.env.NOGPU, AYALA = [121.0244, 14.5565];
+const memory = () => { try { return +execFileSync('nvidia-smi', ['--query-gpu=memory.used', '--format=csv,noheader,nounits']).toString().trim(); } catch { return NaN; } };
+/** Times the page's own frames. The map redraws on every one while the replay plays. */
+const frames = (p, ms) => p.evaluate((ms) => new Promise((done) => { const gaps = [], t0 = performance.now(); let was = t0; const go = (now) => { gaps.push(now - was); was = now; if (now - t0 < ms) return requestAnimationFrame(go); gaps.shift(); gaps.sort((a, b) => a - b); const at = (q) => gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * q))], sum = gaps.reduce((a, b) => a + b, 0); done({ fps: gaps.length / sum * 1000, mean: sum / gaps.length, p99: at(0.99), worst: gaps.at(-1), n: gaps.length }); }; requestAnimationFrame(go); }), ms);
 (async () => {
-  const profile = mkdtempSync(join(tmpdir(), 'wir-speed-')); writeFileSync(join(profile, 'Local State'), JSON.stringify({ hardware_acceleration_mode: { enabled: on } }));
-  const c = await chromium.launchPersistentContext(profile, { channel: 'chrome', headless: false, viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--window-position=0,0'] });
-  const p = c.pages()[0] ?? await c.newPage(); p.setDefaultTimeout(60000); p.on('pageerror', (e) => console.log('PAGE ERROR', e.message)); p.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/glyph/i.test(m.text()) && console.log('CONSOLE', m.type(), m.text().slice(0, 200)));
-  // A download manager on this PC swallows .bin files, which hides all vehicles. Hand them over directly, so the speed is measured with vehicles.
-  await p.route(/\.bin$/, (r) => r.fulfill({ path: join(__dirname, '..', 'public', 'models', new URL(r.request().url()).pathname.split('/').pop()), contentType: 'application/octet-stream' }));
-  await p.goto('http://localhost:4179/'); await p.waitForSelector('.ask textarea'); await p.waitForTimeout(1500);
-  console.log('GRAPHICS', await p.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'); if (!g) return 'no WebGL'; const x = g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER); }));
-  await p.locator('.ask textarea').fill(words); const t = Date.now(); await p.keyboard.press('Enter'); await p.waitForSelector('.pair', { timeout: 240000 }); console.log('TEST TOOK', Math.round((Date.now() - t) / 1000), 's');
-  const fps = (secs) => p.evaluate((ms) => new Promise((done) => { const gaps = []; let was = performance.now(); const t0 = was, go = (now) => { gaps.push(now - was); was = now; if (now - t0 < ms) return requestAnimationFrame(go); gaps.sort((a, b) => a - b); const sum = gaps.reduce((a, b) => a + b, 0), slow = gaps.slice(-Math.max(1, Math.round(gaps.length / 100))); done(`${(gaps.length / sum * 1000).toFixed(1)} fps, slowest 1% ${(1000 / (slow.reduce((a, b) => a + b, 0) / slow.length)).toFixed(1)} fps, ${gaps.length} frames`); }; requestAnimationFrame(go); }), secs * 1000);
-  const press = async (label) => { await p.locator('.looks button', { hasText: new RegExp(`^${label}$`) }).first().click(); await p.waitForTimeout(3500); };
-  const measure = async (what) => { const r = await fps(8); await p.screenshot({ path: join(shots, `${name}-${what}.png`) }); console.log('SPEED', name, what.padEnd(22), r); };
-  // Choosing a level by hand also stops the site from lowering it by itself.
-  const levels = on ? ['Low', 'Medium', 'High'] : ['Low'], box = await p.locator('.gl').boundingBox(), zoom = async (n) => { await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); for (let i = 0; i < n; i++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(350); } await p.waitForTimeout(3000); };
-  await p.locator('[aria-label="View options"]').click(); console.log('LEVEL PICKED BY THE SITE', await p.locator('.looks button[aria-pressed="true"]').allInnerTexts());
-  await press('3D'); await zoom(6); for (const l of levels) { await press(l); await measure(`1-near-${l}`); }
-  await zoom(4); for (const l of levels) { await press(l); await measure(`2-street-${l}`); }
-  await press('Night'); await measure(`3-street-night-${levels.at(-1)}`);
-  await c.close(); console.log('DONE');
-})().catch((e) => { console.log('FAIL', e.message.slice(0, 600)); process.exit(1); });
+  const before = memory(), stop = await serve(), s = await browser({ gpu, uncapped: true }), card = await s.card(); console.log('CARD', card); if (gpu && !/RTX 3070/.test(card)) throw new Error('not the RTX 3070, so the numbers would not count');
+  try {
+    await s.area(area); console.log('TEST', area, 'took', await s.test(words, 540), 's');
+    const slow = await s.page.context().newCDPSession(s.page), clock = () => s.page.locator('.clock').innerText().catch(() => '');
+    const run = async (level, hour, k) => { await s.look('3D', level, hour); await s.fly(AYALA, 16.6, 20); await slow.send('Emulation.setCPUThrottlingRate', { rate: k }); await s.page.waitForTimeout(1500); const c0 = await clock(), r = await frames(s.page, secs * 1000), used = memory(), c1 = await clock(); await slow.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+      console.log(`SPEED ${area} | ${gpu ? 'RTX 3070' : 'no acceleration'} | ${level} | ${hour} | processor ${k === 1 ? 'normal' : `${k}x slower`} | ${r.fps.toFixed(1)} fps | average ${r.mean.toFixed(1)} ms | 99% under ${r.p99.toFixed(1)} ms | worst ${r.worst.toFixed(1)} ms | graphics memory +${used - before} MB | replay ${c0 === c1 ? 'STOPPED' : 'moving'}`); };
+    if (gpu) { for (const l of ['Low', 'Medium', 'High']) for (const h of ['Day', 'Night']) await run(l, h, 1); for (const l of ['Low', 'Medium', 'High']) await run(l, 'Day', 4); } else await run('Low', 'Day', 1);
+    await s.page.screenshot({ path: `${__dirname}/raw/speed-${area}${gpu ? '' : '-nogpu'}.png` });
+  } finally { console.log('SAID', [...new Set(s.said)].slice(0, 8)); await s.close(); stop(); }
+  console.log('DONE'); process.exit(0);
+})().catch((e) => { console.log('FAIL', e.message.slice(0, 700)); process.exit(1); });
