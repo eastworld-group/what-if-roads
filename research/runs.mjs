@@ -11,12 +11,14 @@ mkdirSync(OUT, { recursive: true });
 for (const t of ['day', 'gap']) execFileSync(process.execPath, ['node_modules/rolldown/bin/cli.mjs', `tools/${t}.ts`, '--platform', 'node', '-f', 'esm', '-o', `.cache/${t}.mjs`], { stdio: 'ignore' });
 
 const ideas = [...readFileSync('src/examples.ts', 'utf8').matchAll(/\{ id: '([a-z0-9-]+)', title/g)].map((m) => m[1]);
+// The site's own evening rush and number of trips.
+const BUSY = readFileSync('src/sim/assumptions.ts', 'utf8').match(/id: 'evening'.*?busy: ([\d.]+)/)[1];
 const areas = JSON.parse(readFileSync('scripts/areas.json', 'utf8')).map((a) => a.id);
 const todo = [
   ...ideas.flatMap((id) => [0, 1, 2].map((day) => [`day-${id}-${day}`, '.cache/day.mjs', id, String(day)])),
-  ...areas.map((id) => [`gap-${id}`, '.cache/gap.mjs', id, '0.45', '7000']),
+  ...areas.map((id) => [`gap-${id}`, '.cache/gap.mjs', id, BUSY, id === 'metro-manila' ? '24000' : '7000']),
 ].filter(([name]) => !existsSync(`${OUT}/${name}.txt`));
-console.log(`${todo.length} runs to do`);
+console.log(`${todo.length} runs to do, busy ${BUSY}`);
 
 const run = ([name, file, ...args]) => new Promise((done) => {
   const t = Date.now(), p = spawn(process.execPath, ['--max-old-space-size=6000', file, ...args]); let said = '';
