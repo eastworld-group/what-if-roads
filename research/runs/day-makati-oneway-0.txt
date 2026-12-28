@@ -1,0 +1,2 @@
+Everything in Makati one-way: 21.8% change in travel time, 21.3 min before
+rounds 48, gap before 0.034, gap after 0.067 (0.05 or less is settled), blocked 10, unfinished 0.000, took 86.5s

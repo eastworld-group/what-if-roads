@@ -1,0 +1,2 @@
+Lawton Avenue to the C-5 bridge: -0.4% change in travel time, 16.8 min before
+rounds 26, gap before 0.025, gap after 0.032 (0.05 or less is settled), blocked 0, unfinished 0.000, took 34.2s

@@ -1,0 +1,2 @@
+The missing bridge to UST Santa Rosa: -0.0% change in travel time, 41.0 min before
+rounds 22, gap before 0.037, gap after 0.040 (0.05 or less is settled), blocked 0, unfinished 0.031, took 18.3s

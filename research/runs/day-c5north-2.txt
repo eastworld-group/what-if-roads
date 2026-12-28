@@ -1,0 +1,2 @@
+Finish NLEX Segment 8.2 down to C-5: 16.4% change in travel time, 40.3 min before
+rounds 48, gap before 0.079, gap after 0.094 (0.05 or less is settled), blocked 0, unfinished 0.109, took 105.3s

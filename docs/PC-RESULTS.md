@@ -11,7 +11,7 @@ Answers to `docs/PC-TASKS.md`. Work is on the branch `pc-art`.
 | 5. Speed and look check | Done: speed for Makati, and twelve pictures (section 7) |
 | 6. MMDA traffic counts | Cancelled by the owner |
 
-**Progress:** speed results (section 5), all 33 vehicles (section 6), the look check (section 7), 40 buildings and roof pieces (section 8) and the sharing pictures (section 9) are done. Next: the long simulator checks, which are running.
+**Progress:** speed results (section 5), 33 vehicles (section 6), the look check (section 7), 40 buildings and roof pieces (section 8), sharing pictures (section 9) and the long simulator checks (section 10) are done. Next: street details (Phase G, item 6), then soft shading for the older street models (Phase G, item 3).
 
 ## 1. Set up (28 December 2026)
 Windows 10, RTX 3070 with 8 GB, graphics driver 560.94. This PC has no winget, so everything came from the makers' own sites, and each download's fingerprint (or signature) was checked. Nothing needed administrator rights.
@@ -216,3 +216,45 @@ For the cloud session:
 - The roads are green because no test had been run. The pictures show what changes, not whether it helps.
 - In `share.jpg` almost every window is lit at sunset, so the towers look speckled. Fewer lit windows would look calmer, as noted for night in section 7.
 - Four hidden browsers at once kept the processor at 100%, and the whole set took 323 seconds. The script now uses two.
+
+## 10. Long simulator checks (28 December 2026)
+Simulator from `main` at `5fee777`, evening rush (busy 0.68). Nothing was tuned. Full output is in `research/runs/`. To run again: delete that folder, then `node research/runs.mjs`.
+
+**Every ready-made idea on three different test days.** Change in travel time: a plus means trips got longer. Less than 1% counts as no real change. "Settled" means the gap is 0.05 or less both before and after.
+
+| Idea | Day 0 | Day 1 | Day 2 | In short | Days settled | Trips not finished, worst day |
+|---|---|---|---|---|---|---|
+| Everything in Makati one-way | +21.8% | +16.1% | +18.4% | longer every day | 0 of 3 | 0% |
+| McKinley Road one-way to Ayala | +17.3% | +19.1% | +8.7% | longer every day | 3 of 3 | 0% |
+| McKinley Road one-way to BGC | +3.8% | +4.6% | +3.7% | longer every day | 3 of 3 | 0% |
+| Lawton Avenue to the C-5 bridge | -0.4% | +2.7% | +0.5% | longer or no change | 3 of 3 | 0% |
+| Finish NLEX Segment 8.2 down to C-5 | +1.3% | -1.5% | +16.4% | **changes direction** | 0 of 3 | 11% |
+| A second bridge beside Ortigas Bridge | -1.4% | +1.6% | -0.7% | **changes direction** | 3 of 3 | 0% |
+| Bypass behind QualiMed for SM Nuvali | -3.9% | +1.5% | +0.4% | **changes direction** | 3 of 3 | 13% |
+| Walk and bike to Circuit Makati | +0.8% | +2.9% | +0.8% | longer or no change | 0 of 3 | 17% |
+| The missing bridge to UST Santa Rosa | -4.0% | 0.0% | -2.0% | shorter or no change | 3 of 3 | 13% |
+| Close the EDSA U-turns near Walter Mart | +5.5% | +3.1% | +2.6% | longer every day | 1 of 3 | 7% |
+| Move the EDSA U-turns closer to Balintawak | +10.8% | +9.1% | 0.0% | longer or no change | 1 of 3 | 6% |
+| A tunnel from Balintawak to QC Circle | -6.8% | -3.8% | -6.3% | shorter every day | 0 of 3 | 6% |
+
+**Does each map settle?** The gap after 4, 12 and 24 rounds, today's roads, no idea added.
+
+| Map | 4 | 12 | 24 | Settled | Trips not finished | One test day takes |
+|---|---|---|---|---|---|---|
+| metro-manila | 0.241 | 0.169 | 0.104 | no | 7% | not timed, it has no ready-made idea |
+| makati | 0.220 | 0.141 | 0.085 | no | 0% | 82 to 88 s |
+| mckinley | 0.006 | 0.004 | 0.003 | yes | 0% | 4 to 11 s |
+| balintawak-circle | 0.415 | 0.350 | 0.163 | no | 3% | 55 to 74 s |
+| ortigas-c5 | 0.036 | 0.041 | 0.039 | yes | 0% | 8 to 14 s |
+| c5-north | 0.222 | 0.235 | 0.160 | no | 6% | 105 to 107 s |
+| bgc-c5 | 0.080 | 0.100 | 0.029 | yes | 0% | 23 to 46 s |
+| makati-circuit | 0.151 | 0.301 | 0.186 | no | 14% | 57 to 66 s |
+| nuvali | 0.049 | 0.059 | 0.027 | yes | 7% | 10 to 19 s |
+
+What this means:
+- **One test day is not enough for small changes.** Ideas marked "changes direction" look good on one day and bad on another, so nobody can say from this whether they help. The table in `HANDOVER.md` uses day 0 only, and day 0 alone would call the Ortigas bridge and the QualiMed bypass good ideas. The site runs up to three days and shows the range, which is right; for these it should say "no clear difference".
+- **5 of 9 maps are still above 0.05 after 24 rounds:** metro-manila, makati, balintawak-circle, c5-north, makati-circuit. The site's own test runs up to 48 rounds and does better on some of these.
+- **Many trips never finish** on some maps at evening rush. A travel time that leaves those trips out can look better than it is.
+- `tools/gap.ts` does not pass the evening's direction of travel (`RUSH.out`), so it uses 65% of local trips going to work instead of the site's 25%. The second table is therefore close to, but not the same as, the site's evening rush. The cloud session may want to fix that, and the old 0.45 in `CLAUDE.md`.
+- Times are for one day on this PC's processor, with three runs at once at low priority. A run on its own is probably faster; that was not timed. The graphics card is not used.
+- The comparison with SUMO or UXsim was skipped, because neither is installed.

@@ -1,0 +1,2 @@
+A second bridge beside Ortigas Bridge: -1.4% change in travel time, 16.5 min before
+rounds 21, gap before 0.035, gap after 0.034 (0.05 or less is settled), blocked 0, unfinished 0.000, took 13.9s

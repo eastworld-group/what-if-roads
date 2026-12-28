@@ -1,0 +1,7 @@
+c5-north 0.68 7000 weight 6.2 
+ 4: gap 0.222 mean 47.33 stuck 1032 squeezed 4181 16s
+ 8: gap 0.217 mean 40.17 stuck 549 squeezed 2101 23s
+ 12: gap 0.235 mean 39.44 stuck 460 squeezed 2008 29s
+ 16: gap 0.165 mean 38.53 stuck 422 squeezed 1809 36s
+ 20: gap 0.259 mean 38.24 stuck 406 squeezed 1736 41s
+ 24: gap 0.160 mean 39.22 stuck 408 squeezed 1831 46s

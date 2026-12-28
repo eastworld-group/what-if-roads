@@ -1,0 +1,2 @@
+Move the EDSA U-turns closer to Balintawak: 10.8% change in travel time, 33.6 min before
+rounds 48, gap before 0.044, gap after 0.091 (0.05 or less is settled), blocked 0, unfinished 0.004, took 70.4s

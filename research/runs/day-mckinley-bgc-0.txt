@@ -1,0 +1,2 @@
+McKinley Road one-way to BGC: 3.8% change in travel time, 17.0 min before
+rounds 8, gap before 0.006, gap after 0.037 (0.05 or less is settled), blocked 0, unfinished 0.000, took 6.7s

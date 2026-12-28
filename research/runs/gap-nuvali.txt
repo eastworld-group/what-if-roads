@@ -1,0 +1,7 @@
+nuvali 0.68 7000 weight 2.6 
+ 4: gap 0.049 mean 51.32 stuck 941 squeezed 32 5s
+ 8: gap 0.046 mean 47.77 stuck 618 squeezed 4 7s
+ 12: gap 0.059 mean 50.25 stuck 691 squeezed 30 9s
+ 16: gap 0.043 mean 48.19 stuck 446 squeezed 2 12s
+ 20: gap 0.033 mean 50.39 stuck 613 squeezed 4 14s
+ 24: gap 0.027 mean 48.49 stuck 485 squeezed 2 16s

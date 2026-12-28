@@ -1,0 +1,2 @@
+Bypass behind QualiMed for SM Nuvali: 0.4% change in travel time, 49.8 min before
+rounds 26, gap before 0.035, gap after 0.036 (0.05 or less is settled), blocked 0, unfinished 0.085, took 18.0s

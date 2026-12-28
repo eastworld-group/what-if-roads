@@ -1,0 +1,7 @@
+balintawak-circle 0.68 7000 weight 6.9 
+ 4: gap 0.415 mean 54.03 stuck 1070 squeezed 4681 9s
+ 8: gap 0.329 mean 55.45 stuck 1598 squeezed 6532 13s
+ 12: gap 0.350 mean 43.33 stuck 389 squeezed 2422 17s
+ 16: gap 0.265 mean 41.91 stuck 285 squeezed 1710 21s
+ 20: gap 0.272 mean 39.53 stuck 219 squeezed 1520 24s
+ 24: gap 0.163 mean 38.07 stuck 194 squeezed 1302 28s

@@ -1,0 +1,2 @@
+Walk and bike to Circuit Makati: 2.9% change in travel time, 47.4 min before
+rounds 48, gap before 0.138, gap after 0.116 (0.05 or less is settled), blocked 0, unfinished 0.117, took 59.9s
