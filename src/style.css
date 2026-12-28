@@ -115,3 +115,8 @@ kbd { padding:1px 7px; border:1px solid #ffffff55; border-bottom-width:3px; bord
 @media (max-width:760px) { .key { top:154px } .pace button { padding:2px 7px; font-size:.74rem } }
 .pace button[aria-pressed=true]:hover,.dock .kind button[aria-pressed=true]:hover { background:#2b3b4b!important }
 button.pin { padding:0; min-height:0; pointer-events:auto; cursor:pointer } button.pin:hover { background:var(--ink)!important; color:#fff } .roadmenu .remove { color:#b3261e; font-weight:700 }
+@media (max-width:760px) {
+  .finder { flex:1 1 auto; min-width:0 } .finder input { width:100%; min-width:0 }
+  .clock { padding:6px 8px } .clock > span { font-size:.72rem } .pace button { padding:4px 7px; min-height:32px; font-size:.7rem }
+  .key { display:flex; gap:10px; padding:5px 9px; font-size:.7rem } .key[hidden],.clock[hidden] { display:none } .key i { width:14px }
+}

@@ -256,7 +256,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   }
   /** Several changes that belong together, so one Undo takes them all back. */
   const commitAll = (list: Edit[]) => { past.push(edits); future = []; edits = [...edits, ...list].slice(-200); stop(); changed(); };
-  const commit = (e: Edit) => { past.push(edits); future = []; edits = [...edits, e]; const again = tool && (isKind(tool) || tool === 'clear') ? tool : null; stop(); tool = again; changed();
+  const commit = (e: Edit) => { past.push(edits); future = []; edits = [...edits, e]; const again = tool && (isKind(tool) || tool === 'clear') ? tool : null, as = style; stop(); tool = again; if (again) style = as; changed();
     if (e.type === 'add') noise.build(3600); else noise.once('click');
     if (e.type === 'add') { const at = e.pts.map((d) => net.proj.to(d.p)); if (HIGH.has(e.kind) && (look.tilt ?? true)) { void view.tilt(true, at, view.top).then(() => view.construct(e)); press(); } else { view.focus(at); view.construct(e); } } };
   const HIGH = new Set<Kind>(['bridge', 'skyway', 'ramp', 'path']);
@@ -397,7 +397,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   /** What to do next, right on the map, with the keys that do it. */
   const steer = () => {
     guide.hidden = !tool || !isKind(tool) || !!result || workers.length > 0; if (guide.hidden || !tool || !isKind(tool)) return; const key = (k: string) => h('kbd', {}, k), n = stops.length, stuck = blocked().length || wet();
-    const again = () => { const t = tool; stop(); tool = t; panel(); };
+    const again = () => { const t = tool, as = style; stop(); tool = t; style = as; panel(); };
     guide.replaceChildren(...(n === 0 ? [h('span', {}, 'Click a road to start'), button('Done', () => { stop(); panel(); }), key('Esc')] : n === 1 ? [h('span', {}, 'Now click where it should end'), button('Cancel', again), key('Esc')]
       : [button(blocked().length && !wet() ? `Clear ${many(blocked().length)} and build` : 'Build it', () => { if (wet()) return toast('Water is in the way. Use a bridge instead.'); inWay().forEach((k) => agreed.add(k)); build(); }, { class: 'main' }), stuck ? '' : key('Enter'), button('Cancel', again), key('Esc'), h('span', { class: 'hint' }, 'Drag the road to bend it, or click further to make it longer')]));
   };
@@ -423,7 +423,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
         ...(t === 'path' ? [] : [h('details', { ...(more ? { open: '' } : {}), ontoggle: (ev: Event) => { more = (ev.target as HTMLDetailsElement).open; } }, h('summary', {}, `Options: ${lanes} lane${lanes > 1 ? 's' : ''}, ${speed} km/h`), stepper(oneway ? 'Lanes' : 'Lanes, both ways', lanes, '', oneway ? 1 : 2, oneway ? 1 : 2, 12, (n) => { lanes = n; reroute(); sketch(); }), stepper('Speed', speed, ' km/h', 10, 20, 100, (n) => (speed = n)),
           choice([['Two-way', !oneway, () => { oneway = false; lanes = Math.max(2, lanes + (lanes % 2)); }], ['One-way, as drawn', oneway, () => (oneway = true)]]), h('p', { class: 'soft' }, 'Who can use it'), allow())]),
         h('p', { class: 'soft keys' }, 'Enter builds, Esc cancels, right-drag moves the map.'),
-        h('div', { class: 'go two' }, button(stops.length ? 'Cancel' : 'Done', () => { const had = stops.length, t = tool; stop(); if (had) tool = t; panel(); }), stops.length || !edits.length ? button('Build it', build, { class: 'main', disabled: stops.length < 2 || !mask || wet() || !!blocked().length }) : button('Test it', test, { class: 'main' })));
+        h('div', { class: 'go two' }, button(stops.length ? 'Cancel' : 'Done', () => { const had = stops.length, t = tool, as = style; stop(); if (had) { tool = t; style = as; } panel(); }), stops.length || !edits.length ? button('Build it', build, { class: 'main', disabled: stops.length < 2 || !mask || wet() || !!blocked().length }) : button('Test it', test, { class: 'main' })));
       return;
     }
     if (t === 'clear') return void box.replaceChildren(title, note('Drag a box over the buildings to clear. Roads stay. In real life, the people living there would need new homes first.'), gone.length ? note(`${many(gone.length)} cleared so far.`) : '', h('div', { class: 'go two' }, button('Done', () => { stop(); panel(); }), button('Test it', test, { class: 'main', disabled: !edits.length })));
@@ -462,7 +462,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
     if (workers.length) { const bar = box.querySelector('progress'); if (bar) bar.value = parts.reduce((a, b) => a + b, 0) / DAYS; } if (result) return;
     if (broken) return void meterBox.replaceChildren(h('p', { class: 'warn', role: 'alert' }, `Live traffic stopped: ${broken}. Reload the page to start it again.`));
     if (!today) return void meterBox.replaceChildren(h('b', {}, 'Starting today’s traffic…'), h('span', { class: 'soft' }, map.detail === 'major' ? 'All of Metro Manila takes a minute or two. Zoom in for a faster map.' : 'A few seconds.'));
-    if (!edits.length) return void meterBox.replaceChildren(h('span', { class: 'dot' }), h('b', {}, today.round ? `Average trip now: ${inMinutes(today.before)}` : 'Cars are on the road…'), h('span', { class: 'soft' }, !today.round ? 'Trip times appear once today’s traffic has settled. You can start building now.' : today.gap > 0.05 ? 'Change a road and watch this number. Traffic here is hard to pin down, so treat it as rough.' : 'Click any road to change it, and watch this number.'));
+    if (!edits.length) return void meterBox.replaceChildren(h('span', { class: 'dot' }), h('b', {}, today.round ? `Average trip now: ${inMinutes(today.before)}` : `About ${Math.round(today.before)} min so far…`), h('span', { class: 'soft' }, !today.round ? 'Drivers are still choosing their routes, so this will change. You can start building now.' : today.gap > 0.05 ? 'Change a road and watch this number. Traffic here is hard to pin down, so treat it as rough.' : 'Click any road to change it, and watch this number.'));
     const done = days.length === DAYS ? summarise(days).report : null, after = done?.after ?? live?.after, before = done?.before ?? live?.before ?? today.before;
     if (after === undefined) return void meterBox.replaceChildren(h('span', { class: 'dot busy' }), h('b', {}, 'Drivers are finding new routes…'));
     const pc = ((after - before) / before) * 100, top = Math.max(before, ...track, after), low = Math.min(before, ...track, after), y = (v: number) => 30 - ((v - low) / Math.max(0.2, top - low)) * 26, list = [before, ...track].slice(-24);
@@ -558,7 +558,7 @@ function sandbox(map: MapData, edits: Edit[], mapDate?: string | null, notice?: 
   const keys = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input,select,textarea,dialog') || (about as HTMLDialogElement).open || workers.length || result) return; const z = (e.ctrlKey || e.metaKey) && e.key.toLowerCase();
     if (z === 'z') { e.preventDefault(); (e.shiftKey ? redo : undo).click(); } else if (z === 'y') { e.preventDefault(); redo.click(); }
-    else if (e.key === 'Escape' && !menu.hidden) shut(); else if (e.key === 'Escape' && tool) { const t = tool, had = stops.length || chosen; stop(); if (had) tool = t; showSlots(); panel(); }
+    else if (e.key === 'Escape' && !menu.hidden) shut(); else if (e.key === 'Escape' && tool) { const t = tool, as = style, had = stops.length || chosen; stop(); if (had) { tool = t; style = as; } showSlots(); panel(); }
     else if (e.key === 'Enter' && stops.length > 1 && !(e.target as HTMLElement).closest('button')) { if (blocked().length) toast('Buildings are in the way. Clear them first, or try another way.'); else build(); }
   };
   addEventListener('keydown', keys);

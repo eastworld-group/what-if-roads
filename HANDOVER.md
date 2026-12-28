@@ -59,6 +59,7 @@ All from 28 December 2026, evening rush, one test day, with real lane counts and
 | Tunnel from Balintawak to QC Circle | 6.8% shorter | almost, 0.052 |
 | Close both EDSA U-turns | 5.5% longer (it was 80.7% before the change) | just, 0.050 |
 | Move the EDSA U-turns | 10.8% longer | no, 0.091 |
+| Finish NLEX Segment 8.2 | 1.3% longer, not reliable | no, 0.117 |
 
 One test day is not enough for a verdict. The site always runs three.
 
@@ -77,6 +78,15 @@ One test day is not enough for a verdict. The site always runs three.
 - This project has no code licence yet. The owner needs to choose one. The map data stays under ODbL either way.
 
 - No file on the site may end in `.bin`, `.mp3`, `.ogg`, `.zip` or `.mp4`: download managers on visitors' computers grab those and open a window for each.
+
+## Audit, 28 December 2026
+1. **Accuracy:** only the average speed was set against a published number. No single road is checked. Use openly published counts only, and never ask MMDA or an LGU.
+2. **Settling:** 5 of the 12 ideas do not fully settle at rush hour, nor does the Metro Manila map.
+3. **Waiting:** large maps can take most of a minute to settle on a slow computer. An early "about N min so far" now shows first.
+4. **Weak computers:** without a graphics card 3D is too slow (about 6 frames a second). Start those in Flat.
+5. **Phones:** the first layout problems are fixed; drawing roads by touch still needs a real test.
+6. **From the PC's look check:** street names lie across towers, stations block EDSA like walls, and night is too evenly lit.
+7. **Code licence:** still to be chosen by the owner.
 
 ## Next steps
 1. **Realism (Phase 3):** real lane counts from open data (no requests to MMDA or any LGU), all of EDSA one-way with U-turn slots, jeepney and bus routes if an open licence allows, a faster Metro Manila map.
