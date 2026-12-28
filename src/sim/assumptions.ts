@@ -32,6 +32,8 @@ export const TIMES: When[] = [
   { id: 'morning', name: 'Morning rush', at: '7 AM', busy: 0.65, out: 0.8, sky: 'day' }, { id: 'noon', name: 'Midday', at: '12 noon', busy: 0.46, out: 0.5, sky: 'day' },
   { id: 'evening', name: 'Evening rush', at: '6 PM', busy: 0.68, out: 0.25, sky: 'sunset' }, { id: 'late', name: 'Late evening', at: '10 PM', busy: 0.25, out: 0.2, sky: 'night' }, { id: 'midnight', name: 'Midnight', at: '12 midnight', busy: 0.07, out: 0.35, sky: 'night' },
 ];
+/** The map of all Metro Manila has main roads only, so they also carry trips that small streets would take. */
+export const MAIN_ONLY = 1.3;
 export const RUSH = TIMES[2];
 /** How full roads entering the map are in the busy hour, by size. MMDA's counts put EDSA close to full, while small streets are not. */
 export const EDGE_USE = (rank: number) => (rank >= 6 ? 0.75 : rank >= 5 ? 0.45 : rank >= 4 ? 0.22 : 0.12);

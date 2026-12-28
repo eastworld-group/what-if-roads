@@ -1,5 +1,5 @@
 import type { MapData, Trip } from './types';
-import { MIX_LOCAL, MIX_THROUGH, CAR_SPACE, EDGE_USE, TRIP_REACH_M, TRIPS_PER_PERSON } from './assumptions';
+import { MAIN_ONLY, MIX_LOCAL, MIX_THROUGH, CAR_SPACE, EDGE_USE, TRIP_REACH_M, TRIPS_PER_PERSON } from './assumptions';
 import { core, reach, type Flow } from './junctions';
 import type { Network } from './network';
 import { dist, rng } from './geo';
@@ -47,7 +47,7 @@ export function makeDemand(map: MapData, net: Network, flow: Flow, o: DemandOpti
   const pick = (mix: number[]) => { let r = rand() * mix.reduce((a, b) => a + b, 0); for (let v = 0; v < mix.length; v++) if ((r -= mix[v]) <= 0) return v; return 0; };
   const enter = picker(entries), leave = picker(exits), home = picker(homes), job = picker(work);
   const gate = (entries.reduce((t, p) => t + p.w, 0) * o.busy) / space(MIX_THROUGH);   // vehicles an hour arriving at the edge
-  const local = people * TRIPS_PER_PERSON * o.busy;                                           // vehicles an hour starting inside
+  const local = people * TRIPS_PER_PERSON * o.busy * (map.detail === 'major' ? MAIN_ONLY : 1);                                           // vehicles an hour starting inside
   const width = Math.min(x1 - x0, y1 - y0), passing = exits.length ? Math.max(0.15, Math.min(0.6, 6000 / width)) : 0; // small maps see more passing traffic
   const real = (gate + local) * o.hours, count = Math.min(o.maxTrips, Math.round(real)), pGate = gate / (gate + local), trips: Trip[] = [];
   const outside = Math.min(0.6, 5000 / width) * (exits.length ? 1 : 0); // share of local trips that end beyond the map

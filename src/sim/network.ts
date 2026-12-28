@@ -8,7 +8,7 @@ import { Projection, bearing, angleDiff, crossing, cutLine, dist, lineLength, pr
 export interface Piece {
   key: string; way: number; a: number; b: number; line: Pt[]; name: string | null; cls: string; dir: number;
   lanes: number; speed: number; mask: number; walk: boolean; bridge: boolean; tunnel: boolean; layer: number;
-  signals: number[]; isNew: boolean; uturn: boolean; closed: boolean; /** The map has no lane count here, so a typical one is used. */ guess?: boolean;
+  signals: number[]; isNew: boolean; uturn: boolean; closed: boolean; /** The map has no lane count here, so a typical one is used. */ guess?: boolean; /** Only for buses and jeepneys. */ bus?: boolean;
 }
 export interface Link { piece: number; from: number; to: number; back: boolean; len: number; lanes: number; speed: number; mask: number; rank: number; uturn: boolean }
 export interface Network {
@@ -16,6 +16,8 @@ export interface Network {
   restrictions: MapData['restrictions']; warnings: string[];
   /** Metres of street made one-way by an "everything one-way" change, and metres that had to stay two-way. */
   plan: { made: number; kept: number };
+  /** New roundabouts: middle and size in metres. */
+  rounds: { id: number; at: Pt; size: number }[];
 }
 
 export function basePieces(map: MapData, proj: Projection): Piece[] {
@@ -211,10 +213,10 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
     const name = t.slice(3), place = placeNamed(name); if (name && !place) return [];
     return pieces.filter((p) => p.mask > 0 && !p.isNew && (!place || inside(place.rings, proj.from(cutLine(p.line, lineLength(p.line) / 2)[2]))));
   };
-  const plan = { made: 0, kept: 0 };
+  const plan = { made: 0, kept: 0 }, rounds: { id: number; at: Pt; size: number }[] = [];
   const select = (t: Target) => (t.startsWith('in:') ? within(t) : pieces.filter((p) => (t.startsWith('road:') ? p.name === t.slice(5) && p.mask > 0 : p.key === t)));
   for (const e of edits) {
-    if (e.type === 'add' || e.type === 'uturn' || e.type === 'block' || e.type === 'light' || e.type === 'ban' || e.type === 'clear') continue;
+    if (e.type === 'add' || e.type === 'uturn' || e.type === 'block' || e.type === 'light' || e.type === 'ban' || e.type === 'clear' || e.type === 'roundabout' || e.type === 'buslane') continue;
     const hit = select(e.target);
     if (!hit.length) { warnings.push('One change points to a road that is no longer on this map, so it was skipped.'); continue; }
     if (e.type === 'close') for (const p of hit) p.closed = true;
@@ -240,6 +242,44 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
     const n1 = split(p, hit.along), n2 = split(other.piece, other.along);
     pieces.push({ ...p, key: `u${e.id}`, way: -e.id, a: n1, b: n2, line: [xy[n1], xy[n2]], dir: 0, lanes: 2, speed: 15, cls: 'service',
       mask: p.mask | other.piece.mask, walk: false, signals: [], isNew: true, uturn: true, closed: false });
+  }
+
+  // A roundabout: roads are cut where they cross its circle, and a one-way ring joins them. Traffic keeps the middle on its left.
+  for (const e of edits) {
+    if (e.type !== 'roundabout') continue;
+    const flat = (q: Piece) => q.mask > 0 && !q.closed && !q.uturn && !q.bridge && !q.tunnel && q.layer === 0, at = proj.to(e.at.p), arms = new Map<number, Set<Piece>>();
+    for (const q of pieces) if (flat(q)) for (const n of [q.a, q.b]) if (dist(xy[n], at) < 45) (arms.get(n) ?? arms.set(n, new Set()).get(n)!).add(q);
+    const mid = [...arms].filter(([, s]) => s.size > 2).sort((a, b) => dist(xy[a[0]], at) - dist(xy[b[0]], at))[0]; if (!mid) { warnings.push('A roundabout needs a street-level junction, so it was skipped.'); continue; }
+    // The middle of all close junction points, so a divided road gets one ring around both sides.
+    const close = [...arms.keys()].filter((n) => arms.get(n)!.size > 2 && dist(xy[n], xy[mid[0]]) < e.size), c: Pt = [close.reduce((s, n) => s + xy[n][0], 0) / close.length, close.reduce((s, n) => s + xy[n][1], 0) / close.length], R = e.size;
+    const ring = new Set<number>(), inside_ = (q: Piece) => dist(cutLine(q.line, lineLength(q.line) / 2)[2], c) < R && q.line.every((p) => dist(p, c) < R + 1);
+    for (const q of pieces.filter((p) => flat(p) && project(p.line, c).away < R)) {
+      let cur = q; const cuts: number[] = []; let run = 0;
+      for (let k = 1; k < q.line.length; k++) {
+        const [a, b] = [q.line[k - 1], q.line[k]], dx = b[0] - a[0], dy = b[1] - a[1], fx = a[0] - c[0], fy = a[1] - c[1], A = dx * dx + dy * dy, B = 2 * (fx * dx + fy * dy), D = B * B - 4 * A * (fx * fx + fy * fy - R * R);
+        if (A > 0 && D > 0) for (const t of [(-B - Math.sqrt(D)) / (2 * A), (-B + Math.sqrt(D)) / (2 * A)]) if (t >= 0 && t <= 1) cuts.push(run + t * Math.sqrt(A)); run += Math.sqrt(A);
+      }
+      for (const s of cuts.sort((x, y) => y - x)) ring.add(split(cur, s)); // from the far end, so earlier places stay right
+    }
+    const ends = [...ring].filter((n) => Math.abs(dist(xy[n], c) - R) < 5).sort((m, n) => bearing(c, xy[m]) - bearing(c, xy[n])); if (ends.length < 3) { warnings.push('There is no room for a roundabout there, so it was skipped.'); continue; }
+    const gone = pieces.filter((q) => flat(q) && inside_(q)), arm = pieces.filter((q) => flat(q) && !gone.includes(q) && (ring.has(q.a) || ring.has(q.b))), best = arm.reduce((m, q) => (classInfo(q.cls).rank > classInfo(m.cls).rank ? q : m), arm[0] ?? gone[0]);
+    pieces = pieces.filter((q) => !gone.includes(q)); const round = { ...best, way: -e.id, name: null, speed: 25, lanes: R >= 18 ? 2 : 1, mask: arm.reduce((m, q) => m | q.mask, 0) || best.mask, signals: [], isNew: true, uturn: false, closed: false, guess: false, cls: best.cls.replace('_link', '') };
+    ends.forEach((n, i) => {
+      const m = ends[(i + 1) % ends.length], a = bearing(c, xy[n]); let turn = bearing(c, xy[m]) - a; while (turn <= 0) turn += Math.PI * 2; const steps = Math.max(2, Math.ceil(turn / 0.3)), line: Pt[] = [xy[n]];
+      for (let k = 1; k < steps; k++) { const v = a + (turn * k) / steps; line.push([c[0] + Math.cos(v) * R, c[1] + Math.sin(v) * R]); } line.push(xy[m]); pieces.push({ ...round, key: `r${e.id}`, a: n, b: m, line, dir: 1 });
+    });
+    // Trips that start or end in the middle use the nearest arm instead.
+    for (const n of new Set(gone.flatMap((q) => [q.a, q.b]))) { signal.delete(n); if (ring.has(n)) continue; const near = ends.reduce((m, k) => (dist(xy[k], xy[n]) < dist(xy[m], xy[n]) ? k : m), ends[0]); pieces.push({ ...round, key: `s${e.id}`, cls: 'service', a: near, b: n, line: [xy[near], xy[n]], dir: 0, lanes: 2 }); }
+    for (const n of ends) signal.delete(n); rounds.push({ id: e.id, at: c, size: R });
+  }
+
+  for (const e of edits) {
+    if (e.type !== 'buslane') continue; let made = 0, thin = 0; const own = bit('bus') | bit('jeepney');
+    for (const p of select(e.target)) {
+      const each = p.dir ? p.lanes : p.lanes / 2; if (p.closed || p.uturn || !(p.mask & own)) continue; if (each < 2) { thin++; continue; }
+      pieces.push({ ...p, key: `b${e.id}`, lanes: p.dir ? 1 : 2, mask: p.mask & own, bus: true }); p.lanes -= p.dir ? 1 : 2; p.mask &= ~own; made++;
+    }
+    if (!made) warnings.push('A bus lane needs at least two lanes each way, so nothing changed there.'); else if (thin) warnings.push('Parts of that road have one lane each way, so the bus lane stops there.');
   }
 
   const bans: MapData['restrictions'] = [];
@@ -278,5 +318,5 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
     if (p.dir >= 0) links.push({ ...base, from: p.a, to: p.b, back: false, lanes });
     if (p.dir <= 0) links.push({ ...base, from: p.b, to: p.a, back: true, lanes });
   });
-  return { proj, xy, signal, uturnNodes, pieces, links, restrictions: [...map.restrictions, ...bans], warnings, plan };
+  return { proj, xy, signal, uturnNodes, pieces, links, restrictions: [...map.restrictions, ...bans], warnings, plan, rounds };
 }
