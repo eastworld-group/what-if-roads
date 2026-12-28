@@ -25,7 +25,8 @@ export function buildFlow(net: Network): Flow {
   links.forEach((l, i) => {
     free[i] = l.len / (l.speed / 3.6);
     storage[i] = Math.max(1, (l.len * l.lanes) / JAM);
-    capacity[i] = l.uturn ? UTURN_CAPACITY : l.lanes * classInfo(pieces[l.piece].cls).perLane;
+    capacity[i] = l.uturn ? UTURN_CAPACITY * (pieces[l.piece].far ? 4 : 1) : // beyond the edge there are several places to turn
+      l.lanes * classInfo(pieces[l.piece].cls).perLane;
     if (l.uturn) delay[i] = UTURN_DELAY;
   });
   const signalAtEnd = (i: number) => net.signal.has(links[i].to);

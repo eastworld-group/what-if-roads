@@ -25,6 +25,10 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Time of day:** morning rush, midday, evening rush, late evening, midnight (`TIMES` in `src/sim/assumptions.ts`). Only the evening rush was set against a published number.
 - **Queues:** `gather` in `src/ui/mapview.ts` draws cars driving up to a queue, stopping behind the one ahead and moving up. The number drawn follows the test, up to 16 for each recorded vehicle on High.
 - **More tools:** roundabout (a real one-way ring, `size` in metres), bus lane (one lane each way for buses and jeepneys), and three shortcuts: Avenue, Underpass and Wider road (`AS` in `src/main.ts`). A wider road does not count the land it needs.
+- **View:** Map (plain), Top (white blocks from above, the owner's choice) and 3D, always in sight. The brown colours seen from the air are under the eye button, only in Top.
+- **Edge of the map:** drivers can turn back beyond it (`TURN_BEYOND`), so closing one U-turn no longer traps half the map. Trips that can no longer be made are left out of both times, and the live card says so.
+- **One side only:** a road, bridge, tunnel or skyway drawn along one side of a divided road stays on that side and runs one-way with its traffic (`sameSide` in `src/turns.ts`).
+- **Road check:** `npm run check -- makati evening` compares roads with counts printed in the news (`tools/known.json`). First result: EDSA, C-5, Quezon and Commonwealth Avenues carry only about a third to a half of the published vehicles, although speeds are about right. The likely cause is that jams form too easily at some junctions. This is the next accuracy job.
 - **Delete:** click any marker or new road of your own to delete it.
 - **What changed:** a switch on the live card shows roads that gain cars (solid purple) and lose cars (dashed green) after a change. Differences under 90 cars or 15% are left out as chance.
 - **Speed of time:** real time, 10 times faster, or 1 minute per second.
@@ -41,7 +45,7 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Style:** an architect's model: white buildings with their real outlines, flat roofs, quiet map colours. The owner does not want a cute look.
 - **Look:** a first screen over live 3D Makati, a floating panel, a tool dock along the bottom, and Overpass lettering.
 - **Results:** Before and After replay, a verdict from three test days, share links, a short video made in the browser, and sounds (off until turned on).
-- 56 automatic checks pass.
+- 59 automatic checks pass.
 
 ## Results so far
 All from 28 December 2026, evening rush, one test day, with real lane counts and the slower rush hour. Older numbers no longer apply.

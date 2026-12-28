@@ -1,0 +1,63 @@
+{
+  "about": "Traffic counts printed in the news, used only to check the simulator. No office was asked for data.",
+  "peak": [
+    0.042,
+    0.06
+  ],
+  "peakNote": "Share of a day's vehicles in one rush hour, both directions together. 0.042 is a perfectly even day; 0.06 is our own guess for Manila's long, flat rush hours. So the published range is wide on purpose.",
+  "roads": [
+    {
+      "name": "Commonwealth Avenue",
+      "daily": 407988,
+      "year": 2023,
+      "source": "https://www.topgear.com.ph/features/feature-articles/mmda-aadt-report-2023-a2619-20240522"
+    },
+    {
+      "name": "EDSA",
+      "daily": 443976,
+      "year": 2026,
+      "source": "https://tribune.net.ph/2026/12/12/edsa-traffic-volume-nears-444000-as-christmas-rush-builds"
+    },
+    {
+      "name": "Quezon Avenue",
+      "daily": 312486,
+      "year": 2023,
+      "source": "https://www.topgear.com.ph/features/feature-articles/mmda-aadt-report-2023-a2619-20240522"
+    },
+    {
+      "name": "Carlos P. Garcia Avenue",
+      "daily": 238695,
+      "year": 2023,
+      "source": "https://cpbrd.congress.gov.ph/wp-content/uploads/2024/10/FF2024-38-Metro-Manila-Annual-Average-Daily-Traffic.pdf",
+      "note": "Read from a search result; the year columns were inferred."
+    },
+    {
+      "name": "Roxas Boulevard",
+      "daily": 190184,
+      "year": 2023,
+      "source": "https://cpbrd.congress.gov.ph/wp-content/uploads/2024/10/FF2024-38-Metro-Manila-Annual-Average-Daily-Traffic.pdf",
+      "note": "Read from a search result; the year columns were inferred."
+    },
+    {
+      "name": "Taft Avenue",
+      "daily": 134321,
+      "year": 2023,
+      "source": "https://cpbrd.congress.gov.ph/wp-content/uploads/2024/10/FF2024-38-Metro-Manila-Annual-Average-Daily-Traffic.pdf",
+      "note": "Read from a search result; the year columns were inferred."
+    }
+  ],
+  "speeds": [
+    {
+      "name": "EDSA",
+      "kmh": 13.7,
+      "when": "whole-day average, 10 December 2026, Christmas rush",
+      "source": "https://mb.com.ph/2026/12/12/edsa-crawls-at-137-kmh-as-christmas-rush-hits"
+    }
+  ],
+  "mix": {
+    "motorcycle": 0.46,
+    "car": 0.43,
+    "year": 2023,
+    "source": "https://www.topgear.com.ph/features/feature-articles/mmda-aadt-report-2023-a2619-20240522"
+  }
+}

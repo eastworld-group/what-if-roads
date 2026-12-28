@@ -23,6 +23,8 @@ const DECK_FILL: Record<number, string> = { 7: '#e892a2', 5: '#fcd6a4', 4: '#f7f
 type Add = Extract<Edit, { type: 'add' }>;
 /** How the map looks. It never changes a test result. */
 export interface Look { buildings: 'simple' | 'detailed' | 'none'; roads: 'plain' | 'map' | 'lanes' }
+/** Whether a road ends up pointing the other way, as a U-turn does. */
+const turnsBack = (p: Piece) => { const l = p.line, n = l.length, a = Math.atan2(l[1][1] - l[0][1], l[1][0] - l[0][0]), b = Math.atan2(l[n - 1][1] - l[n - 2][1], l[n - 1][0] - l[n - 2][0]); return Math.cos(a - b) < -0.5; };
 export interface Pin { p: Pt; icon: string; label: string; /** A quieter dot, for something already on the map. */ soft?: boolean; /** What a click does. */ go?: () => void }
 type Feature = { type: 'Feature'; properties: Record<string, unknown>; geometry: { type: 'LineString' | 'Point' | 'Polygon'; coordinates: any } };
 const collect = (features: Feature[]) => ({ type: 'FeatureCollection' as const, features }) as any;
@@ -42,7 +44,7 @@ export class MapView {
   /** True while the city is drawn in 3D. `top` looks at it from straight above. */
   solid = false; top = false;
   /** True while the real satellite photo lies under the roads. It is only for looking at: nothing is traced from it. */
-  photo = false; private get air() { return this.top || this.photo; }
+  photo = false; /** Whether Top uses the brown colours seen from the air. Otherwise it is white, like 3D. */ aerial = false; private get air() { return (this.top && this.aerial) || this.photo; }
   async satellite(on: boolean) {
     this.photo = this.mood.dark = on; this.kit?.layer.setMood(this.mood); await this.ready; const m = this.map;
     if (on && !m.getSource('sat')) { m.addSource('sat', { type: 'raster', tiles: [`${new URL('./', location.href.split('#')[0]).href}sat/{z}/{x}/{y}.webp`], tileSize: 256, minzoom: 9, maxzoom: 14, bounds: [120.86, 14.1, 121.2, 14.83], attribution: 'Contains modified Copernicus Sentinel data 2024–2026' }); m.addLayer({ id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-fade-duration': 150, 'raster-brightness-min': 0.09, 'raster-contrast': -0.08, 'raster-saturation': -0.06 } }, 'tunnel-case'); }
@@ -90,7 +92,7 @@ export class MapView {
   }
   /** Turns the 3D view on or off. The 3D engine is only downloaded the first time. */
   async tilt(on: boolean, look?: Pt[], top = false) {
-    this.solid = on; const was = this.top; this.top = on && top; this.mood.top = this.top; this.kit?.layer.setMood(this.mood); if (was !== this.top) void this.dress(this.look); await this.ready; const m = this.map, flat = m.getStyle().layers.map((l) => l.id).filter((id) => /^edits-(high|high-case)$/.test(id));
+    this.solid = on; const was = this.top; this.top = on && top; this.mood.top = this.top && this.aerial; this.kit?.layer.setMood(this.mood); if (was || this.top) void this.dress(this.look); await this.ready; const m = this.map, flat = m.getStyle().layers.map((l) => l.id).filter((id) => /^edits-(high|high-case)$/.test(id));
     if (look?.length) this.focus(look); else m.easeTo({ pitch: on && !this.top ? TILT : 0, ...(on ? {} : { bearing: 0 }), duration: 900 });
     if (on) {
       if (!m.getLayer('doomed-3d')) m.addLayer({ id: 'doomed-3d', type: 'fill-extrusion', source: 'doomed', paint: { 'fill-extrusion-color': BAD, 'fill-extrusion-height': 9 } }, FIRST_LABEL);
@@ -124,7 +126,7 @@ export class MapView {
   }
   /** The time of day, weather and detail of the 3D view. */
   mood: Mood = { hour: 'day', quality: 'medium', rain: false, hide: [] }; private wet_ = 0;
-  setMood(mood: Mood) { const was = this.mood; this.mood = { ...mood, top: this.top, dark: this.photo }; this.kit?.layer.setMood(this.mood); this.names(); if (was.quality !== mood.quality || was.hour !== mood.hour || was.hide.join() !== mood.hide.join()) this.near(); cancelAnimationFrame(this.wet_); if (mood.rain && !matchMedia('(prefers-reduced-motion: reduce)').matches) { let last = 0; const fall = (now: number) => { if (now - last > 40 && this.solid) { last = now; this.vehicles(); } this.wet_ = requestAnimationFrame(fall); }; this.wet_ = requestAnimationFrame(fall); } else this.vehicles(); }
+  setMood(mood: Mood) { const was = this.mood; this.mood = { ...mood, top: this.top && this.aerial, dark: this.photo }; this.kit?.layer.setMood(this.mood); this.names(); if (was.quality !== mood.quality || was.hour !== mood.hour || was.hide.join() !== mood.hide.join()) this.near(); cancelAnimationFrame(this.wet_); if (mood.rain && !matchMedia('(prefers-reduced-motion: reduce)').matches) { let last = 0; const fall = (now: number) => { if (now - last > 40 && this.solid) { last = now; this.vehicles(); } this.wet_ = requestAnimationFrame(fall); }; this.wet_ = requestAnimationFrame(fall); } else this.vehicles(); }
   /** Called once when a playing 3D replay draws too slowly to look smooth. */
   onSlow: () => void = () => {}; private ticks: number[] = [];
   private pace() {
@@ -220,10 +222,10 @@ export class MapView {
   private town3: Map<string, { list: Block[]; at: Pt }> | null = null; private goneKey = '';
   /** Big buildings, grouped into squares of the map so only the near ones are built. */
   private group() {
-    const key = `${this.gone.join()}:${+this.top}`; if (this.town3 && key === this.goneKey) return this.town3; this.goneKey = key; this.town3 = new Map(); const out = new Set(this.gone);
+    const key = `${this.gone.join()}:${+(this.top && this.aerial)}`; if (this.town3 && key === this.goneKey) return this.town3; this.goneKey = key; this.town3 = new Map(); const out = new Set(this.gone);
     for (const h of this.town ?? []) { const high = this.tall.get(h.id); if ((h.small && !(high && high > 11)) || out.has(h.id)) continue; const i = Math.floor(h.x / 500), j = Math.floor(h.y / 500), k = `${i},${j}`, g = this.town3.get(k) ?? this.town3.set(k, { list: [], at: [i * 500, j * 500] }).get(k)!; const n = Math.sin(h.id * 12.9898) * 43758.5453; g.list.push({ id: h.id, ring: this.rings[h.id], high: high ?? 8, seed: n - Math.floor(n) }); }
     // The name of a square changes when one of its buildings is cleared, so that square is built again.
-    this.town3 = new Map([...this.town3].map(([k, g]) => [`${k}:${g.list.length}:${+this.top}`, g])); return this.town3;
+    this.town3 = new Map([...this.town3].map(([k, g]) => [`${k}:${g.list.length}:${+(this.top && this.aerial)}`, g])); return this.town3;
   }
   /** Parks arrive a moment after the map moves, so trees are placed again once everything has loaded. */
   private fresh = true;
@@ -422,7 +424,7 @@ export class MapView {
     cancelAnimationFrame(this.works); this.adds = edits.flatMap((e) => { if (e.type !== 'add') return []; const l = e.pts.map((d) => net.proj.to(d.p)); return [{ e, line: e.curve ? smooth(l) : l }]; });
     this.fixed = [
       ...this.adds.flatMap(({ e, line }) => this.road(e, line)),
-      ...net.pieces.flatMap((p) => { const as = p.closed ? 'closed' : p.isNew ? (/^[jur]/.test(p.key) ? 'link' : '') : touched.has(p.key) ? 'changed' : ''; return !as ? [] : [this.line(p, as === 'link' ? { part: 'link', rank: 4, link: true, onto: p.bridge, high: false, path: false, under: false } : as === 'changed' ? { part: 'changed', rank: Math.max(Math.floor(classInfo(p.cls).rank + 0.5), p.lanes >= (p.dir ? 2 : 4) ? 4 : 0), link: p.cls.endsWith('_link'), onto: false, high: false, path: false, under: p.bridge || p.tunnel, ...(p.dir ? { dir: 1 } : {}) } : { as }, p.dir < 0)]; }),
+      ...net.pieces.map((p) => (p.closed && !p.name && p.dir && p.line.length > 2 && lineLength(p.line) > 100 && turnsBack(p) ? { ...p, line: p.dir > 0 ? cutLine(p.line, lineLength(p.line) - 70)[1] : cutLine(p.line, 70)[0] } : p)).flatMap((p) => { const as = p.closed ? 'closed' : p.isNew ? (/^[jur]/.test(p.key) ? 'link' : '') : touched.has(p.key) ? 'changed' : ''; return !as ? [] : [this.line(p, as === 'link' ? { part: 'link', rank: 4, link: true, onto: p.bridge, high: false, path: false, under: false } : as === 'changed' ? { part: 'changed', rank: Math.max(Math.floor(classInfo(p.cls).rank + 0.5), p.lanes >= (p.dir ? 2 : 4) ? 4 : 0), link: p.cls.endsWith('_link'), onto: false, high: false, path: false, under: p.bridge || p.tunnel, ...(p.dir ? { dir: 1 } : {}) } : { as }, p.dir < 0)]; }),
       ...net.pieces.flatMap((p) => (!p.bus ? [] : p.dir ? [this.line(p, { as: 'buslane', side: 0.55 }, p.dir < 0)] : [this.line(p, { as: 'buslane', side: 1 }), this.line(p, { as: 'buslane', side: 1 }, true)])),
     ]; this.fill('island', net.rounds.map(({ at, size }) => { const r = size - (size >= 18 ? 3.4 : 2.2); return Array.from({ length: 40 }, (_, i): Pt => [at[0] + Math.cos((i / 40) * Math.PI * 2) * r, at[1] + Math.sin((i / 40) * Math.PI * 2) * r]); })); this.put('edits', this.fixed); this.raise(); this.near();
   }
@@ -485,7 +487,7 @@ export class MapView {
     const out: Feature[] = [];
     // Free-flowing side streets stay plain, so the map stays calm.
     const least = this.map.getZoom() < 13 ? 4 : this.map.getZoom() < 15 ? 3 : 2;
-    for (let i = 0; i < L; i++) { const level = sc.level[bin * L + i] || (sc.cars[i] ? 1 : 0); if (!level) continue; const l = sc.links[i], p = this.sceneNet!.pieces[l.piece]; if (level === 1 && classInfo(p.cls).rank < least) continue; const kmh = sc.speed[bin * L + i]; out.push(this.line(p, { level, side: p.dir ? 0 : 1, up: p.bridge && !p.isNew, ...(level > 1 && (this.lens.get(p) ?? lineLength(p.line)) > 45 ? { kmh } : {}) }, l.back)); }
+    for (let i = 0; i < L; i++) { const level = sc.level[bin * L + i] || (sc.cars[i] ? 1 : 0); if (!level) continue; const l = sc.links[i], p = this.sceneNet!.pieces[l.piece]; if (p.far) continue; if (level === 1 && classInfo(p.cls).rank < least) continue; const kmh = sc.speed[bin * L + i]; out.push(this.line(p, { level, side: p.dir ? 0 : 1, up: p.bridge && !p.isNew, ...(level > 1 && (this.lens.get(p) ?? lineLength(p.line)) > 45 ? { kmh } : {}) }, l.back)); }
     this.put('traffic', this.lens_ === 'changes' ? out.filter((f) => f.properties.level === 3) : out);
   }
   private vehicles() {
@@ -501,7 +503,7 @@ export class MapView {
     const middle = this.map.getCenter(), eye = net.proj.to([middle.lng, middle.lat]), wide = (w / k) * (this.solid ? 1.5 : 0.8), copies = k > 0.6 ? Math.max(1, Math.min({ low: 4, medium: 12, high: 16 }[this.mood.quality], Math.round(sc.each))) : 1;
     // First, who is on which road now.
     const kinds = sc.moving.map((m) => m.v); // the extra vehicles drawn with each one are a mix, where the road allows them
-    const roads = new Map<number, { i: number; v: number; t: number; a: number; b: number }[]>(), close = sc.links.map((l) => { const q = net.pieces[l.piece].line[0]; return Math.hypot(q[0] - eye[0], q[1] - eye[1]) <= wide + (this.lens.get(net.pieces[l.piece]) ?? 0); });
+    const roads = new Map<number, { i: number; v: number; t: number; a: number; b: number }[]>(), close = sc.links.map((l) => { if (net.pieces[l.piece].far) return false; const q = net.pieces[l.piece].line[0]; return Math.hypot(q[0] - eye[0], q[1] - eye[1]) <= wide + (this.lens.get(net.pieces[l.piece]) ?? 0); });
     sc.moving.forEach((m, n) => {
       const at = m.at, last = at.length - 1; if (!at[last] || this.time < at[0] || this.time - copies * 7 - 5 >= at[last]) return;
       for (let copy = 0; copy < copies; copy++) {
@@ -512,10 +514,10 @@ export class MapView {
     // Then where each one is. On a free road they simply drive. On a slow one they drive up to the queue, stop behind the one ahead, and move up when it leaves.
     const step = this.time - this.placedAt, before = step >= 0 && step < 25 ? this.placed : null, now = new Map<number, [number, number]>(); this.placed = now; this.placedAt = this.time;
     for (const [link, list] of roads) {
-      const l = sc.links[link], p = net.pieces[l.piece], len = this.lens.get(p) ?? lineLength(p.line), lanes = Math.max(1, Math.round(p.dir ? p.lanes : p.lanes / 2)), pace = Math.max(3, (p.speed * 0.8) / 3.6), full_ = new Float64Array(lanes + 1); list.sort((x, y) => x.a - y.a);
+      const l = sc.links[link], p = net.pieces[l.piece], len = this.lens.get(p) ?? lineLength(p.line), room = Math.floor((this.half(p) * (p.dir ? 2 : 1) - 0.4) / (2.5 * size)), lanes = Math.max(1, Math.min(room, Math.round(p.dir ? p.lanes : p.lanes / 2))), pace = Math.max(3, (p.speed * 0.8) / 3.6), full_ = new Float64Array(lanes + 1); list.sort((x, y) => x.b - y.b); // whoever leaves first is in front
       for (const { i, v, t, a, b } of list) {
-        const slim = v === 5 && lanes > 1, lane = slim ? lanes : i % lanes, long = SIZE[v][0] * size, stop = len - 2 - full_[lane] - long / 2, gone = t - a, held = b - a > Math.max(6, (len / pace) * 1.4); full_[lane] += long + (slim ? 0.6 : 1.8) * size;
-        let s = held ? Math.max(Math.min(1, len / 2), Math.min(stop, gone * pace)) : (gone / Math.max(1, b - a)) * len; const old = before?.get(i); if (old && old[0] === link) s = Math.max(old[1], Math.min(s, old[1] + pace * 1.3 * Math.max(0, step))); now.set(i, [link, s]);
+        const slim = v === 5 && lanes > 1, lane = slim ? lanes : i % lanes, long = (full ? kit!.layer.long(v, i) : SIZE[v][0]) * size, stop = len - 2 - full_[lane] - long / 2, gone = t - a, held = b - a > Math.max(6, (len / pace) * 1.4); if (full_[lane] > 0 && stop < long / 2) continue; full_[lane] += long + (slim ? 0.6 : 1.6) * size; // no room left on this short road, so it waits out of sight
+        let s = Math.max(Math.min(1, len / 2), Math.min(stop, held ? gone * pace : (gone / Math.max(1, b - a)) * len)); const old = before?.get(i); if (old && old[0] === link) s = Math.max(old[1], Math.min(s, old[1] + pace * 1.3 * Math.max(0, step))); now.set(i, [link, s]);
         const along = l.back ? len - s : s, off = slim ? this.inLane(p, (i % (lanes - 1)) + 0.5, lanes) : this.inLane(p, i % lanes, lanes);
         const q = cutLine(p.line, Math.max(0, along - 1.5))[2], r = cutLine(p.line, Math.min(len, along + 1.5))[2], a1 = this.map.project(net.proj.from(q)); if (a1.x < -30 || a1.y < -30 || a1.x > w + 30 || a1.y > h + 30) continue;
         const turn = Math.atan2(r[1] - q[1], r[0] - q[0]) + (l.back ? Math.PI : 0), at = cutLine(p.line, along)[2];

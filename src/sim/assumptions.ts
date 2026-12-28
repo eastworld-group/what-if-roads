@@ -46,6 +46,7 @@ export const CROWD = 0.85;
 export const JAM_SPACE_M = 7;        // metres of lane per queued car
 export const SIGNAL_CYCLE = 100;     // seconds
 export const UTURN_DELAY = 15;       // seconds
+export const TURN_BEYOND = 2400;     // metres driven to turn back past the edge of the map
 export const UTURN_CAPACITY = 450;   // cars an hour
 export const LEFT_TURN = 5, RIGHT_TURN = 2;
 export const STUCK_AFTER = 180;      // seconds before a fully blocked vehicle squeezes through

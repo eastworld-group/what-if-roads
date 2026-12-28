@@ -23,7 +23,7 @@ export function makeDemand(map: MapData, net: Network, flow: Flow, o: DemandOpti
   const entries: Place[] = [], exits: Place[] = [];
   for (const i of nodes) {
     if (!edge(i)) continue;
-    const outs = flow.outOf.get(i) ?? [], ins = flow.into.get(i) ?? [], sum = (l: number[]) => l.filter((k) => flow.links[k].rank >= 3).reduce((t, k) => t + flow.capacity[k] * EDGE_USE(flow.links[k].rank), 0);
+    const here = (k: number) => !net.pieces[flow.links[k].piece].far, outs = (flow.outOf.get(i) ?? []).filter(here), ins = (flow.into.get(i) ?? []).filter(here), sum = (l: number[]) => l.filter((k) => flow.links[k].rank >= 3).reduce((t, k) => t + flow.capacity[k] * EDGE_USE(flow.links[k].rank), 0);
     if (new Set([...outs.map((k) => flow.links[k].to), ...ins.map((k) => flow.links[k].from)]).size > 1) continue; // only where the road leaves the map
     if (sum(outs) && canEnter.has(i)) entries.push({ node: i, w: sum(outs) }); if (sum(ins) && canLeave.has(i)) exits.push({ node: i, w: sum(ins) });
   }
