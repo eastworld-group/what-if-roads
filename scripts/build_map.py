@@ -199,7 +199,21 @@ def build(area):
     open(path, 'w', encoding='utf-8').write(text)
     print(f"{area['id']}: {len(rs)} roads, {len(new)} points, {len(data['signals'])}/{len(lights)} signals, {len(data['restrictions'])} turn bans, {len(data['buildings'])} buildings, {len(data['zones'])} zones, {sum(z[2] for z in data['zones']):,} people, {sum(z[3] for z in data['zones']):,} businesses, {len(text) / 1e6:.1f} MB", flush=True)
 
+def index(areas):
+    """Metres of each named road on each map, so the page can jump to the map that holds a road."""
+    out = {}
+    for a in areas:
+        path = os.path.join(HERE, '..', 'public', 'data', a['id'] + '.json')
+        if not os.path.exists(path): continue
+        d = json.load(open(path, encoding='utf-8')); size = Counter(); k = math.cos(math.radians(14.55)) * 111320
+        for r in d['roads']:
+            if r['name'] and r['class'] not in ('footway', 'path', 'steps', 'cycleway', 'pedestrian') and r['access'] not in ('no', 'private'):
+                p = [d['nodes'][n] for n in r['nodes']]; size[r['name']] += sum(math.hypot((q[0] - o[0]) * k, (q[1] - o[1]) * 110574) for o, q in zip(p, p[1:]))
+        out[a['id']] = {n: round(m) for n, m in sorted(size.items()) if m >= 40}
+    json.dump(out, open(os.path.join(HERE, '..', 'public', 'data', 'names.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+
 if __name__ == '__main__':
     sys.setrecursionlimit(10000); areas = json.load(open(os.path.join(HERE, 'areas.json'))); pick = sys.argv[1:]
     for a in areas:
-        if not pick or a['id'] in pick: build(a)
+        if (not pick or a['id'] in pick) and pick != ['index']: build(a)
+    index(areas)

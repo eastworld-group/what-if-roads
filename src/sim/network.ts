@@ -1,5 +1,7 @@
 import { ALL_VEHICLES, bit, type Edit, type MapData, type Pt, type Target } from './types';
 import { PATH_CLASSES, classInfo, WIDE } from './assumptions';
+import { inside, placeNamed } from '../places';
+import { oneWayPlan } from './grid';
 import { Projection, bearing, angleDiff, crossing, cutLine, dist, lineLength, project, smooth } from './geo';
 
 /** A stretch of road between two junctions. Direction 1 follows the line, -1 is against it, 0 is two-way. */
@@ -12,6 +14,8 @@ export interface Link { piece: number; from: number; to: number; back: boolean; 
 export interface Network {
   proj: Projection; xy: Pt[]; signal: Set<number>; uturnNodes: Set<number>; pieces: Piece[]; links: Link[];
   restrictions: MapData['restrictions']; warnings: string[];
+  /** Metres of street made one-way by an "everything one-way" change, and metres that had to stay two-way. */
+  plan: { made: number; kept: number };
 }
 
 export function basePieces(map: MapData, proj: Projection): Piece[] {
@@ -203,15 +207,21 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
     }
   }
 
-  const select = (t: Target) => pieces.filter((p) => (t.startsWith('road:') ? p.name === t.slice(5) && p.mask > 0 : p.key === t));
+  const within = (t: Target) => {
+    const name = t.slice(3), place = placeNamed(name); if (name && !place) return [];
+    return pieces.filter((p) => p.mask > 0 && !p.isNew && (!place || inside(place.rings, proj.from(cutLine(p.line, lineLength(p.line) / 2)[2]))));
+  };
+  const plan = { made: 0, kept: 0 };
+  const select = (t: Target) => (t.startsWith('in:') ? within(t) : pieces.filter((p) => (t.startsWith('road:') ? p.name === t.slice(5) && p.mask > 0 : p.key === t)));
   for (const e of edits) {
     if (e.type === 'add' || e.type === 'uturn' || e.type === 'block' || e.type === 'light' || e.type === 'ban' || e.type === 'clear') continue;
     const hit = select(e.target);
     if (!hit.length) { warnings.push('One change points to a road that is no longer on this map, so it was skipped.'); continue; }
     if (e.type === 'close') for (const p of hit) p.closed = true;
     else if (e.type === 'lanes') for (const p of hit) p.lanes = Math.max(1, e.lanes);
-    else if (e.type === 'limit') for (const p of hit) p.mask = e.mask;
+    else if (e.type === 'limit') for (const p of hit) p.mask = e.target.startsWith('in:') ? p.mask & e.mask : e.mask;
     else if (e.type === 'speed') for (const p of hit) p.speed = Math.max(5, e.speed);
+    else if (e.target.startsWith('in:')) { const r = oneWayPlan(xy.length, pieces, hit, e.dir); plan.made += r.made; plan.kept += r.kept; }
     else if (e.target.startsWith('road:')) {
       const { value } = alongRoad(hit);
       for (const p of hit) { const [a, b] = value.get(p)!; p.dir = (b >= a ? 1 : -1) * e.dir; }
@@ -268,5 +278,5 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
     if (p.dir >= 0) links.push({ ...base, from: p.a, to: p.b, back: false, lanes });
     if (p.dir <= 0) links.push({ ...base, from: p.b, to: p.a, back: true, lanes });
   });
-  return { proj, xy, signal, uturnNodes, pieces, links, restrictions: [...map.restrictions, ...bans], warnings };
+  return { proj, xy, signal, uturnNodes, pieces, links, restrictions: [...map.restrictions, ...bans], warnings, plan };
 }

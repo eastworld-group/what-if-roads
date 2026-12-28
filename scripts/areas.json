@@ -1,5 +1,6 @@
 [
   {"id": "metro-manila", "name": "Metro Manila", "bbox": [14.345, 120.905, 14.785, 121.14], "detail": "major"},
+  {"id": "makati", "name": "All of Makati", "bbox": [14.529, 120.996, 14.583, 121.05], "detail": "full"},
   {"id": "mckinley", "name": "McKinley Road, Ayala and BGC", "bbox": [14.533, 121.02, 14.564, 121.06], "detail": "full"},
   {"id": "balintawak-circle", "name": "Balintawak and QC Circle", "bbox": [14.638, 120.988, 14.67, 121.06], "detail": "full"},
   {"id": "ortigas-c5", "name": "Ortigas and C-5", "bbox": [14.572, 121.06, 14.608, 121.1], "detail": "full"},

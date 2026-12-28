@@ -7,7 +7,7 @@ import { classInfo } from '../sim/assumptions';
 import { cutLine, lineLength, project, smooth } from '../sim/geo';
 import type { Network, Piece } from '../sim/network';
 import type { Scene } from '../sim/compare';
-import { CASE, FILL as ROAD_FILL, FIRST_LABEL, mapStyle, width } from './style';
+import { CASE, FILL as ROAD_FILL, FIRST_LABEL, mapStyle, width, CLEAN, CLEAN_CASE, CLEAN_FILL } from './style';
 import type { Car, Deck, DeckLayer } from './deck';
 import { tidy, type Home } from './homes';
 
@@ -21,7 +21,6 @@ const DECK_FILL: Record<number, string> = { 7: '#e892a2', 5: '#fcd6a4', 4: '#f7f
 type Add = Extract<Edit, { type: 'add' }>;
 /** How the map looks. It never changes a test result. */
 export interface Look { buildings: 'simple' | 'detailed' | 'none'; roads: 'plain' | 'map' | 'lanes' }
-const PLAIN: any = ['case', ['>=', ['get', 'rank'], 5], '#ffe7ae', '#ffffff'], PLAIN_CASE = '#cbc5bb';
 export interface Pin { p: Pt; icon: string; label: string }
 type Feature = { type: 'Feature'; properties: Record<string, unknown>; geometry: { type: 'LineString' | 'Point' | 'Polygon'; coordinates: any } };
 const collect = (features: Feature[]) => ({ type: 'FeatureCollection' as const, features }) as any;
@@ -94,11 +93,15 @@ export class MapView {
     this.look = { ...look }; await this.ready; const m = this.map, full = JSON.stringify(ROAD_FILL), mine = JSON.stringify(FILL), edge = JSON.stringify(CASE);
     for (const l of m.getStyle().layers) {
       if (l.type !== 'line') continue; const was = this.colour.get(l.id) ?? l.paint?.['line-color'], k = JSON.stringify(was); if (k !== full && k !== mine && k !== edge) continue; this.colour.set(l.id, was);
-      m.setPaintProperty(l.id, 'line-color', look.roads !== 'plain' ? was : k === edge ? PLAIN_CASE : k === full ? PLAIN : ['case', ['==', ['get', 'bad'], true], BAD, PLAIN]);
+      m.setPaintProperty(l.id, 'line-color', look.roads !== 'plain' ? was : k === edge ? CLEAN_CASE : k === full ? CLEAN_FILL : ['case', ['==', ['get', 'bad'], true], BAD, CLEAN_FILL]);
     }
+    for (const [id, paint] of Object.entries(CLEAN)) if (m.getLayer(id)) for (const [k, v] of Object.entries(paint)) { const key = `${id} ${k}`; if (!this.first.has(key)) this.first.set(key, m.getPaintProperty(id, k as any)); m.setPaintProperty(id, k as any, (look.roads === 'plain' ? v : this.first.get(key)) as any); }
+    m.setLayoutProperty('road-names', 'text-size', ['interpolate', ['linear'], ['zoom'], 12, look.roads === 'plain' ? 11 : 10, 17, look.roads === 'plain' ? 15 : 13]);
     if (!m.getLayer('middle')) m.addLayer({ id: 'middle', type: 'line', source: 'map', 'source-layer': 'roads', minzoom: 15.2, filter: ['all', ['!', ['has', 'oneway']], ['!', ['has', 'wip']], ['!', ['has', 'tunnel']], ['>=', ['get', 'rank'], 2]], paint: { 'line-color': '#8a7a5c', 'line-width': ['interpolate', ['linear'], ['zoom'], 15.2, 0.6, 18, 2], 'line-dasharray': [6, 5] } } as any, 'veil');
     m.setLayoutProperty('middle', 'visibility', look.roads === 'lanes' ? 'visible' : 'none'); this.colours = ''; this.houses(); this.raise();
   }
+  /** Paint as the style file has it, kept so the full-colour look can come back. */
+  private first = new Map<string, unknown>();
   private town: Home[] | null = null;
   /** The simple look: works out the tidy buildings once, then shows them. */
   private settle() {
@@ -126,6 +129,8 @@ export class MapView {
     const left: any = ['!', ['in', ['id'], ['literal', this.gone]]]; if (this.map.getLayer('houses')) this.map.setFilter('houses', this.gone.length ? left : null);
     if (this.map.getLayer('blocks')) { this.map.setFilter('blocks', this.gone.length ? left : null); this.map.setFilter('blocks-3d', ['all', ['!', ['get', 'small']], left]); } this.near();
   }
+  /** Whether a line crosses a river or canal. */
+  wet(line: Pt[]) { return line.some((p, i) => this.overWater(p) || (i > 0 && this.overWater([(p[0] + line[i - 1][0]) / 2, (p[1] + line[i - 1][1]) / 2]))); }
   private overWater = (p: Pt) => this.streams.some((l) => project(l, p).away < 14) || this.water.some(({ ring, box: b }) => {
     if (p[0] < b[0] || p[1] < b[1] || p[0] > b[2] || p[1] > b[3]) return false; let inside = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if ((ring[i][1] > p[1]) !== (ring[j][1] > p[1]) && p[0] < ((ring[j][0] - ring[i][0]) * (p[1] - ring[i][1])) / (ring[j][1] - ring[i][1]) + ring[i][0]) inside = !inside; return inside;
@@ -135,7 +140,7 @@ export class MapView {
   private raise() {
     if (!this.solid || !this.kit) return; const { layer, raised } = this.kit, sc = this.scene, worst = new Map<number, number>();
     if (sc) { const L = sc.links.length, bin = Math.min(sc.bins - 1, Math.floor(this.time / 300)); for (let i = 0; i < L; i++) { const w = -this.sceneNet!.pieces[sc.links[i].piece].way; if (w > 0) worst.set(Math.floor(w), Math.max(worst.get(Math.floor(w)) ?? 0, sc.level[bin * L + i])); } }
-    const list: Deck[] = this.adds.filter((q) => raised(q.e.kind)).map(({ e, line }) => ({ id: e.id, kind: e.kind, line, lanes: e.lanes, high: this.ends(e), wet: this.overWater, colour: LEVEL[worst.get(e.id) ?? 0] || (e.kind === 'path' ? '#f3b1a8' : this.look.roads === 'plain' ? (this.rank(e) >= 5 ? '#ffe7ae' : '#ffffff') : DECK_FILL[this.rank(e)]) }));
+    const list: Deck[] = this.adds.filter((q) => raised(q.e.kind)).map(({ e, line }) => ({ id: e.id, kind: e.kind, line, lanes: e.lanes, high: this.ends(e), wet: this.overWater, colour: LEVEL[worst.get(e.id) ?? 0] || (e.kind === 'path' ? '#f3b1a8' : this.look.roads === 'plain' ? (this.rank(e) >= 7 ? '#5d6b7e' : this.rank(e) >= 5 ? '#98a5b3' : '#b1bcc7') : DECK_FILL[this.rank(e)]) }));
     const key = JSON.stringify(list.map((d) => [d.id, d.kind, d.line[0], d.line.length, d.line[d.line.length - 1], d.lanes, d.colour])); if (key === this.colours) return; this.colours = key; layer.set(list, this.net.proj.from);
   }
   /** Plays the building works for one new road: piers, then the deck from both ends, then the arch. */
@@ -163,7 +168,7 @@ export class MapView {
     const line = (id: string, source: string, filter: any, paint: any, layout: any = {}) => m.addLayer({ id, type: 'line', source, ...(filter ? { filter } : {}), layout: { 'line-cap': 'round', 'line-join': 'round', ...layout }, paint } as any, FIRST_LABEL);
     const off: any = ['interpolate', ['linear'], ['zoom'], 11, 0, 13, ['*', ['get', 'side'], 1.8], 16, ['*', ['get', 'side'], 5]];
     // Slow is dashed and jammed is thick, so colour is never the only sign.
-    line('t1', 'traffic', ['==', ['get', 'level'], 1], { 'line-color': '#2f9e5b', 'line-width': z(1.4, 3, 6), 'line-offset': off });
+    line('t1', 'traffic', ['==', ['get', 'level'], 1], { 'line-color': '#2f9e5b', 'line-width': z(1, 2.4, 5), 'line-offset': off, 'line-opacity': 0.5 });
     line('t2', 'traffic', ['==', ['get', 'level'], 2], { 'line-color': '#f08c00', 'line-width': z(2, 4.5, 8), 'line-offset': off, 'line-dasharray': [2.2, 1.2] }, { 'line-cap': 'butt' });
     line('t3', 'traffic', ['==', ['get', 'level'], 3], { 'line-color': '#d02b2b', 'line-width': z(3, 7, 12), 'line-offset': off });
     // New roads use the map's own road colours and widths, and slot in between its layers, so junctions open up like real ones.

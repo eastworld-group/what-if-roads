@@ -25,7 +25,7 @@ export const ALL_VEHICLES = (1 << VEHICLES.length) - 1;
 
 /** A drawn point, in lon/lat. `on` is the key of the road section it snapped to. */
 export interface DrawPt { p: Pt; on?: string }
-/** A section key ("wayId:index", or "n<edit id>" for a drawn road), or "road:<name>" for a whole named road. */
+/** A section key ("wayId:index", or "n<edit id>" for a drawn road), "road:<name>" for a whole named road, or "in:<place>" for every street in a city ("in:" alone is the whole map). */
 export type Target = string;
 /** Bridges, tunnels, skyways and walking bridges join only at their two ends. A ramp may join a skyway partway along. */
 export const KINDS = ['road', 'bridge', 'tunnel', 'skyway', 'ramp', 'path'] as const;

@@ -2,6 +2,7 @@ import type { Trip } from './types';
 import type { Flow } from './junctions';
 import type { Network } from './network';
 import { rng } from './geo';
+import { CAR_SPACE } from './assumptions';
 import { BIN, dislike, routes, searchAs, type Times } from './router';
 import { runQueues, type QueueResult } from './queue';
 
@@ -17,7 +18,11 @@ const SLICE = 1800; // drivers leaving the same place in the same half hour look
  * gap = share of travel time drivers could still save by switching.
  */
 export function assign(f: Flow, trips: Trip[], weight: number, bins: number, seed: number, opt: AssignOptions = {}): Assignment {
-  const L = f.links.length, rounds = opt.rounds ?? 24, target = opt.target ?? 0.05, rand = rng(seed ^ 0x51ab), as = searchAs(f);
+  const run = rounds(f, trips, weight, bins, seed, opt); for (;;) { const r = run.next(); if (r.done) return r.value; }
+}
+/** The same, one round at a time, so a worker can do it in the background and still listen. */
+export function* rounds(f: Flow, trips: Trip[], weight: number, bins: number, seed: number, opt: AssignOptions = {}): Generator<{ k: number; gap: number; paths: Paths }, Assignment> {
+  const L = f.links.length, most = opt.rounds ?? 24, target = opt.target ?? 0.05, rand = rng(seed ^ 0x51ab), as = searchAs(f);
   const free = () => { const t = new Float32Array(bins * L); for (let i = 0; i < t.length; i++) t[i] = f.free[i % L] + f.delay[i % L]; return t; };
   const times: Times = { bins, t: opt.start ? opt.start.times.t.slice() : free() };
   const clockOf = (t: Trip, still: boolean) => (still ? 0 : (Math.floor(t.depart / SLICE) + 0.5) * SLICE);
@@ -38,12 +43,21 @@ export function assign(f: Flow, trips: Trip[], weight: number, bins: number, see
     return c;
   };
   const paths: Paths = opt.start ? opt.start.paths.slice() : new Array(trips.length).fill(null);
-  quickest(trips.flatMap((_, i) => (paths[i] ? [] : [i])), !opt.start, (i, r) => { paths[i] = r?.path ?? null; });
+  if (opt.start) quickest(trips.flatMap((_, i) => (paths[i] ? [] : [i])), false, (i, r) => { paths[i] = r?.path ?? null; });
+  else plan();
+  /** A first guess that respects how much each road can carry, so the queues do not start from everybody on the same shortest road. Drivers are added in groups, and roads slow down as they fill. */
+  function plan() {
+    const load = new Float64Array(L), hours = Math.max(0.5, trips.reduce((m, t) => Math.max(m, t.depart), 0) / 3600), add = (i: number, sign: number) => { const w = sign * weight * CAR_SPACE[trips[i].vehicle]; for (const l of paths[i] ?? []) load[l] += w; };
+    const slow = (part: number) => { for (let l = 0; l < L; l++) { const use = load[l] / part / hours / f.capacity[l], base = f.free[l] + f.delay[l]; const t = base * (1 + 0.6 * Math.min(use, 1.5) ** 4) + Math.max(0, use - 0.95) * hours * 1800; for (let b = 0; b < bins; b++) times.t[b * L + l] = t; } };
+    const G = 8, order = trips.map(() => rand());
+    for (let g = 0; g < G; g++) { quickest(trips.flatMap((_, i) => (Math.floor(order[i] * G) === g ? [i] : [])), true, (i, r) => { paths[i] = r?.path ?? null; add(i, 1); }); slow((g + 1) / G); }
+    for (let g = 0; g < 4; g++) { quickest(trips.flatMap((_, i) => (Math.floor(((order[i] * 97) % 1) * 8) === g && paths[i] ? [i] : [])), true, (i, r) => { if (r) { add(i, -1); paths[i] = r.path; add(i, 1); } }); slow(1); }
+  }
   let out = runQueues(f, trips, paths, weight, bins), gap = 1, calm = 0, k = 1;
   const late = opt.start ? 2 : 0; // from a settled start, drivers change their minds more slowly
-  for (; k <= rounds; k++) {
+  for (; k <= most; k++) {
     // Drivers remember earlier days, so one bad day does not swing everybody at once.
-    const learn = k === 1 && !opt.start ? 1 : Math.max(0.2, 1 / (k + 1 + late));
+    const learn = k === 1 && !opt.start ? 0.6 : Math.max(0.2, 1 / (k + 1 + late));
     for (let i = 0; i < times.t.length; i++) times.t[i] += (out.times.t[i] - times.t[i]) * learn;
     const share = Math.max(0.05, 0.5 / (k + late)), some = trips.flatMap((_, i) => (rand() < share && paths[i] ? [i] : []));
     let now = 0, best = 0;
@@ -54,12 +68,12 @@ export function assign(f: Flow, trips: Trip[], weight: number, bins: number, see
     });
     gap = now ? (now - best) / now : 0;
     out = runQueues(f, trips, paths, weight, bins);
-    opt.onRound?.(k, gap);
+    opt.onRound?.(k, gap); yield { k, gap, paths };
     calm = gap < target ? calm + 1 : 0;
     if (calm >= 2 && !opt.exact) break;
   }
   if (opt.record) out = runQueues(f, trips, paths, weight, bins, opt.record);
-  return { ...out, paths, rounds: Math.min(k, rounds), settled: opt.exact ? gap < target : calm >= 2, gap, habit: { paths, times } };
+  return { ...out, paths, rounds: Math.min(k, most), settled: opt.exact ? gap < target : calm >= 2, gap, habit: { paths, times } };
 }
 
 /** Carries usual routes over to a changed network. A route that uses a changed road is dropped, so that driver looks again. */

@@ -32,7 +32,7 @@ test('closing the only bridge is reported as cutting people off', () => {
 });
 test('share links survive a round trip and reject rubbish', () => {
   const edits: Edit[] = [...bridge('path'), { id: 2, type: 'oneway', target: 'road:Peñafrancia St', dir: -1 }];
-  const back = decodeIdea(encodeIdea({ area: 'nuvali', edits }))!;
+  const back = decodeIdea(encodeIdea({ area: 'made-up', edits }))!;
   expect(back.edits[1]).toEqual(edits[1]); expect(back.edits[0]).toMatchObject({ kind: 'path' });
   expect(decodeIdea('nonsense')).toBeNull();
   expect(decodeIdea(btoa(JSON.stringify([1, 'x', null, [{ id: 1, type: 'evil' }]])))).toBeNull();

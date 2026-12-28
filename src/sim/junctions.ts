@@ -48,11 +48,14 @@ export function buildFlow(net: Network): Flow {
           if (g) g.w = Math.max(g.w, w); else groups.push({ dir: tail[j], w });
         }
         const mine = groups.find((q) => Math.abs(Math.sin(angleDiff(q.dir, tail[i]))) < 0.6)!;
-        const share = signalAtEnd(i) && groups.length > 1 ? 0.9 * Math.max(0.15, mine.w / groups.reduce((s, q) => s + q.w, 0)) : 0.6;
+        const share = signalAtEnd(i) && groups.length > 1 ? 0.9 * Math.max(0.22, mine.w / groups.reduce((s, q) => s + q.w, 0)) : 0.6;
         capacity[i] *= share; delay[i] += 0.5 * SIGNAL_CYCLE * (1 - share) ** 2;
       } else if (others.size > 2) {
         const equals = ins.filter((j) => links[j].rank === top && Math.abs(Math.sin(angleDiff(tail[i], tail[j]))) > 0.6).length;
-        if (l.rank < top) { capacity[i] = Math.min(capacity[i], 600 * l.lanes); delay[i] += 6; }
+        // A ramp or slip road that joins traffic going the same way merges; it does not stop and wait like a side street.
+        const merges = pieces[l.piece].dir !== 0 && ins.every((j) => j === i || pieces[links[j].piece].dir !== 0) && ins.some((j) => j !== i && links[j].rank >= l.rank && Math.abs(angleDiff(tail[i], tail[j])) < 0.8) && !ins.some((j) => Math.abs(angleDiff(tail[i], tail[j])) >= 0.8);
+        if (merges) { if (l.rank < top) { capacity[i] = Math.min(capacity[i], 1400 * l.lanes); delay[i] += 2; } }
+        else if (l.rank < top) { capacity[i] = Math.min(capacity[i], 600 * l.lanes); delay[i] += 6; }
         else if (equals) { capacity[i] = Math.min(capacity[i], 900 * l.lanes); delay[i] += 4; }
       }
     }

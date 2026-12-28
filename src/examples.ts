@@ -3,6 +3,8 @@ import { ALL_VEHICLES, bit, type Edit } from './sim/types';
 export interface Example { id: string; title: string; about: string; area: string; edits: Edit[] }
 const PRIVATE = bit('car') | bit('motorcycle');
 export const EXAMPLES: Example[] = [
+  { id: 'makati-oneway', title: 'Everything in Makati one-way', about: 'Every two-way street in Makati becomes one-way, with neighbouring streets running opposite ways. Dead ends and only-ways-out stay two-way so nobody is trapped.', area: 'makati', edits: [
+    { id: 1, type: 'oneway', target: 'in:Makati', dir: 1 }] },
   { id: 'mckinley', title: 'McKinley Road one-way to Ayala', about: 'Every lane of McKinley Road runs from BGC to EDSA and Ayala. Drivers going the other way find another road.', area: 'mckinley', edits: [
     { id: 1, type: 'oneway', target: 'road:McKinley Road', dir: 1 }] },
   { id: 'mckinley-bgc', title: 'McKinley Road one-way to BGC', about: 'The same idea the other way round: every lane runs from EDSA and Ayala into BGC.', area: 'mckinley', edits: [

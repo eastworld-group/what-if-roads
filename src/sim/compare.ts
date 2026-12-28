@@ -1,6 +1,7 @@
 import type { Edit, MapData, Trip } from './types';
 import { PEOPLE } from './assumptions';
-import { assign, carry, type Assignment } from './assign';
+import { assign, carry, rounds, type Assignment } from './assign';
+import { runQueues } from './queue';
 import { makeDemand } from './demand';
 import { buildFlow, cutOff, type Flow } from './junctions';
 import { buildNetwork, type Network } from './network';
@@ -45,23 +46,47 @@ export interface Day { index: number; sum: Sums; by: { v: number; before: number
   walk: Report['walk']; warnings: string[]; cutOff: [number, number][]; scenes?: Pick<Result, 'before' | 'after'> }
 export interface DayOptions { busy: number; index: number; maxTrips?: number }
 
-export function testDay(map: MapData, edits: Edit[], o: DayOptions, progress: (share: number, text: string) => void = () => {}): Day {
-  const net0 = buildNetwork(map), net1 = buildNetwork(map, edits), f0 = buildFlow(net0), f1 = buildFlow(net1);
+const ROUNDS = 24, TARGET = 0.05;
+/** Today's traffic for one test day. It does not depend on the idea, so it can be worked out while someone is still building, and kept for the next test. */
+export class Today {
+  readonly net: Network; readonly flow: Flow; readonly trips: Trip[]; readonly weight: number; readonly seed: number; readonly record?: Set<number>; usual: Assignment | null = null;
+  /** The routes after each extra round from the settled day. */
+  private later: { paths: Assignment['paths']; gap: number }[] = []; private run: Generator<{ k: number; gap: number; paths: Assignment['paths'] }, Assignment>;
+  constructor(map: MapData, o: DayOptions) {
+    this.net = buildNetwork(map); this.flow = buildFlow(this.net);
+    // Each day has other trips and is a little lighter or busier. Before and After always share the same trips.
+    this.seed = 101 + o.index * 977; const busy = o.busy * [1, 0.9, 1.1][o.index % 3], large = map.detail === 'major';
+    const { trips, weight } = makeDemand(map, this.net, this.flow, { seed: this.seed, busy, hours: HOURS, maxTrips: o.maxTrips ?? (large ? 24000 : 7000) }); this.trips = trips; this.weight = weight;
+    if (!trips.length) throw new Error('This map has no trips to test.');
+    const r = rng(this.seed); this.record = o.index ? undefined : new Set(trips.flatMap((_, i) => (r() < 1500 / trips.length ? [i] : [])));
+    this.run = rounds(this.flow, trips, weight, BINS, this.seed, { rounds: ROUNDS });
+  }
+  get ready() { return this.later.length >= ROUNDS; }
+  /** One more round. Finds normal traffic first, then carries on from there. */
+  step() {
+    const r = this.run.next(); if (!r.done) { if (this.usual) this.later.push({ paths: r.value.paths.slice(), gap: r.value.gap }); return; }
+    if (!this.usual) { this.usual = r.value; this.run = rounds(this.flow, this.trips, this.weight, BINS, this.seed, { start: r.value.habit, rounds: ROUNDS, exact: true }); }
+  }
+  settle(onRound: () => void) { while (!this.usual) { this.step(); onRound(); } return this.usual; }
+  /** Today's traffic after exactly `n` extra rounds, so it had as many as the idea got. */
+  after(n: number, onRound: () => void): Assignment {
+    while (this.later.length < n) { this.step(); onRound(); } const { paths, gap } = this.later[n - 1];
+    return { ...runQueues(this.flow, this.trips, paths, this.weight, BINS, this.record), paths, gap, rounds: n, settled: gap < TARGET, habit: this.usual!.habit };
+  }
+}
+
+export function testDay(map: MapData, edits: Edit[], o: DayOptions, progress: (share: number, text: string) => void = () => {}, today = new Today(map, o)): Day {
+  const { net: net0, flow: f0, trips, weight, seed, record } = today, net1 = buildNetwork(map, edits), f1 = buildFlow(net1);
   const newWalk = net1.pieces.some((p) => p.isNew && p.walk), hours = new Map<string, number>(), by = PEOPLE.map((_, v) => ({ v, before: 0, after: 0, n: 0 }));
-  // Each day has other trips and is a little lighter or busier. Before and After always share the same trips.
-  const seed = 101 + o.index * 977, busy = o.busy * [1, 0.9, 1.1][o.index % 3], large = map.detail === 'major';
-  const { trips, weight } = makeDemand(map, net0, f0, { seed, busy, hours: HOURS, maxTrips: o.maxTrips ?? (large ? 24000 : 7000) });
-  if (!trips.length) throw new Error('This map has no trips to test.');
-  const r = rng(seed), record = o.index ? undefined : new Set(trips.flatMap((_, i) => (r() < 1500 / trips.length ? [i] : [])));
-  const tell = (part: number, text: string) => (n: number) => progress((part + n / (n + 5)) / 3, text);
+  const tell = (part: number, text: string) => { let n = 0; return () => { n++; progress((part + n / (n + 5)) / 3, text); }; };
   // Both sides start from the same settled day and then get the same number of rounds, so neither has a head start.
-  const usual = assign(f0, trips, weight, BINS, seed, { onRound: tell(0, 'finding normal traffic') });
+  const usual = today.settle(tell(0, 'finding normal traffic'));
   const shift = newWalk ? modeShift(net0, net1, trips, usual.tripTime) : new Map<number, number>();
   const riders: Trip[] = [], where = new Int32Array(trips.length).fill(-1), rec1 = record && new Set<number>();
   trips.forEach((t, i) => { if (!shift.has(i)) { where[i] = riders.length; if (record?.has(i)) rec1!.add(riders.length); riders.push(t); } });
   const kept = { ...usual.habit, paths: usual.habit.paths.filter((_, i) => where[i] >= 0) };
   const b = assign(f1, riders, weight, BINS, seed, { start: carry(kept, riders, net0, f0, net1, f1), record: rec1, onRound: tell(1, 'with your idea') });
-  const a = assign(f0, trips, weight, BINS, seed, { start: usual.habit, rounds: b.rounds, exact: true, record, onRound: tell(2, 'checking against today') });
+  const a = today.after(b.rounds, tell(2, 'checking against today'));
   const fresh = f1.links.map((l) => net1.pieces[l.piece].isNew && net1.pieces[l.piece].mask > 0);
   const sum: Sums = { users: 0, ub: 0, ua: 0, b: 0, a: 0, w: 0, faster: 0, slower: 0, n: 0, all: 0, blocked: 0, switched: shift.size * weight, unfinished: (a.unfinished + b.unfinished) / (2 * trips.length), squeezed: a.squeezed + b.squeezed };
   trips.forEach((t, i) => {
