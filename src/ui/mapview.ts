@@ -52,7 +52,7 @@ export class MapView {
     this.over = document.createElement('canvas'); this.over.className = 'vehicles'; host.append(this.over); this.g = this.over.getContext('2d')!;
     this.dragging();
     this.map.on('click', (ev) => { if (performance.now() > this.quiet) this.onTap(this.net.proj.to([ev.lngLat.lng, ev.lngLat.lat])); });
-    this.map.on('render', () => { this.pace(); this.vehicles(); }); if (location.hostname === 'localhost') Object.assign(window, { __map: this.map }); this.map.on('moveend', () => { this.near(); this.fresh = true; }); this.map.on('idle', () => { if (this.fresh) { this.fresh = false; if (this.solid) this.near(); } });
+    this.map.on('render', () => { this.pace(); this.vehicles(); }); if (location.hostname === 'localhost') Object.assign(window, { __map: this.map }); this.map.on('moveend', () => { this.near(); this.fresh = true; this.onStay(this.centre); }); this.map.on('idle', () => { if (this.fresh) { this.fresh = false; if (this.solid) this.near(); } });
     this.ready = new Promise((done) => this.map.once('style.load', () => { this.layers(); done(); }));
   }
   private dragging() {
@@ -133,6 +133,8 @@ export class MapView {
   /** The pictures that make up the view, and a way to act right after each one is drawn, for making a video. */
   pictures = () => [this.map.getCanvas(), this.over];
   frames = (go: () => void) => { const f = () => { go(); }; this.map.on('render', f); const id = setInterval(() => this.map.triggerRepaint(), 33); return () => { clearInterval(id); this.map.off('render', f); }; };
+  onStay: (at: Pt) => void = () => {}; get centre(): Pt { const c = this.map.getCenter(); return [c.lng, c.lat]; }
+  visit(at: Pt) { this.ready.then(() => this.map.flyTo({ center: at, zoom: Math.max(16.4, this.map.getZoom()), duration: 1400 })); }
   turn(by: number) { this.map.easeTo({ bearing: this.map.getBearing() + by, duration: 500 }); }
   /** Light names on a dark map at night, and the usual ones otherwise. */
   private names() {
@@ -204,7 +206,7 @@ export class MapView {
     for (const id of ['bridge-case', 'bridge']) { if (!this.first.has(`filter ${id}`)) this.first.set(`filter ${id}`, m.getFilter(id)); const own = this.first.get(`filter ${id}`) as any; m.setFilter(id, on ? ['all', own, far] : own); }
     for (const i of [1, 2, 3]) m.setFilter(`t${i}`, ['all', ['==', ['get', 'level'], i], ...(on ? [['any', ['<', ['zoom'], 15], ['!', ['get', 'up']]]] : [])] as any);
   }
-  private tone(rank: number) { return this.look.roads === 'plain' ? (rank >= 6.6 ? '#556273' : rank >= 5.6 ? '#707d8d' : rank >= 4.6 ? '#8793a0' : '#9ca7b2') : DECK_FILL[Math.max(3, Math.min(7, Math.floor(rank + 0.5)))] ?? '#f9b29c'; }
+  private tone(rank: number) { return this.look.roads === 'plain' ? (rank >= 6.6 ? '#8797ad' : rank >= 5.6 ? '#a7b4c5' : rank >= 4.6 ? '#c6d0da' : '#e6eaee') : DECK_FILL[Math.max(3, Math.min(7, Math.floor(rank + 0.5)))] ?? '#f9b29c'; }
   private town3: Map<string, { list: Block[]; at: Pt }> | null = null; private goneKey = '';
   /** Big buildings, grouped into squares of the map so only the near ones are built. */
   private group() {
@@ -234,11 +236,11 @@ export class MapView {
     if (shown && !this.data.buildings.length && this.look.buildings === 'simple' && m.getZoom() >= 14.8) void this.gather(mid, low ? 800 : 1300);
     layer.locate(this.net.proj.from, mid, view * (high ? 1.25 : 1)); const on = shown && this.look.buildings === 'simple' && !!this.town, reach = Math.min(low ? 1300 : 2600, (w / this.metre) * 1.15), close = (x: number, y: number, r = reach) => Math.abs(x - mid[0]) < r && Math.abs(y - mid[1]) < r;
     if (!on) { layer.homes([]); layer.blocks(new Map()); } else {
-      const out = new Set(this.gone); layer.homes(m.getZoom() < 15 ? [] : this.town!.filter((h) => h.small && close(h.x, h.y) && !out.has(h.id) && !((this.tall.get(h.id) ?? 0) > 11)).map((h) => ({ ...h, high: this.tall.get(h.id) })));
+      const out = new Set(this.gone); layer.homes(m.getZoom() < 15 ? [] : this.town!.filter((h) => h.small && close(h.x, h.y) && !out.has(h.id) && !((this.tall.get(h.id) ?? 0) > 11)).sort((a, b) => Math.hypot(a.x - mid[0], a.y - mid[1]) - Math.hypot(b.x - mid[0], b.y - mid[1])).slice(0, low ? 9000 : high ? 60000 : 32000).map((h) => ({ ...h, high: this.tall.get(h.id) })));
       layer.blocks(new Map([...this.group()].filter(([, g]) => close(g.at[0] + 250, g.at[1] + 250, Math.max(reach, low ? 1500 : 3200) + 250))));
     }
     if (!shown || m.getZoom() < 15) { layer.bridges([], mid, 0, ''); layer.trees([]); layer.lamps([]); return; }
-    for (const s of this.spans) s.colour = s.walk ? '#d8cfc4' : this.tone(classInfo(s.lift.piece.cls).rank); const joins = this.joins(); for (const s of this.spans) s.gaps = joins.filter((g) => g.key === s.lift.piece.key);
+    for (const s of this.spans) s.colour = s.walk ? '#e2dfd8' : this.tone(classInfo(s.lift.piece.cls).rank); const joins = this.joins(); for (const s of this.spans) s.gaps = joins.filter((g) => g.key === s.lift.piece.key);
     layer.bridges(this.spans, mid, Math.max(900, reach), `${this.look.roads}:${joins.map((g) => `${g.key}${g.p.map(Math.round)}`).join(';')}`); this.jams();
     layer.trees(low || this.mood.hide.includes('trees') ? [] : this.plants(mid, Math.min(high ? 1500 : 900, reach))); layer.lamps((low && this.mood.hour === 'day') || this.mood.hide.includes('lights') ? [] : this.lights(mid, Math.min(high ? 1100 : 750, reach)));
   };
@@ -288,7 +290,7 @@ export class MapView {
   /** Colours the existing bridges by traffic. */
   private jams() {
     if (!this.kit || !this.solid) return; const sc = this.scene, out = new Map<string, [number, number]>();
-    if (sc) { const L = sc.links.length, bin = Math.min(sc.bins - 1, Math.floor(this.time / 300)); for (let i = 0; i < L; i++) { const p = this.sceneNet!.pieces[sc.links[i].piece], v = sc.level[bin * L + i]; if (p.bridge && !p.isNew && v) { const was = out.get(p.key) ?? [0, 0], k = +sc.links[i].back; was[k] = Math.max(was[k], v); out.set(p.key, was); } } }
+    if (sc) { const L = sc.links.length, bin = Math.min(sc.bins - 1, Math.floor(this.time / 300)); for (let i = 0; i < L; i++) { const p = this.sceneNet!.pieces[sc.links[i].piece], v = sc.level[bin * L + i]; if (p.bridge && !p.isNew && v > (this.quietly ? 1 : 0)) { const was = out.get(p.key) ?? [0, 0], k = +sc.links[i].back; was[k] = Math.max(was[k], v); out.set(p.key, was); } } }
     this.kit.layer.traffic(out);
   }
   private houses() {
@@ -300,7 +302,7 @@ export class MapView {
       m.addSource('houses', { type: 'geojson', data: { type: 'FeatureCollection', features: this.data.buildings.map((r, id) => ({ type: 'Feature', id, properties: {}, geometry: { type: 'Polygon', coordinates: [[...r, r[0]]] } })) } as any, tolerance: 0.2 });
       m.addLayer({ id: 'houses', type: 'fill-extrusion', source: 'houses', minzoom: 14.8, paint: { 'fill-extrusion-color': '#ddd5cd', 'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14.8, 0, 15.5, 7], 'fill-extrusion-vertical-gradient': true } }, 'doomed-3d'); this.sweep();
     }
-    show('houses', buildings === 'detailed' && this.solid); show('buildings', buildings === 'detailed' || (buildings === 'simple' && !own)); m.setPaintProperty('buildings', 'fill-outline-color', buildings === 'detailed' ? '#bfb1a5' : '#e3dcd3'); m.setPaintProperty('buildings', 'fill-color', buildings === 'detailed' ? '#d9d0c9' : '#e3dcd3');
+    show('houses', buildings === 'detailed' && this.solid); show('buildings', buildings === 'detailed' || (buildings === 'simple' && !own)); m.setPaintProperty('buildings', 'fill-outline-color', buildings === 'detailed' ? '#bfb1a5' : '#dcdad4'); m.setPaintProperty('buildings', 'fill-color', buildings === 'detailed' ? '#d9d0c9' : '#e4e2dd');
     show('blocks', buildings === 'simple');
   }
   /** Cleared buildings disappear from the 3D view too. */
@@ -348,7 +350,7 @@ export class MapView {
     // Zoomed in, streets have their real width in metres, with lane lines.
     const metres = (v: any): any => ['interpolate', ['exponential', 2], ['zoom'], 15, ['*', v, 0.4325], 20, ['*', v, 13.84]], fade = (k: number): any => ['interpolate', ['linear'], ['zoom'], 15.4, 0, 16, k], wide = (id: string, filter: any, paint: any, layout: any = {}) => m.addLayer({ id, type: 'line', source: 'near', minzoom: 15.4, filter, layout: { 'line-join': 'round', ...layout }, paint } as any, 'rail');
     wide('near-case', ['has', 'w'], { 'line-color': CASE, 'line-width': metres(['+', ['get', 'w'], 1.6]), 'line-opacity': fade(1) }, { 'line-cap': 'round' }); wide('near-road', ['has', 'w'], { 'line-color': ROAD_FILL, 'line-width': metres(['get', 'w']), 'line-opacity': fade(1) }, { 'line-cap': 'round', 'line-sort-key': ['get', 'rank'] });
-    wide('near-lane', ['==', ['get', 'mid'], false], { 'line-color': '#fff', 'line-width': metres(0.2), 'line-offset': metres(['get', 'off']), 'line-dasharray': [16, 22], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.4, 0, 17, 0.9] }); wide('near-mid', ['==', ['get', 'mid'], true], { 'line-color': '#e8b92e', 'line-width': metres(0.26), 'line-offset': metres(['get', 'off']), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.2, 0, 16.8, 1] });
+    wide('near-lane', ['==', ['get', 'mid'], false], { 'line-color': '#97a3af', 'line-width': metres(0.16), 'line-offset': metres(['get', 'off']), 'line-dasharray': [16, 22], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.4, 0, 17, 0.9] }); wide('near-mid', ['==', ['get', 'mid'], true], { 'line-color': '#c9a24a', 'line-width': metres(0.2), 'line-offset': metres(['get', 'off']), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.2, 0, 16.8, 1] });
     // Evening and night colours sit above the map and below the traffic, so traffic stays easy to read.
     m.addLayer({ id: 'dusk', type: 'background', layout: { visibility: 'none' }, paint: { 'background-color': '#1a2145', 'background-opacity': 0 } }, FIRST_LABEL);
     const line = (id: string, source: string, filter: any, paint: any, layout: any = {}) => m.addLayer({ id, type: 'line', source, ...(filter ? { filter } : {}), layout: { 'line-cap': 'round', 'line-join': 'round', ...layout }, paint } as any, FIRST_LABEL);
@@ -435,9 +437,11 @@ export class MapView {
     }
     return best;
   }
-  setScene(scene: Scene | null, net: Network | null) {
-    this.scene = scene; this.sceneNet = net; this.shown = '';
-    this.ready.then(() => { this.map.setLayoutProperty('veil', 'visibility', scene ? 'visible' : 'none'); if (!scene) this.put('traffic', []); this.redraw(); });
+  /** Whether traffic is shown quietly while someone builds: only slow and jammed roads are coloured, and the map keeps its colours. */
+  private quietly = false;
+  setScene(scene: Scene | null, net: Network | null, quietly = false) {
+    this.quietly = quietly; this.scene = scene; this.sceneNet = net; this.shown = '';
+    this.ready.then(() => { this.map.setLayoutProperty('veil', 'visibility', scene && !quietly ? 'visible' : 'none'); this.map.setLayoutProperty('t1', 'visibility', quietly ? 'none' : 'visible'); if (!scene) this.put('traffic', []); this.redraw(); });
   }
   private traffic() {
     const sc = this.scene; if (!sc) return;

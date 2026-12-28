@@ -21,7 +21,7 @@ const STEP = 5;
 type V = [number, number, number];
 /** Sun, sky and ground colours for each time of day. `glow` is how strongly lamps and windows shine. */
 const SKY: Record<Hour, { sun: string; power: number; from: V; sky: string; ground: string; fill: number; shade: number; glow: number }> = {
-  day: { sun: '#fff1d6', power: 2.5, from: [-0.6, -0.5, 1], sky: '#e6f1ff', ground: '#c9c0ae', fill: 1.75, shade: 0.3, glow: 0 },
+  day: { sun: '#fff6e8', power: 2.45, from: [-0.75, -0.55, 0.95], sky: '#eaf1fa', ground: '#d6d2ca', fill: 1.72, shade: 0.26, glow: 0 },
   sunset: { sun: '#ffc48a', power: 2.7, from: [-1, -0.25, 0.5], sky: '#e2daf0', ground: '#d6b8a4', fill: 1.95, shade: 0.4, glow: 0.45 },
   night: { sun: '#9db4ff', power: 0.7, from: [0.5, -0.45, 1], sky: '#56689f', ground: '#33385a', fill: 0.8, shade: 0.28, glow: 1 },
 };
@@ -38,7 +38,7 @@ function matter(panes = false) {
         vec2 at = vec2(vPane.x / 3.4, (vPane.y - 1.0) / 3.3), cell = floor(at), f = fract(at), w = fwidth(at); float soft = 1.0 - smoothstep(0.18, 0.55, max(w.x, w.y));
         float open = smoothstep(0.16 - w.x, 0.16 + w.x, f.x) * (1.0 - smoothstep(0.84 - w.x, 0.84 + w.x, f.x)) * smoothstep(0.22 - w.y, 0.22 + w.y, f.y) * (1.0 - smoothstep(0.82 - w.y, 0.82 + w.y, f.y)) * step(0.0, at.y);
         float luck = fract(sin(dot(cell + vPane.z * 17.0, vec2(12.9898, 78.233))) * 43758.5453); open = mix(0.4, open, soft);
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.20, 0.32, 0.42), vec3(0.34, 0.48, 0.58), luck), open * 0.6);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.50, 0.57, 0.63), vec3(0.62, 0.68, 0.73), luck), open * 0.5);
         lamp += mix(vec3(1.0, 0.72, 0.38), vec3(0.78, 0.88, 1.0), step(0.86, luck)) * open * mix(0.2, step(0.66, luck) * (0.25 + luck * 0.45), soft);
       }
       diffuseColor.rgb *= vPane.y > 0.0 ? 0.80 + 0.20 * smoothstep(0.0, 9.0, vPane.y) : 1.0;` : ''}`)
@@ -83,13 +83,14 @@ function paint(g: THREE.BufferGeometry, skin: THREE.Texture | null) {
   }
   g.setAttribute('color', new THREE.BufferAttribute(out, 3)); g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(uv.count), 1)); g.deleteAttribute('uv'); return g;
 }
-const ROOFS = ['#d9b7a2', '#d3cec6', '#cfc3ae'], WALLS = ['#f7f2ea', '#f3ede3', '#eff0ec'], SHOWN = 9000;
-/** A plain house one metre long, wide and high: pale walls, a pitched roof, and a few windows that light up at night. */
+const ROOFS = ['#e9e7e2', '#dfddd8', '#d5d3ce'], WALLS = ['#f7f6f3', '#f0eeea', '#e8e7e4'], SHOWN = 24000;
+/** A small building one metre long, wide and high: plain walls, a flat roof set inside a low edge, and windows that only show at night. */
 function house(kind: number) {
-  const s = new Shape(), wall = WALLS[kind], roof = ROOFS[kind], e = 0.6, o = 0.54, v = (x: number, y: number, z: number): V => [x, y, z];
-  for (const y of [-0.5, 0.5]) { s.quad(v(-0.5, y, 0), v(0.5, y, 0), v(0.5, y, e), v(-0.5, y, e), wall); s.lamp = 0.8; for (const x of [-0.28, 0.28]) s.quad(v(x - 0.1, y * 1.01, 0.22), v(x + 0.1, y * 1.01, 0.22), v(x + 0.1, y * 1.01, 0.44), v(x - 0.1, y * 1.01, 0.44), '#5d7482'); s.lamp = 0; }
-  for (const x of [-0.5, 0.5]) { s.quad(v(x, -0.5, 0), v(x, 0.5, 0), v(x, 0.5, e), v(x, -0.5, e), wall); s.quad(v(x, -0.5, e), v(x, 0.5, e), v(x, 0, 1), v(x, 0, 1), wall); }
-  s.quad(v(-o, -o, e - 0.03), v(o, -o, e - 0.03), v(o, 0, 1), v(-o, 0, 1), roof); s.quad(v(-o, o, e - 0.03), v(o, o, e - 0.03), v(o, 0, 1), v(-o, 0, 1), roof); return s.mesh();
+  const s = new Shape(), wall = WALLS[kind], roof = ROOFS[kind], h = 0.5, i = 0.45, top = 0.94, v = (x: number, y: number, z: number): V => [x, y, z];
+  const ring: [number, number][] = [[-h, -h], [h, -h], [h, h], [-h, h]], inner = ring.map(([x, y]): [number, number] => [(x / h) * i, (y / h) * i]);
+  ring.forEach(([x, y], k) => { const [p, q] = ring[(k + 1) % 4], [a, b] = inner[k], [c, d] = inner[(k + 1) % 4]; s.quad(v(x, y, 0), v(p, q, 0), v(p, q, 1), v(x, y, 1), wall); s.quad(v(x, y, 1), v(p, q, 1), v(c, d, 1), v(a, b, 1), wall); s.quad(v(a, b, 1), v(c, d, 1), v(c, d, top), v(a, b, top), roof); });
+  s.quad(v(-i, -i, top), v(i, -i, top), v(i, i, top), v(-i, i, top), roof);
+  s.lamp = 0.7; for (const y of [-0.504, 0.504]) for (const x of [-0.25, 0.2]) s.quad(v(x - 0.07, y, 0.32), v(x + 0.07, y, 0.32), v(x + 0.07, y, 0.6), v(x - 0.07, y, 0.6), '#c9d0d5'); s.lamp = 0; return s.mesh();
 }
 /** A tree two metres wide and one high unit, scaled when placed. */
 function tree(palm: boolean) {
@@ -162,7 +163,7 @@ function tile(list: Span[], x: number, y: number, rich: boolean): Tile {
     }
     if (!walk && rich) {
       const lanes = Math.max(1, Math.round(piece.lanes)), gap = (half * 2 - 1.2) / lanes; s.lamp = 0.12;
-      for (let j = 1; j < lanes; j++) { const k = -half + 0.6 + gap * j, centre = !piece.dir && j * 2 === lanes; for (let i = 0; i < n; i += centre ? 1 : 2) s.quad(at(i, k - 0.09, 0.05), at(i + 1, k - 0.09, 0.05), at(i + 1, k + 0.09, 0.05), at(i, k + 0.09, 0.05), centre ? '#e8c34a' : '#ffffff'); }
+      for (let j = 1; j < lanes; j++) { const k = -half + 0.6 + gap * j, centre = !piece.dir && j * 2 === lanes; for (let i = 0; i < n; i += centre ? 1 : 2) s.quad(at(i, k - 0.09, 0.05), at(i + 1, k - 0.09, 0.05), at(i + 1, k + 0.09, 0.05), at(i, k + 0.09, 0.05), centre ? '#c9a24a' : '#97a3af'); }
       s.lamp = 0;
     }
     for (let q = Math.min(16, total / 2), last = -99; q < total; q += 4) {
@@ -175,14 +176,16 @@ function tile(list: Span[], x: number, y: number, rich: boolean): Tile {
   const mesh = s.mesh(); mesh.position.set(x, y, 0); return { mesh, top, spans: list, x, y };
 }
 /** Big buildings of one part of the map: walls with windows, and a flat roof with a low edge. */
-const FACE = ['#e9e2d6', '#dfe3e6', '#d8cdbd', '#cfd8de', '#ece7df', '#c8bfb3', '#b9c7d0'];
+const FACE = ['#f6f5f2', '#eeedea', '#e6e6e4', '#f2f0eb', '#e2e4e6', '#ebe8e2', '#dcdfe2'];
 function walls(list: Block[], x: number, y: number) {
   const at: number[] = [], tint: number[] = [], pane: number[] = [], nor: number[] = [], k = new THREE.Color(), put = (p: V, n: V, c: THREE.Color, w: V) => { at.push(...p); nor.push(...n); tint.push(c.r, c.g, c.b); pane.push(...w); };
-  for (const { ring, high, seed } of list) {
+  // Taller buildings get a smaller top floor for lifts and tanks, as real ones have.
+  const all = list.flatMap((b) => { if (b.high < 18) return [b]; const n = b.ring.length, cx = b.ring.reduce((t, p) => t + p[0], 0) / n, cy = b.ring.reduce((t, p) => t + p[1], 0) / n, k = 0.38 + b.seed * 0.16; return [b, { ...b, high: b.high + 3.2, ring: b.ring.map(([p, q]): Pt => [cx + (p - cx) * k, cy + (q - cy) * k]), base: b.high }]; }) as (Block & { base?: number })[];
+  for (const { ring, high, seed, base = 0 } of all) {
     const r = ring.map(([a, b]) => new THREE.Vector2(a - x, b - y)); if (THREE.ShapeUtils.isClockWise(r)) r.reverse(); k.set(FACE[Math.floor(seed * FACE.length)]); const roof = k.clone().lerp(BLANK, 0.25); let run = 0;
     for (let i = 0; i < r.length; i++) {
       const a = r[i], b = r[(i + 1) % r.length], w = a.distanceTo(b); if (w < 0.05) continue; const n: V = [(b.y - a.y) / w, -(b.x - a.x) / w, 0], u = run, v = run + w; run = Math.ceil((run + w) / 3.4) * 3.4;
-      for (const [p, z, d] of [[a, 0, u], [b, 0, v], [b, high, v], [a, 0, u], [b, high, v], [a, high, u]] as [THREE.Vector2, number, number][]) put([p.x, p.y, z], n, k, [d, z + 0.01, seed]);
+      for (const [p, z, d] of [[a, base, u], [b, base, v], [b, high, v], [a, base, u], [b, high, v], [a, high, u]] as [THREE.Vector2, number, number][]) put([p.x, p.y, z], n, k, [d, base ? -1 : z + 0.01, seed]);
     }
     for (const t of THREE.ShapeUtils.triangulateShape(r, [])) for (const i of t) put([r[i].x, r[i].y, high], [0, 0, 1], roof, [0, -1, seed]);
   }
@@ -221,6 +224,7 @@ export class DeckLayer implements gl.CustomLayerInterface {
     const cast = this.shade.material as THREE.ShadowMaterial; cast.opacity = s.shade * wet * (m.rain ? 0.5 : 1); cast.color.set(m.hour === 'night' ? '#05081c' : m.hour === 'sunset' ? '#3b2350' : '#1c2a44'); this.shade.visible = soft;
     shine.value = Math.max(s.glow, m.rain ? 0.35 : 0) * 1.5; const size = m.quality === 'high' ? 4096 : 2048; if (this.sun.shadow.mapSize.x !== size) { this.sun.shadow.mapSize.set(size, size); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     if (this.pen && this.pen.shadowMap.enabled !== soft) { this.pen.shadowMap.enabled = soft; this.sun.castShadow = soft; PLAIN.needsUpdate = PANES.needsUpdate = true; }
+    (this.arrows?.material as THREE.MeshBasicMaterial | undefined)?.color.set(m.hour === 'night' ? '#ffffff' : '#33475b');
     for (const g of this.night) { g.visible = shine.value > 0; const k = ((g as THREE.Mesh).material as THREE.MeshBasicMaterial); if (k.blending === THREE.AdditiveBlending) k.opacity = m.hour === 'night' ? 0.8 : 0.25; } this.touch();
   }
   private touch() { this.stale = true; this.map?.triggerRepaint(); }
@@ -236,7 +240,7 @@ export class DeckLayer implements gl.CustomLayerInterface {
     const mine = await Promise.all(OWN.map((n) => own(load, `${base}models/${n}.glb`)));
     this.fleet = [...sets, ...mine].map((g) => { const f = this.many(g, PLAIN, MOST); f.castShadow = true; f.receiveShadow = true; return f; });
     // The trees placed so far were plain stand-ins.
-    this.leaves = await Promise.all(['tree_round', 'tree_palm'].map(async (n) => { const g = await own(load, `${base}models/${n}.glb`); g.computeBoundingBox(); const k = 1 / g.boundingBox!.max.z; return g.scale(k * 1.25, k * 1.25, k); })); this.greens.forEach((f, i) => { f.geometry = this.leaves![i]; });
+    this.leaves = await Promise.all(['tree_round', 'tree_palm'].map(async (n) => { const g = await own(load, `${base}models/${n}.glb`); g.computeBoundingBox(); const k = 1 / g.boundingBox!.max.z; const c = g.getAttribute('color'), green = new THREE.Color('#a9b99d'), was = new THREE.Color(); for (let i = 0; i < c.count; i++) { was.setRGB(c.getX(i), c.getY(i), c.getZ(i)).lerp(green, 0.6); c.setXYZ(i, was.r, was.g, was.b); } return g.scale(k * 1.15, k * 1.15, k); })); this.greens.forEach((f, i) => { f.geometry = this.leaves![i]; });
     // Headlights fall on the road ahead at night, and two red lamps show behind.
     const flat = new THREE.PlaneGeometry(9, 4.6); flat.translate(6.6, 0, 0.12); this.beams = this.many(flat, pool(), MOST * 2); this.beams.renderOrder = 4;
     const red = new Shape(); red.lamp = 1.6; for (const y of [-0.6, 0.6]) red.quad([-2.3, y - 0.18, 0.6], [-2.3, y + 0.18, 0.6], [-2.3, y + 0.18, 0.9], [-2.3, y - 0.18, 0.9], '#ff2a1a'); this.tails = this.many(red.mesh().geometry, new THREE.MeshBasicMaterial({ color: '#ff3a26', side: THREE.DoubleSide }), MOST * 2);
@@ -251,7 +255,7 @@ export class DeckLayer implements gl.CustomLayerInterface {
   private arrows: THREE.InstancedMesh | null = null;
   /** Arrows on the road that show which way traffic flows. */
   flow(list: { x: number; y: number; z: number; turn: number; size: number }[]) {
-    if (!this.arrows) { if (!list.length) return; const s = new Shape(); for (const y of [-1, 1]) s.quad([0.9, 0, 0], [0.1, 0, 0], [-0.9, y, 0], [-0.1, y, 0], '#ffffff'); this.arrows = this.many(s.mesh().geometry, new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false }), 900); this.arrows.renderOrder = 5; }
+    if (!this.arrows) { if (!list.length) return; const s = new Shape(); for (const y of [-1, 1]) s.quad([0.9, 0, 0], [0.1, 0, 0], [-0.9, y, 0], [-0.1, y, 0], '#ffffff'); this.arrows = this.many(s.mesh().geometry, new THREE.MeshBasicMaterial({ color: '#33475b', side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false }), 900); this.setMood(this.mood); this.arrows.renderOrder = 5; }
     const at = new THREE.Matrix4(), turn = new THREE.Matrix4(), size = new THREE.Vector3(), f = this.arrows; f.count = 0; for (const a of list.slice(0, 900)) { at.makeTranslation(a.x, a.y, a.z + 0.3).multiply(turn.makeRotationZ(a.turn)).scale(size.set(a.size, a.size, 1)); f.setMatrixAt(f.count++, at); } f.instanceMatrix.needsUpdate = true;
   }
   private streets: THREE.InstancedMesh[] = [];
@@ -259,7 +263,7 @@ export class DeckLayer implements gl.CustomLayerInterface {
   homes(list: Home[]) {
     if (!this.streets.length) { if (!list.length) return; this.streets = ROOFS.map((_, i) => { const f = this.many(house(i).geometry, PLAIN, SHOWN); f.castShadow = f.receiveShadow = true; return f; }); }
     const at = new THREE.Matrix4(), turn = new THREE.Matrix4(), size = new THREE.Vector3(); for (const f of this.streets) f.count = 0;
-    for (const h of list) { const f = this.streets[(h.id * 7) % 10 < 5 ? 0 : (h.id * 7) % 10 < 8 ? 1 : 2]; if (f.count >= SHOWN) continue; at.makeTranslation(h.x, h.y, 0).multiply(turn.makeRotationZ(h.turn)).scale(size.set(h.long, h.wide, h.high ?? 6.4 + ((h.id * 13) % 7) * 0.35)); f.setMatrixAt(f.count++, at); }
+    for (const h of list) { const f = this.streets[(h.id * 7) % 10 < 5 ? 0 : (h.id * 7) % 10 < 8 ? 1 : 2]; if (f.count >= SHOWN) continue; at.makeTranslation(h.x, h.y, 0).multiply(turn.makeRotationZ(h.turn)).scale(size.set(h.long, h.wide, h.high ?? 5.2 + ((h.id * 13) % 7) * 0.45)); f.setMatrixAt(f.count++, at); }
     for (const f of this.streets) f.instanceMatrix.needsUpdate = true; this.touch();
   }
   private greens: THREE.InstancedMesh[] = []; private leaves: THREE.BufferGeometry[] | null = null; private posts: THREE.InstancedMesh[] = [];
