@@ -437,6 +437,49 @@ def b_station(k):
     across(k, curve, 'x', -L + 2, L - 2, ROOF, thick=0.3)
 
 
+def b_station_short(k):
+    """The same kind of station, 60 m long and 26 m wide. Railings instead of walls, thin platforms and slim pillars keep the road under it in sight."""
+    L = 27
+    for x in (-22, -7.5, 7.5, 22):
+        k.limb((x, 0, 0), (x, 0, 6.9), 0.95, 0.95, PALE, 10, '')
+        across(k, [(-2.4, 6.7), (2.4, 6.7), (9.6, 8.1), (-9.6, 8.1)], 'x', x - 0.8, x + 0.8, PALE)
+    slab(k, (-L - 3, L + 3), (-3.5, 3.5), (8.1, 8.7), PALE)                   # track deck
+    for y in (-2.5, -1.05, 1.05, 2.5):
+        slab(k, (-L - 3, L + 3), (y - 0.06, y + 0.06), (8.7, 8.86), DARK, ('-z',))
+    for s in (1, -1):
+        slab(k, (-L, L), sorted((s * 3.7, s * 10)), (9.3, 9.75), WALL)
+        slab(k, (-L, L), sorted((s * 3.7, s * 4.0)), (9.75, 9.79), '#c9a94f', ('-z',))
+        for x in (-22, -7.5, 7.5, 22):
+            slab(k, (x - 0.5, x + 0.5), sorted((s * 4.4, s * 9.4)), (8.1, 9.3), PALE, ('-z', '+z'))
+        for z in (10.3, 10.85):                                              # railing, open at the stairs
+            for a, b in ((-L, -9), (9, L)):
+                k.limb((a, s * 9.9, z), (b, s * 9.9, z), 0.04, 0.04, STEEL, 3, '')
+        for i in range(5):
+            for e in (1, -1):
+                post(k, e * (9 + i * 4.5), s * 9.9, 9.75, 10.85, 0.035, STEEL, 3)
+        for i in range(6):
+            post(k, -L + 4 + i * (2 * L - 8) / 5, s * 7.6, 9.75, 14.4, 0.13, STEEL)
+        for e in (1, -1):
+            x = [e * v for v in (8, 11, 22.5, 24.5)]
+            line = [(x[0], 9.75), (x[1], 9.75), (x[2], 0), (x[2] - e * 0.75, 0), (x[1] - e * 0.3, 9.1), (x[0], 9.1)]
+            across(k, line, 'y', *sorted((s * 10.4, s * 12.8)), WALL)
+            for y in (10.45, 12.75):
+                k.limb((x[1], s * y, 10.75), (x[2], s * y, 1.0), 0.04, 0.04, STEEL, 4, '')
+                for t in (0, 0.5, 1):
+                    u, z = x[1] + (x[2] - x[1]) * t, 9.75 * (1 - t)
+                    post(k, u, s * y, z, z + 1.0, 0.03, STEEL, 3)
+        slab(k, (-8, 8), sorted((s * 10, s * 13)), (9.3, 9.75), WALL)
+        k.limb((-8, s * 12.9, 10.85), (8, s * 12.9, 10.85), 0.04, 0.04, STEEL, 4, '')
+        for i in range(5):
+            post(k, -8 + i * 4, s * 12.9, 9.75, 10.85, 0.035, STEEL, 3)
+    curve = [(10.4 * math.cos(t), 13.6 + 2.6 * math.sin(t)) for t in (math.pi - math.pi * i / 8 for i in range(9))]
+    across(k, curve[:4], 'x', -L + 1, L - 1, ROOF, thick=0.2)                 # two roof wings with a gap over the tracks
+    across(k, curve[5:], 'x', -L + 1, L - 1, ROOF, thick=0.2)
+    for i in range(6):
+        x = -L + 4 + i * (2 * L - 8) / 5
+        across(k, curve[2:7], 'x', x - 0.1, x + 0.1, STEEL, thick=0.18)
+
+
 def b_fire_station(k):
     mass(k, (-9, 9), (-11, 11), 0, 8.4, 0, rim=0.7, front=[(0, 4.3, 3, 0.78), (5.4, 7.0, 6, 0.6)], glass='#a34a41')
     for i in range(6):                                                       # windows upstairs
@@ -801,7 +844,7 @@ def r_laundry(k):
 
 
 TYPES = [b_church, b_chapel, b_mosque, b_school, b_university, b_hospital, b_city_hall, b_market, b_mall, b_supermarket, b_petrol, b_court,
-         b_arena, b_parking, b_warehouse, b_factory, b_bus_terminal, b_station, b_fire_station, b_water_tower, b_phone_mast, b_billboard, b_substation]
+         b_arena, b_parking, b_warehouse, b_factory, b_bus_terminal, b_station, b_station_short, b_fire_station, b_water_tower, b_phone_mast, b_billboard, b_substation]
 HOMES = [b_townhouses, b_house, b_walkup, b_shophouse, b_sari_sari, b_condo_mid, b_condo_high, b_office_glass, b_office_stepped]
 ROOFTOP = [r_water_tank, r_aircon, r_lift_room, r_solar, r_helipad, r_garden, r_dish, r_laundry]
 ALL = TYPES + HOMES + ROOFTOP

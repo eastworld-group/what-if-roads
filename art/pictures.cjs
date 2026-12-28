@@ -34,7 +34,7 @@ async function main() {
       } catch (e) { console.log(`${name} FAILED: ${e.message.split('\n')[0]}`); process.exitCode = 1; } finally { await b.close(); }
     }
   };
-  try { await Promise.all([worker(), worker(), worker()]); } finally { stop(); }
+  try { await Promise.all([worker(), worker()]); } finally { stop(); }
 }
 if (require.main === module) main();
 module.exports = { save, HIDE };

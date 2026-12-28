@@ -11,7 +11,7 @@ Answers to `docs/PC-TASKS.md`. Work is on the branch `pc-art`.
 | 5. Speed and look check | Done: speed for Makati, and twelve pictures (section 7) |
 | 6. MMDA traffic counts | Cancelled by the owner |
 
-**Progress:** sections 5 to 11 are done: speed, 33 vehicles, look check, 40 buildings and roof pieces, sharing pictures, long simulator checks, street details and shading. Next: speed on the newest site, then the rest of Phase A.
+**Progress:** items 1 to 4 of the newest list are done (section 12): street details, walking bridge, building works, shorter station. Next: item 5, the day and night pictures, then extra 3D models.
 
 ## 1. Set up (28 December 2026)
 Windows 10, RTX 3070 with 8 GB, graphics driver 560.94. This PC has no winget, so everything came from the makers' own sites, and each download's fingerprint (or signature) was checked. Nothing needed administrator rights.
@@ -218,6 +218,8 @@ For the cloud session:
 - Four hidden browsers at once kept the processor at 100%, and the whole set took 323 seconds. The script now uses two.
 
 ## 10. Long simulator checks (28 December 2026)
+**Out of date:** the traffic model changed after these runs. The cloud session does the simulator runs now.
+
 Simulator from `main` at `5fee777`, evening rush (busy 0.68). Nothing was tuned. Full output is in `research/runs/`. To run again: delete that folder, then `node research/runs.mjs`.
 
 **Every ready-made idea on three different test days.** Change in travel time: a plus means trips got longer. Less than 1% counts as no real change. "Settled" means the gap is 0.05 or less both before and after.
@@ -283,3 +285,50 @@ All 119 of our model files pass `node art/check.mjs` (street details at most 600
 **Older street models:** the two trees, streetlight, traffic light and crane now have baked soft shading and quieter colours, under the same file names. Before (top) and after (bottom): `art/shading.jpg`. Differences from the request: `tree_round` got 8 more triangles and `tree_palm` 66, to close holes under the leaves, and thin bars are shaded only a quarter as strongly, because their ends sit inside other parts and would turn the whole bar dark.
 
 `art/build.py` and `art/vehicles.py` were removed: `make.py` and `fleet.py` replace them.
+
+## 12. Street details, walking bridge, building works, shorter station (28 December 2026)
+Items 1 to 4 of the newest list. Pictures: `art/street.jpg`, `art/walkbridge.jpg`, `art/works.jpg`. All our own generic designs. All 133 model files pass `node art/check.mjs` and the official glTF validator. None of these has been seen inside the site yet.
+
+**More street details**
+
+| File | What it is | Triangles | Size | Long x high x wide |
+|---|---|---|---|---|
+| `s_jeepney_stop.glb` | Jeepney stop shelter, blank sign | 214 | 15.7 KB | 2 x 2.75 x 4.48 m |
+| `s_concrete_barrier.glb` | Concrete barrier, can stand in a row | 36 | 3.1 KB | 0.6 x 0.82 x 2.98 m |
+| `s_orange_barrier.glb` | Orange plastic barrier | 74 | 5.6 KB | 0.48 x 0.94 x 1.52 m |
+| `s_cone.glb` | Traffic cone | 172 | 7.6 KB | 0.4 x 0.75 x 0.4 m |
+
+**Walking and cycling bridge**, in pieces, from `art/walkbridge.py`
+
+| File | What it is | Triangles | Size | Long x high x wide |
+|---|---|---|---|---|
+| `s_walkbridge_span.glb` | 10 m of deck with railing and a light | 183 | 13.5 KB | 10.03 x 3.87 x 4.16 m |
+| `s_walkbridge_pillar.glb` | Pillar, 5 m high | 70 | 4.4 KB | 1.8 x 5 x 2.7 m |
+| `s_walkbridge_ramp.glb` | Ramp end, climbs towards +X | 208 | 15.0 KB | 10.03 x 2.03 x 4.12 m |
+| `s_walkbridge_ramp_down.glb` | Ramp for the far end, comes down towards +X | 208 | 15.0 KB | 10.03 x 2.02 x 4.12 m |
+| `s_walkbridge_stairs.glb` | Stair end, climbs 5.5 m towards +X | 420 | 25.4 KB | 10.86 x 6.53 x 4 m |
+
+- The bridge runs along X. The deck is 4 m wide, with the cycle lane on the left when looking towards +X. Do not turn a span or ramp by 180 degrees in the middle of a bridge, or the cycle lane changes sides. That is why there are two ramps.
+- A span is centred on its middle and its deck is 0.5 m above its own zero. Place it at the height of the pillar top (5 m), every 10 m.
+- For any length, put more spans in a row. Tilt spans to climb. Ramps reach 0.83 m at 1 in 12, and tilted spans carry on from there. Pillars can be stretched in height.
+- `art/together.py` put all the pieces together in Blender with a bus under the bridge. They join; where a level span meets a tilted one, the top rail has a gap of a few centimetres.
+- The stairs have no pillar of their own. Put one at their top end.
+
+**Building works**, from `art/works.py`
+
+| File | What it is | Triangles | Size | Long x high x wide |
+|---|---|---|---|---|
+| `w_excavator.glb` | Excavator | 1144 | 60.2 KB | 9.67 x 4.75 x 2.98 m |
+| `w_scaffolding.glb` | Scaffolding, 8 m to the top floor | 1036 | 71.9 KB | 1.43 x 9.02 x 7.4 m |
+| `w_bridge_pier.glb` | Bridge pier under construction, road along X | 702 | 47.8 KB | 5.2 x 10.94 x 10 m |
+| `w_rubble.glb` | Rubble pile after a demolition | 739 | 50.2 KB | 10.76 x 2.37 x 8.9 m |
+
+**Shorter raised station**
+
+| File | What it is | Triangles | Size | Long x high x wide |
+|---|---|---|---|---|
+| `b_station_short.glb` | Raised station, 60 x 26 m, railings instead of walls | 1260 | 78.2 KB | 60 x 16.2 x 26 m |
+
+The track runs along X, like `b_station`. Pillars stand in the middle of the road, and four stairs come down on the outer edges.
+
+The new simulator runs had already finished when the list changed. As asked, they were not pushed.

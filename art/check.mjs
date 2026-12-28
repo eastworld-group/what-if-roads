@@ -9,7 +9,7 @@ const DIR = new URL('../public/models/', import.meta.url), CITY = ['tree_round',
 const validator = process.env.GLTF_VALIDATOR && createRequire(join(process.env.GLTF_VALIDATOR, 'x.js'))('gltf-validator');
 let bad = 0;
 for (const file of readdirSync(DIR).filter((f) => f.endsWith('.glb') && !f.startsWith('car_'))) {
-  const bytes = readFileSync(new URL(file, DIR)), name = file.slice(0, -4), wrong = [], city = CITY.includes(name), far = name.endsWith('_far'), built = name.startsWith('b_'), roof = name.startsWith('r_'), street = name.startsWith('s_'), still = city || built || roof || street;
+  const bytes = readFileSync(new URL(file, DIR)), name = file.slice(0, -4), wrong = [], city = CITY.includes(name), far = name.endsWith('_far'), built = /^[bw]_/.test(name), roof = name.startsWith('r_'), street = name.startsWith('s_'), still = city || built || roof || street;
   const most = roof ? [200, 15] : street ? [600, 40] : built ? [1500, 80] : far ? [200, 12] : city ? [400, 100] : [2500, 120];
   const g = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString()), prims = (g.meshes ?? []).flatMap((m) => m.primitives), p = prims[0];
   const at = g.accessors[p.attributes.POSITION], tris = g.accessors[p.indices].count / 3, r = (v) => +v.toFixed(2), size = at.max.map((v, i) => r(v - at.min[i]));
