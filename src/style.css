@@ -1,0 +1,23 @@
+:root { --cream:#f6efdf; --ink:#26302e; --soft:#66706b; --card:#fffdf8; --line:#ded5c1; --blue:#1769ff; --good:#1c7c47; --mid:#b85c00; --bad:#c22f2f; font:16px/1.4 -apple-system,system-ui,sans-serif; color:var(--ink) }
+* { box-sizing:border-box } html,body,#app { height:100%; margin:0 } body { background:var(--cream); overflow:hidden; -webkit-text-size-adjust:100% }
+button { font:inherit; color:inherit; border:1px solid var(--line); background:var(--card); border-radius:12px; min-height:44px; padding:8px 14px; cursor:pointer }
+button:disabled { opacity:.4 } button.main { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:650 } button[aria-pressed=true] { border-color:var(--blue); background:#e6eeff; color:#0c47b8; font-weight:600 }
+:focus-visible { outline:3px solid var(--blue); outline-offset:2px }
+h1,h2,p { margin:0 } h2 { font-size:1.15rem; line-height:1.25 } .soft { color:var(--soft); font-size:.875rem }
+.home { height:100%; overflow:auto; padding:calc(28px + env(safe-area-inset-top)) 20px 32px; max-width:560px; margin:auto; display:grid; gap:20px; align-content:start }
+.home h1 { font-size:2.2rem; line-height:1.05; letter-spacing:-.02em } .areas { display:grid; gap:10px } .areas button { text-align:left; padding:14px 16px; display:grid; gap:2px } .areas b { font-size:1.05rem }
+.stage { height:100%; display:flex; flex-direction:column } .map { position:relative; flex:1; min-height:0; overflow:hidden } canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none; display:block }
+.top { position:absolute; left:10px; right:10px; top:calc(10px + env(safe-area-inset-top)); display:flex; gap:8px; pointer-events:none } .top>* { pointer-events:auto } .top .gap { flex:1; pointer-events:none }
+.credit { position:absolute; right:0; bottom:0; font-size:11px; background:#fffdf8e6; padding:3px 7px; border-radius:8px 0 0 0 } .credit a { color:inherit }
+.key { position:absolute; left:8px; bottom:8px; background:#fffdf8f0; border-radius:10px; padding:6px 9px; font-size:12px; display:grid; gap:3px } .key span { display:flex; gap:6px; align-items:center }
+.sheet { background:var(--card); border-top:1px solid var(--line); padding:12px 14px calc(12px + env(safe-area-inset-bottom)); display:grid; gap:10px; max-height:54%; overflow:auto }
+.tools { display:grid; grid-template-columns:repeat(4,1fr); gap:6px } .tools button { padding:6px 2px; font-size:12.5px; line-height:1.15; display:grid; justify-items:center; gap:3px; min-height:58px } .tools svg { width:24px; height:24px }
+.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center } .row.fill>* { flex:1 } .step { display:flex; align-items:center; justify-content:space-between; gap:8px } .step div { display:flex; align-items:center; gap:8px } .step output { min-width:64px; text-align:center; font-weight:600 }
+.warn { background:#fff1d6; border-left:4px solid var(--mid); border-radius:6px; padding:8px 10px; font-size:.9rem }
+.big { font-size:1.35rem; font-weight:700; line-height:1.2 } .better .big { color:var(--good) } .worse .big,.blocked .big { color:var(--bad) }
+.pair { display:grid; grid-template-columns:1fr 1fr; gap:8px } .pair div { background:var(--cream); border-radius:10px; padding:8px 12px } .pair b { display:block; font-size:1.3rem; font-variant-numeric:tabular-nums }
+table { width:100%; border-collapse:collapse; font-size:.9rem; font-variant-numeric:tabular-nums } td,th { text-align:right; padding:5px 0; border-bottom:1px solid var(--line) } td:first-child,th:first-child { text-align:left } th { font-weight:500; color:var(--soft) }
+details summary { min-height:44px; display:flex; align-items:center; cursor:pointer; font-weight:600 } ul { margin:0; padding-left:20px; font-size:.9rem } li { margin:4px 0 }
+progress { width:100%; height:10px; accent-color:var(--blue) } input[type=range] { width:100%; accent-color:var(--blue); min-height:32px }
+.toast { position:absolute; left:50%; transform:translateX(-50%); bottom:56px; background:var(--ink); color:#fff; padding:10px 14px; border-radius:10px; font-size:.9rem; width:max-content; max-width:88% }
+@media (min-width:900px) { .stage { flex-direction:row-reverse } .sheet { width:380px; max-height:none; border-top:0; border-right:1px solid var(--line); align-content:start } }

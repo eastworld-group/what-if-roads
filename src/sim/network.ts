@@ -1,0 +1,219 @@
+import { ALL_VEHICLES, bit, type Edit, type MapData, type Pt, type Target } from './types';
+import { PATH_CLASSES, classInfo } from './assumptions';
+import { Projection, bearing, angleDiff, crossing, cutLine, dist, lineLength, project } from './geo';
+
+/** A stretch of road between two junctions. Direction 1 follows the line, -1 is against it, 0 is two-way. */
+export interface Piece {
+  key: string; way: number; a: number; b: number; line: Pt[]; name: string | null; cls: string; dir: number;
+  lanes: number; speed: number; mask: number; walk: boolean; bridge: boolean; tunnel: boolean; layer: number;
+  signals: number[]; isNew: boolean; uturn: boolean; closed: boolean;
+}
+export interface Link { piece: number; from: number; to: number; back: boolean; len: number; lanes: number; speed: number; mask: number; rank: number; uturn: boolean }
+export interface Network {
+  proj: Projection; xy: Pt[]; signal: Set<number>; uturnNodes: Set<number>; pieces: Piece[]; links: Link[];
+  restrictions: MapData['restrictions']; warnings: string[];
+}
+
+export function basePieces(map: MapData, proj: Projection): Piece[] {
+  const use = new Int32Array(map.nodes.length);
+  for (const r of map.roads) for (const n of r.nodes) use[n]++;
+  const sig = new Set(map.signals), out: Piece[] = [];
+  for (const r of map.roads) {
+    const info = classInfo(r.class), isPath = PATH_CLASSES.has(r.class);
+    const noCars = isPath || r.access === 'no' || r.access === 'private';
+    let mask = noCars ? 0 : ALL_VEHICLES;
+    if (r.class.startsWith('motorway') || r.class.startsWith('trunk')) mask &= ~bit('tricycle');
+    const lanes = r.lanes ?? (r.oneway && !r.class.endsWith('_link') ? Math.ceil(info.lanes / 2) : info.lanes);
+    for (let s = 0, i = 1; i < r.nodes.length; i++) {
+      if (use[r.nodes[i]] < 2 && i < r.nodes.length - 1) continue;
+      const ids = r.nodes.slice(s, i + 1), line = ids.map((n) => proj.to(map.nodes[n]));
+      const signals = ids.slice(1, -1).flatMap((n, k) => (sig.has(n) ? [lineLength(line.slice(0, k + 2))] : []));
+      out.push({
+        key: `${r.id}:${s}`, way: r.id, a: ids[0], b: ids[ids.length - 1], line, name: r.name, cls: r.class, dir: r.oneway,
+        lanes: Math.max(1, lanes), speed: r.speed ?? info.speed, mask,
+        walk: r.foot !== 'no' && !r.class.startsWith('motorway') && !(r.access === 'private' && !r.foot),
+        bridge: r.bridge, tunnel: r.tunnel, layer: r.layer, signals, isNew: false, uturn: false, closed: false,
+      });
+      s = i;
+    }
+  }
+  return out;
+}
+
+/** Distance along a whole named road from its south/west end, so "all of EDSA" has one direction even where it bends. */
+export function alongRoad(pieces: Piece[]): { value: Map<Piece, [number, number]>; start: Pt; end: Pt } {
+  const pts: Pt[] = [], first = new Map<Piece, number>(), adj: [number, number][][] = [];
+  const join = (i: number, j: number, d: number) => { adj[i].push([j, d]); adj[j].push([i, d]); };
+  for (const p of pieces) {
+    first.set(p, pts.length);
+    const len = lineLength(p.line), steps = Math.max(1, Math.ceil(len / 40));
+    for (let k = 0; k <= steps; k++) {
+      const at = k === 0 ? p.line[0] : k === steps ? p.line[p.line.length - 1] : cutLine(p.line, (len * k) / steps)[2];
+      pts.push(at); adj.push([]);
+      if (k) join(pts.length - 2, pts.length - 1, len / steps);
+    }
+  }
+  // Join the two sides of a divided road, and small gaps.
+  const R = 70, grid = new Map<string, number[]>();
+  const cell = (v: number) => Math.floor(v / R);
+  pts.forEach((p, i) => { const k = `${cell(p[0])},${cell(p[1])}`; (grid.get(k) ?? grid.set(k, []).get(k)!).push(i); });
+  pts.forEach((p, i) => {
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++)
+      for (const j of grid.get(`${cell(p[0]) + x},${cell(p[1]) + y}`) ?? []) {
+        const d = dist(p, pts[j]);
+        if (j > i && d < R) join(i, j, d);
+      }
+  });
+  const walk = (s: number) => {
+    const d = new Float64Array(pts.length).fill(Infinity), h = new Heap();
+    d[s] = 0; h.push(0, s);
+    while (h.size) { const [k, i] = h.pop(); if (k > d[i]) continue; for (const [j, w] of adj[i]) if (k + w < d[j]) { d[j] = k + w; h.push(d[j], j); } }
+    return d;
+  };
+  const far = (d: Float64Array) => d.reduce((b, v, i) => (v < Infinity && v > d[b] ? i : b), 0);
+  // Start in the biggest connected part.
+  let seed = 0, most = 0; const seen = new Uint8Array(pts.length);
+  for (let i = 0; i < pts.length; i++) {
+    if (seen[i]) continue;
+    const stack = [i]; let n = 0; seen[i] = 1;
+    while (stack.length) { const q = stack.pop()!; n++; for (const [j] of adj[q]) if (!seen[j]) { seen[j] = 1; stack.push(j); } }
+    if (n > most) { most = n; seed = i; }
+  }
+  const e1 = Array.from(walk(seed)).reduce((b, v, i, a) => (v < Infinity && (b < 0 || v > a[b]) ? i : b), -1);
+  const e2 = far(walk(e1));
+  const southFirst = pts[e1][1] - pts[e2][1] || pts[e1][0] - pts[e2][0];
+  const s = southFirst <= 0 ? e1 : e2, e = s === e1 ? e2 : e1, d = walk(s), axis = bearing(pts[s], pts[e]);
+  const value = new Map<Piece, [number, number]>();
+  for (const p of pieces) {
+    const i = first.get(p)!, j = i + Math.max(1, Math.ceil(lineLength(p.line) / 40));
+    if (d[i] < Infinity && d[i] !== d[j]) value.set(p, [d[i], d[j]]);
+    else value.set(p, Math.abs(angleDiff(axis, bearing(p.line[0], p.line[p.line.length - 1]))) < Math.PI / 2 ? [0, 1] : [1, 0]);
+  }
+  return { value, start: pts[s], end: pts[e] };
+}
+
+export class Heap {
+  private k: number[] = []; private v: number[] = [];
+  get size() { return this.k.length; }
+  push(key: number, val: number) {
+    const { k, v } = this; let i = k.length; k.push(key); v.push(val);
+    while (i) { const p = (i - 1) >> 1; if (k[p] <= key) break; k[i] = k[p]; v[i] = v[p]; i = p; }
+    k[i] = key; v[i] = val;
+  }
+  pop(): [number, number] {
+    const { k, v } = this, rk = k[0], rv = v[0], key = k.pop()!, val = v.pop()!, n = k.length;
+    if (n) {
+      let i = 0;
+      for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && k[c + 1] < k[c]) c++; if (k[c] >= key) break; k[i] = k[c]; v[i] = v[c]; i = c; }
+      k[i] = key; v[i] = val;
+    }
+    return [rk, rv];
+  }
+}
+
+export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
+  const proj = new Projection(map.bbox), xy = map.nodes.map(proj.to), warnings: string[] = [];
+  const signal = new Set(map.signals), uturnNodes = new Set<number>();
+  let pieces = basePieces(map, proj);
+  const newNode = (p: Pt) => xy.push(p) - 1;
+
+  const split = (p: Piece, along: number): number => {
+    const len = lineLength(p.line);
+    if (along < 3) return p.a;
+    if (along > len - 3) return p.b;
+    const [l1, l2, at] = cutLine(p.line, along), n = newNode(at), end = p.b;
+    pieces.push({ ...p, a: n, b: end, line: l2, signals: p.signals.filter((s) => s > along).map((s) => s - along) });
+    p.b = n; p.line = l1; p.signals = p.signals.filter((s) => s <= along);
+    return n;
+  };
+  const nearest = (p: Pt, ok: (q: Piece) => boolean) => {
+    let best: { piece: Piece; along: number; away: number } | null = null;
+    for (const q of pieces) { if (!ok(q)) continue; const r = project(q.line, p); if (!best || r.away < best.away) best = { piece: q, ...r }; }
+    return best;
+  };
+  const snap = (d: { p: Pt; on?: string }): number | null => {
+    const hit = d.on ? nearest(proj.to(d.p), (q) => q.key === d.on) : null;
+    return hit && hit.away < 30 ? split(hit.piece, hit.along) : null;
+  };
+
+  for (const e of edits) {
+    if (e.type !== 'add' || e.pts.length < 2) continue;
+    const last = e.pts.length - 1, path = e.kind === 'path', elevated = e.kind !== 'road';
+    // Bridges join only at their two ends. Points in between only shape the line.
+    const stops: { p: Pt; node: number | null }[] = e.pts.map((d, i) => {
+      const node = !elevated || i === 0 || i === last ? snap(d) : null;
+      return { p: node === null ? proj.to(d.p) : xy[node], node };
+    });
+    if (stops[0].node === null && stops[last].node === null) warnings.push('A new road is not joined to any road, so nobody can use it.');
+    else if (stops[0].node === null || stops[last].node === null) warnings.push('One end of a new road is not joined to a road.');
+    let line: Pt[] = [stops[0].p], from = stops[0].node ?? newNode(stops[0].p);
+    const add = (to: number) => {
+      if (from !== to && lineLength(line) > 0.5) pieces.push({
+        key: `n${e.id}`, way: -e.id, a: from, b: to, line, name: null, cls: path ? 'path' : 'secondary', dir: e.oneway ? 1 : 0,
+        lanes: path ? 1 : e.lanes, speed: e.speed, mask: path ? 0 : e.mask ?? ALL_VEHICLES, walk: true, bridge: elevated, tunnel: false,
+        layer: elevated ? 1 : 0, signals: [], isNew: true, uturn: false, closed: false,
+      });
+      from = to; line = [xy[to]];
+    };
+    for (let i = 1; i <= last; i++) {
+      const a = stops[i - 1].p, b = stops[i].p;
+      if (!elevated) {
+        // A ground-level road makes a junction with each ground-level road it crosses.
+        const hits: { t: number; at: Pt; q: Piece }[] = [];
+        for (const q of pieces) {
+          if (q.key === `n${e.id}` || q.bridge || q.tunnel || q.layer !== 0 || !q.mask) continue;
+          for (let k = 1; k < q.line.length; k++) { const at = crossing(a, b, q.line[k - 1], q.line[k]); if (at) hits.push({ t: dist(a, at), at, q }); }
+        }
+        hits.sort((m, n) => m.t - n.t);
+        for (const h of hits) {
+          if (h.t < 3 || dist(h.at, b) < 3) continue;
+          const now = nearest(h.at, (q) => q.key === h.q.key)!, n = split(now.piece, now.along);
+          if (n !== from) { line.push(xy[n]); add(n); }
+        }
+      }
+      line.push(b);
+      if (i === last || stops[i].node !== null) add(stops[i].node ?? newNode(b));
+    }
+  }
+
+  const select = (t: Target) => pieces.filter((p) => (t.startsWith('road:') ? p.name === t.slice(5) && p.mask > 0 : p.key === t));
+  for (const e of edits) {
+    if (e.type === 'add' || e.type === 'uturn') continue;
+    const hit = select(e.target);
+    if (!hit.length) { warnings.push('One change points to a road that is no longer on this map, so it was skipped.'); continue; }
+    if (e.type === 'close') for (const p of hit) p.closed = true;
+    else if (e.type === 'lanes') for (const p of hit) p.lanes = Math.max(1, e.lanes);
+    else if (e.type === 'limit') for (const p of hit) p.mask = e.mask;
+    else if (e.target.startsWith('road:')) {
+      const { value } = alongRoad(hit);
+      for (const p of hit) { const [a, b] = value.get(p)!; p.dir = (b >= a ? 1 : -1) * e.dir; }
+    } else for (const p of hit) p.dir = e.dir;
+  }
+
+  for (const e of edits) {
+    if (e.type !== 'uturn') continue;
+    const at = proj.to(e.at.p), hit = nearest(at, (q) => q.key === e.at.on && !q.closed);
+    if (!hit || hit.away > 30) { warnings.push('A U-turn slot is not on an open road, so it was skipped.'); continue; }
+    const p = hit.piece;
+    if (p.dir === 0) { uturnNodes.add(split(p, hit.along)); continue; }
+    const way = (q: Piece) => { const l = q.line, k = project(l, at).along, len = lineLength(l);
+      const a = cutLine(l, Math.max(0, Math.min(k, len) - 5))[2], b = cutLine(l, Math.min(len, k + 5))[2]; return bearing(a, b) + (q.dir < 0 ? Math.PI : 0); };
+    const here = way(p);
+    const other = nearest(at, (q) => q !== p && !q.closed && q.mask > 0 && q.dir !== 0 && q.name === p.name && Math.abs(angleDiff(here, way(q))) > 2.4);
+    if (!other || other.away > 60) { warnings.push('A U-turn slot has no opposite lanes beside it, so it does nothing. This happens when the whole road is one-way.'); continue; }
+    const n1 = split(p, hit.along), n2 = split(other.piece, other.along);
+    pieces.push({ ...p, key: `u${e.id}`, way: -e.id, a: n1, b: n2, line: [xy[n1], xy[n2]], dir: 0, lanes: 2, speed: 15, cls: 'service',
+      mask: p.mask | other.piece.mask, walk: false, signals: [], isNew: true, uturn: true, closed: false });
+  }
+
+  pieces = pieces.filter((p) => p.a !== p.b || lineLength(p.line) > 1);
+  const links: Link[] = [];
+  pieces.forEach((p, i) => {
+    if (p.closed || !p.mask) return;
+    const len = Math.max(1, lineLength(p.line)), base = { piece: i, len, speed: p.speed, mask: p.mask, rank: classInfo(p.cls).rank, uturn: p.uturn };
+    const lanes = p.dir === 0 ? Math.max(1, p.lanes / 2) : p.lanes;
+    if (p.dir >= 0) links.push({ ...base, from: p.a, to: p.b, back: false, lanes });
+    if (p.dir <= 0) links.push({ ...base, from: p.b, to: p.a, back: true, lanes });
+  });
+  return { proj, xy, signal, uturnNodes, pieces, links, restrictions: map.restrictions, warnings };
+}

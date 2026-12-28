@@ -1,0 +1,37 @@
+import { ALL_VEHICLES, type DrawPt, type Edit } from './sim/types';
+export interface Idea { area: string; edits: Edit[]; map?: string | null }
+/** The whole idea lives in the link itself. Nothing is sent to a server. */
+export function encodeIdea(idea: Idea): string {
+  const round = (d: DrawPt): DrawPt => ({ ...d, p: [+d.p[0].toFixed(6), +d.p[1].toFixed(6)] });
+  const edits = idea.edits.map((e) => (e.type === 'add' ? { ...e, pts: e.pts.map(round) } : e.type === 'uturn' ? { ...e, at: round(e.at) } : e));
+  const bytes = new TextEncoder().encode(JSON.stringify([1, idea.area, idea.map ?? null, edits]));
+  return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+const int = (v: unknown, lo: number, hi: number): number => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error('bad number'); return Math.round(Math.min(hi, Math.max(lo, v))); };
+const text = (v: unknown): string => { if (typeof v !== 'string' || v.length > 200) throw new Error('bad text'); return v; };
+const pt = (d: any): DrawPt => {
+  const [x, y] = d.p; if (!(Math.abs(x) <= 180 && Math.abs(y) <= 90)) throw new Error('bad place');
+  return d.on === undefined ? { p: [x, y] } : { p: [x, y], on: text(d.on) };
+};
+/** Links come from strangers, so every value is checked. */
+export function decodeIdea(code: string): Idea | null {
+  try {
+    const bytes = Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    const [version, area, map, list] = JSON.parse(new TextDecoder().decode(bytes));
+    if (version !== 1 || !Array.isArray(list) || list.length > 200) return null;
+    const edits = list.map((e: any): Edit => {
+      const id = int(e.id, 1, 1e6), dir = e.dir === -1 ? -1 : 1;
+      switch (e.type) {
+        case 'add': if (!['road', 'bridge', 'path'].includes(e.kind) || e.pts.length < 2 || e.pts.length > 200) throw new Error('bad road');
+          return { id, type: 'add', kind: e.kind, pts: e.pts.map(pt), lanes: int(e.lanes, 1, 12), speed: int(e.speed, 5, 100), oneway: !!e.oneway, mask: int(e.mask ?? ALL_VEHICLES, 1, ALL_VEHICLES) };
+        case 'oneway': return { id, type: 'oneway', target: text(e.target), dir };
+        case 'uturn': return { id, type: 'uturn', at: pt(e.at) };
+        case 'close': return { id, type: 'close', target: text(e.target) };
+        case 'lanes': return { id, type: 'lanes', target: text(e.target), lanes: int(e.lanes, 1, 12) };
+        case 'limit': return { id, type: 'limit', target: text(e.target), mask: int(e.mask, 1, ALL_VEHICLES) };
+        default: throw new Error('unknown change');
+      }
+    });
+    return { area: text(area), map: typeof map === 'string' ? map : null, edits };
+  } catch { return null; }
+}

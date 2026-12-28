@@ -1,0 +1,102 @@
+import { classInfo, LEFT_TURN, RIGHT_TURN, SIGNAL_CYCLE, UTURN_CAPACITY, UTURN_DELAY } from './assumptions';
+import type { Link, Network } from './network';
+import type { Pt } from './types';
+import { angleDiff, bearing } from './geo';
+
+/** Network plus what drivers meet at the end of each road: signals, give-way, turns, U-turns. */
+export interface Flow {
+  xy: Pt[]; links: Link[]; free: Float64Array; capacity: Float64Array; storage: Float64Array; delay: Float64Array;
+  next: number[][]; turn: number[][]; outOf: Map<number, number[]>; into: Map<number, number[]>;
+}
+const JAM = 7;
+
+export function buildFlow(net: Network): Flow {
+  const { links, pieces } = net, L = links.length;
+  const outOf = new Map<number, number[]>(), into = new Map<number, number[]>();
+  const put = (m: Map<number, number[]>, k: number, v: number) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
+  links.forEach((l, i) => { put(outOf, l.from, i); put(into, l.to, i); });
+  const head = new Float64Array(L), tail = new Float64Array(L); // direction leaving, direction arriving
+  links.forEach((l, i) => {
+    const p = pieces[l.piece].line, n = p.length;
+    const [a, b, y, z] = l.back ? [p[n - 1], p[n - 2], p[1], p[0]] : [p[0], p[1], p[n - 2], p[n - 1]];
+    head[i] = bearing(a, b); tail[i] = bearing(y, z);
+  });
+  const free = new Float64Array(L), capacity = new Float64Array(L), storage = new Float64Array(L), delay = new Float64Array(L);
+  links.forEach((l, i) => {
+    free[i] = l.len / (l.speed / 3.6);
+    storage[i] = Math.max(1, (l.len * l.lanes) / JAM);
+    capacity[i] = l.uturn ? UTURN_CAPACITY : l.lanes * classInfo(pieces[l.piece].cls).perLane;
+    if (l.uturn) delay[i] = UTURN_DELAY;
+  });
+  const signalAtEnd = (i: number) => net.signal.has(links[i].to);
+  for (const [node, ins] of into) {
+    const outs = outOf.get(node) ?? [];
+    const others = new Set([...ins.map((i) => links[i].from), ...outs.map((i) => links[i].to)]);
+    const top = Math.max(...ins.map((i) => links[i].rank));
+    for (const i of ins) {
+      const l = links[i];
+      if (l.uturn) continue;
+      const midSignal = pieces[l.piece].signals.length > 0;
+      if (signalAtEnd(i) || midSignal) {
+        // Short links between two signals belong to one big junction, so they are not charged twice.
+        if (l.len < 35 && net.signal.has(l.from)) continue;
+        // Approaches facing each other share green time; busier roads get more of it.
+        const groups: { dir: number; w: number }[] = [];
+        for (const j of ins) {
+          const w = links[j].lanes * (1 + links[j].rank);
+          const g = groups.find((q) => Math.abs(Math.sin(angleDiff(q.dir, tail[j]))) < 0.6);
+          if (g) g.w = Math.max(g.w, w); else groups.push({ dir: tail[j], w });
+        }
+        const mine = groups.find((q) => Math.abs(Math.sin(angleDiff(q.dir, tail[i]))) < 0.6)!;
+        const share = signalAtEnd(i) && groups.length > 1 ? 0.9 * Math.max(0.15, mine.w / groups.reduce((s, q) => s + q.w, 0)) : 0.6;
+        capacity[i] *= share; delay[i] += 0.5 * SIGNAL_CYCLE * (1 - share) ** 2;
+      } else if (others.size > 2) {
+        const equals = ins.filter((j) => links[j].rank === top && Math.abs(Math.sin(angleDiff(tail[i], tail[j]))) > 0.6).length;
+        if (l.rank < top) { capacity[i] = Math.min(capacity[i], 600 * l.lanes); delay[i] += 6; }
+        else if (equals) { capacity[i] = Math.min(capacity[i], 900 * l.lanes); delay[i] += 4; }
+      }
+    }
+  }
+  const bans = new Map<number, Network['restrictions']>();
+  for (const r of net.restrictions) (bans.get(r.via) ?? bans.set(r.via, []).get(r.via)!).push(r);
+  const next: number[][] = [], turn: number[][] = [];
+  links.forEach((l, i) => {
+    const n: number[] = [], t: number[] = [], outs = outOf.get(l.to) ?? [], here = pieces[l.piece];
+    const rules = (bans.get(l.to) ?? []).filter((r) => r.from === here.way);
+    const only = rules.filter((r) => r.rule.startsWith('only_'));
+    for (const j of outs) {
+      const back = links[j].piece === l.piece, way = pieces[links[j].piece].way;
+      if (back && outs.length > 1 && !net.uturnNodes.has(l.to)) continue;
+      if (!back && rules.some((r) => r.rule.startsWith('no_') && r.to === way)) continue;
+      if (!back && only.length && !only.some((r) => r.to === way)) continue;
+      const a = angleDiff(tail[i], head[j]);
+      n.push(j); t.push(back ? UTURN_DELAY : l.uturn || links[j].uturn ? 0 : a > 0.8 ? LEFT_TURN : a < -0.8 ? RIGHT_TURN : 0);
+    }
+    next.push(n); turn.push(t);
+  });
+  return { xy: net.xy, links, free, capacity, storage, delay, next, turn, outOf, into };
+}
+
+/** Every place reachable by car from `s` (or, going backwards, every place that can reach it). */
+export function reach(f: Flow, s: Iterable<number>, backwards = false, mask = 1): Set<number> {
+  const seen = new Set(s), st = [...seen], idx = backwards ? f.into : f.outOf, to = backwards ? 'from' : 'to';
+  while (st.length) for (const i of idx.get(st.pop()!) ?? []) { const l = f.links[i]; if (l.mask & mask && !seen.has(l[to])) { seen.add(l[to]); st.push(l[to]); } }
+  return seen;
+}
+/** The biggest part of the map where a car can get from anywhere to anywhere. */
+export function core(f: Flow, mask = 1): Set<number> {
+    let best = new Set<number>(); const tried = new Set<number>();
+    for (const s of f.outOf.keys()) {
+      if (tried.has(s)) continue;
+      const a = reach(f, [s], false, mask), b = reach(f, [s], true, mask), both = new Set([...a].filter((n) => b.has(n)));
+      both.forEach((n) => tried.add(n)); tried.add(s);
+      if (both.size > best.size) best = both;
+      if (best.size > f.outOf.size / 2) break;
+    }
+    return best;
+}
+/** Places a car could reach and leave before, but not after. */
+export function cutOff(before: Flow, after: Flow, mask = 1): number[] {
+  const b = core(after, mask);
+  return [...core(before, mask)].filter((n) => !b.has(n));
+}

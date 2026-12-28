@@ -1,0 +1,71 @@
+import type { MapData, Trip } from './types';
+import { MIX_LOCAL, MIX_THROUGH, CAR_SPACE, TRIP_REACH_M, TRIPS_PER_PERSON } from './assumptions';
+import { core, reach, type Flow } from './junctions';
+import type { Network } from './network';
+import { dist, rng } from './geo';
+
+export interface DemandOptions { seed: number; busy: number; maxTrips: number; hours: number }
+export interface Demand { trips: Trip[]; weight: number }
+interface Place { node: number; w: number }
+const space = (mix: number[]) => mix.reduce((s, m, v) => s + m * CAR_SPACE[v], 0) / mix.reduce((a, b) => a + b, 0);
+/**
+ * Estimated trips for one busy hour. There is no open table of who travels where, so this is a standard "gravity" guess:
+ * trips start where people live, end where businesses are, and nearer places are more likely.
+ * Through trips go between main roads at the map edge. Built from the unedited map, so Before and After share it.
+ */
+export function makeDemand(map: MapData, net: Network, flow: Flow, o: DemandOptions): Demand {
+  const rand = rng(o.seed), [s, w, n, e] = map.bbox, [x0, y0] = net.proj.to([w, s]), [x1, y1] = net.proj.to([e, n]);
+  const nodes = [...new Set([...flow.outOf.keys(), ...flow.into.keys()])];
+  const edge = (i: number) => { const [x, y] = net.xy[i]; return x < x0 + 60 || x > x1 - 60 || y < y0 + 60 || y > y1 - 60; };
+  // Only places joined to the main network, so every trip has a way to be made.
+  const main = core(flow), canEnter = reach(flow, main, true), canLeave = reach(flow, main), large = Math.min(x1 - x0, y1 - y0) > 12000;
+  const inside = nodes.filter((i) => !edge(i) && main.has(i) && flow.outOf.get(i)?.some((k) => flow.links[k].rank < 5 && !flow.links[k].uturn && flow.links[k].mask & 1));
+  const entries: Place[] = [], exits: Place[] = [];
+  for (const i of nodes) {
+    if (!edge(i)) continue;
+    const outs = flow.outOf.get(i) ?? [], ins = flow.into.get(i) ?? [], sum = (l: number[]) => l.filter((k) => flow.links[k].rank >= 3).reduce((t, k) => t + flow.capacity[k], 0);
+    if (new Set([...outs.map((k) => flow.links[k].to), ...ins.map((k) => flow.links[k].from)]).size > 1) continue; // only where the road leaves the map
+    if (sum(outs) && canEnter.has(i)) entries.push({ node: i, w: sum(outs) }); if (sum(ins) && canLeave.has(i)) exits.push({ node: i, w: sum(ins) });
+  }
+  // Attach each populated square to up to four street corners in or near it.
+  const G = 300, grid = new Map<string, number[]>(), cell = (v: number) => Math.floor(v / G);
+  for (const i of inside) { const k = `${cell(net.xy[i][0])},${cell(net.xy[i][1])}`; (grid.get(k) ?? grid.set(k, []).get(k)!).push(i); }
+  const homes: Place[] = [], work: Place[] = []; let people = 0;
+  for (const [lon, lat, pop, shops] of map.zones) {
+    const p = net.proj.to([lon, lat]), near: [number, number][] = [];
+    for (let r = 0; r <= 4 && near.length < 4; r++) for (let x = -r; x <= r; x++) for (let y = -r; y <= r; y++)
+      if (Math.max(Math.abs(x), Math.abs(y)) === r) for (const i of grid.get(`${cell(p[0]) + x},${cell(p[1]) + y}`) ?? []) near.push([dist(net.xy[i], p), i]);
+    near.sort((a, b) => a[0] - b[0]); const use = near.slice(0, large ? 1 : 4); if (!use.length) continue;
+    people += pop; for (const [, i] of use) { homes.push({ node: i, w: pop / use.length }); work.push({ node: i, w: (shops + pop * 0.01) / use.length }); }
+  }
+  // Small test maps have no population, so spread trips evenly over their corners.
+  if (!homes.length) for (const i of inside) { homes.push({ node: i, w: 1 }); work.push({ node: i, w: 1 }); people += 1000; }
+  const picker = (l: Place[]) => {
+    const cum: number[] = []; let t = 0; for (const p of l) cum.push((t += p.w));
+    return () => { const r = rand() * t; let a = 0, b = cum.length - 1; while (a < b) { const m = (a + b) >> 1; if (cum[m] < r) a = m + 1; else b = m; } return l[b]?.node ?? -1; };
+  };
+  const pick = (mix: number[]) => { let r = rand() * mix.reduce((a, b) => a + b, 0); for (let v = 0; v < mix.length; v++) if ((r -= mix[v]) <= 0) return v; return 0; };
+  const enter = picker(entries), leave = picker(exits), home = picker(homes), job = picker(work);
+  const gate = (entries.reduce((t, p) => t + p.w, 0) * 0.5 * o.busy) / space(MIX_THROUGH);   // vehicles an hour arriving at the edge
+  const local = people * TRIPS_PER_PERSON * o.busy;                                           // vehicles an hour starting inside
+  const width = Math.min(x1 - x0, y1 - y0), passing = exits.length ? Math.max(0.15, Math.min(0.6, 6000 / width)) : 0; // small maps see more passing traffic
+  const real = (gate + local) * o.hours, count = Math.min(o.maxTrips, Math.round(real)), pGate = gate / (gate + local), trips: Trip[] = [];
+  const outside = Math.min(0.6, 5000 / width) * (exits.length ? 1 : 0); // share of local trips that end beyond the map
+  for (let k = 0, guard = 0; k < count && guard < count * 40; guard++) {
+    let from: number, to: number, through = false;
+    if (rand() < pGate) {
+      from = enter(); through = rand() < passing; to = through ? leave() : job();
+      if (from < 0 || to < 0 || (through && dist(net.xy[from], net.xy[to]) < width * 0.25)) continue;
+    } else {
+      const out = rand() < 0.65; from = out ? home() : job(); // not everybody is heading to work
+      to = rand() < outside ? leave() : out ? job() : home();
+      if (from < 0 || to < 0 || rand() > Math.exp(-dist(net.xy[from], net.xy[to]) / TRIP_REACH_M)) continue;
+    }
+    if (from === to) continue;
+    const vehicle = pick(through ? MIX_THROUGH : MIX_LOCAL);
+    if (vehicle === 4 && dist(net.xy[from], net.xy[to]) > 3500) continue; // tricycles stay local
+    trips.push({ from, to, depart: rand() * o.hours * 3600, vehicle, through, u: rand() }); k++;
+  }
+  trips.sort((a, b) => a.depart - b.depart);
+  return { trips, weight: trips.length ? Math.max(1, real / trips.length) : 1 };
+}

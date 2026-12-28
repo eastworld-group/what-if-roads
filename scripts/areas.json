@@ -1,0 +1,6 @@
+[
+  { "id": "metro-manila", "name": "Metro Manila", "bbox": [14.345, 120.905, 14.785, 121.14], "detail": "major" },
+  { "id": "bgc-c5", "name": "BGC and C5", "bbox": [14.53, 121.035, 14.575, 121.08], "detail": "full" },
+  { "id": "makati-circuit", "name": "Circuit Makati and Pasig River", "bbox": [14.555, 121.0, 14.595, 121.04], "detail": "full" },
+  { "id": "nuvali", "name": "Nuvali, Santa Rosa", "bbox": [14.205, 121.02, 14.27, 121.1], "detail": "full" }
+]
