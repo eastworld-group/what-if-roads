@@ -1,6 +1,6 @@
 """Puts finished model files together in one picture, to see that the pieces join.
 
-blender --background --factory-startup --python art/together.py -- walkbridge      saves art/raw/together-walkbridge.png
+blender --background --factory-startup --python art/together.py -- walkbridge      saves art/raw/previews/together-walkbridge.png
 """
 import math
 import sys
@@ -57,17 +57,17 @@ def walkbridge():
     run = 10 * math.cos(tilt)
     for i in range(n):
         mid = Vector((35.4 + run * (i + 0.5), 0, 5.5 - drop * (i + 0.5)))
-        put('s_walkbridge_span', mid - Vector((math.sin(tilt), 0, math.cos(tilt))) * 0.5, math.pi, tilt)
+        put('s_walkbridge_span', mid - Vector((math.sin(tilt), 0, math.cos(tilt))) * 0.5, 0, -tilt)
         if i:
             top = 5.5 - drop * i - 0.5
             if top > 1:
                 put('s_walkbridge_pillar', (35.4 + run * i, 0, 0), size=(1, 1, top / 5))
-    put('s_walkbridge_ramp', (35.4 + run * n + 5, 0, 0), math.pi)
+    put('s_walkbridge_ramp_down', (35.4 + run * n + 5, 0, 0))
     ground(-60, 170, -60, 90, (0.62, 0.64, 0.62), -0.02)
     ground(16.5, 34.4, -60, 90, (0.33, 0.35, 0.37))
     put('bus', (21, -9, 0), math.pi / 2)
     put('jeepney', (29, 12, 0), -math.pi / 2)
-    return [((-14, -44, 21), (40, 0, 2), 30), ((44, -13, 9), (34, 0, 5), 40)]
+    return [((-14, -44, 21), (40, 0, 2), 30), ((44, -13, 9), (34, 0, 5), 40), ((112, -16, 7), (92, 0, 1), 35)]
 
 
 PAINT = paint()
@@ -95,6 +95,6 @@ for i, (place, look, lens) in enumerate(views):
     eye.rotation_euler = (Vector(look) - Vector(place)).to_track_quat('-Z', 'Y').to_euler()
     eye.data.lens = lens
     eye.data.clip_end = 1000
-    scene.render.filepath = str(ROOT / 'art/raw' / f'together-{which}{i or ""}.png')
+    scene.render.filepath = str(ROOT / 'art/raw/previews' / f'together-{which}{i or ""}.png')
     bpy.ops.render.render(write_still=True)
     print('TOGETHER', which, i)

@@ -4,6 +4,7 @@ Our own design. Metres, and the bridge runs along X. The deck is 4 m wide: a cyc
   s_walkbridge_span    10 m long, from x = -5 to 5. The top of the deck is 0.5 m above its underside. Copies join end to end.
   s_walkbridge_pillar  5 m high, stands at 0, 0. A span rests on its top. It can be stretched in height.
   s_walkbridge_ramp    a solid end, 10 m long, that climbs 0.83 m (1 in 12) from x = -5 to 5. Tilted spans carry on from there.
+  s_walkbridge_ramp_down  the other end: it comes down towards +X. Turning the first ramp round would put the cycle lane on the wrong side.
   s_walkbridge_stairs  climbs 5.5 m, from the ground at x = -5.4 to the deck at x = 5.4, for spans on unstretched pillars.
 """
 from mathutils import Vector
@@ -58,18 +59,30 @@ def s_walkbridge_pillar(k):
     across(k, [(-1.35, 4.86), (-1.1, 4.7), (1.1, 4.7), (1.35, 4.86), (1.35, 5.0), (-1.35, 5.0)], 'x', -0.35, 0.35, WALL)
 
 
-def s_walkbridge_ramp(k):
+def ramp(k, down):
     rise = 10 / 12
+    e = -5 if down else 5                                                    # the high end
+    top = lambda x: rise if x == e else 0
     for s in (1, -1):
         y = s * HALF
-        p = [(-5, y, 0), (5, y, 0), (5, y, rise)]
+        p = [(-5, y, 0), (5, y, 0), (e, y, rise)]
         k.quad(p if s < 0 else p[::-1], WALL)
-    k.quad([(5, -HALF, 0), (5, HALF, 0), (5, HALF, rise), (5, -HALF, rise)], PALE)
+    end = [(e, -HALF, 0), (e, HALF, 0), (e, HALF, rise), (e, -HALF, rise)]
+    k.quad(end[::-1] if down else end, PALE)
     for y0, y1, c in ((-HALF, -0.12, DECK), (-0.12, -0.04, WALL), (-0.04, HALF, LANE)):
-        k.quad([(-5, y0, 0), (5, y0, rise), (5, y1, rise), (-5, y1, 0)], c)
-    fence(k, (-5, 0), (5, rise), 5)
+        k.quad([(-5, y0, top(-5)), (5, y0, top(5)), (5, y1, top(5)), (-5, y1, top(-5))], c)
+    fence(k, (-5, top(-5)), (5, top(5)), 5)
     for y in (-1, 0, 1):                                                     # posts keep cars out
-        k.limb((-4.9, y, 0.0), (-4.9, y, 0.85), 0.06, 0.05, DARK, 8, 'end')
+        x = -0.98 * e
+        k.limb((x, y, 0.0), (x, y, 0.85), 0.06, 0.05, DARK, 8, 'end')
+
+
+def s_walkbridge_ramp(k):
+    ramp(k, False)
+
+
+def s_walkbridge_ramp_down(k):
+    ramp(k, True)
 
 
 def s_walkbridge_stairs(k):
@@ -111,4 +124,4 @@ def s_walkbridge_stairs(k):
         k.limb((mid[0], y, mid[1] + 1), (mid[0] + 1.2, y, mid[1] + 1), 0.04, 0.04, WALL, 4, '')
 
 
-ALL = [s_walkbridge_span, s_walkbridge_pillar, s_walkbridge_ramp, s_walkbridge_stairs]
+ALL = [s_walkbridge_span, s_walkbridge_pillar, s_walkbridge_ramp, s_walkbridge_ramp_down, s_walkbridge_stairs]
