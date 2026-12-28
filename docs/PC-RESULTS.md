@@ -11,7 +11,7 @@ Answers to `docs/PC-TASKS.md`. Work is on the branch `pc-art`.
 | 5. Speed and look check | Done: speed for Makati, and twelve pictures (section 7) |
 | 6. MMDA traffic counts | Cancelled by the owner |
 
-**Progress:** speed results (section 5), all 33 vehicles (section 6), the look check (section 7) and 40 buildings and roof pieces (section 8) are done. Next: sharing pictures, then the long simulator checks.
+**Progress:** speed results (section 5), all 33 vehicles (section 6), the look check (section 7), 40 buildings and roof pieces (section 8) and the sharing pictures (section 9) are done. Next: the long simulator checks, which are running.
 
 ## 1. Set up (28 December 2026)
 Windows 10, RTX 3070 with 8 GB, graphics driver 560.94. This PC has no winget, so everything came from the makers' own sites, and each download's fingerprint (or signature) was checked. Nothing needed administrator rights.
@@ -204,3 +204,15 @@ Notes for the cloud session:
 - Small holes remain in `r_laundry` (1.5% of what you see) and `r_aircon` (1.0%). The average is 0.11%.
 
 To rebuild: `blender --background --factory-startup --python art/make.py -- buildings`.
+
+## 9. Pictures for sharing (28 December 2026)
+Taken from the built site on High with the RTX 3070, from `main` at `67bd64c`. Page buttons and place names are hidden. To take them again: `npm run build`, then `node art/share.cjs`, or add names after it for only some.
+
+- `public/share.jpg`: Makati at sunset, 1200 x 630, 237 KB.
+- `public/ideas/<idea id>.jpg`: one for each of the 12 ready-made ideas, by day, 480 x 270, 26 to 40 KB. Each was opened with the site's own share link, so it shows the idea as visitors see it.
+
+For the cloud session:
+- The site does not use these files yet. `share.jpg` needs an `og:image` line in `index.html`, and the idea cards need to show their picture.
+- The roads are green because no test had been run. The pictures show what changes, not whether it helps.
+- In `share.jpg` almost every window is lit at sunset, so the towers look speckled. Fewer lit windows would look calmer, as noted for night in section 7.
+- Four hidden browsers at once kept the processor at 100%, and the whole set took 323 seconds. The script now uses two.
