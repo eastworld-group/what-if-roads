@@ -44,6 +44,36 @@ export function crossing(a: Pt, b: Pt, c: Pt, d: Pt): Pt | null {
 }
 export const bearing = (a: Pt, b: Pt) => Math.atan2(b[1] - a[1], b[0] - a[0]);
 export const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+/** A smooth line through the given points, as roads are built. Centripetal Catmull-Rom, a point about every `step` metres. */
+export function smooth(pts: Pt[], step = 15): Pt[] {
+  const p = pts.filter((q, i) => !i || dist(q, pts[i - 1]) > 0.5); if (p.length < 3) return p;
+  const ends: Pt[] = [[2 * p[0][0] - p[1][0], 2 * p[0][1] - p[1][1]], ...p, [2 * p[p.length - 1][0] - p[p.length - 2][0], 2 * p[p.length - 1][1] - p[p.length - 2][1]]], out: Pt[] = [p[0]];
+  for (let i = 1; i < ends.length - 2; i++) {
+    const [a, b, c, d] = ends.slice(i - 1, i + 3), t0 = 0, t1 = t0 + Math.sqrt(dist(a, b)), t2 = t1 + Math.sqrt(dist(b, c)), t3 = t2 + Math.sqrt(dist(c, d)), n = Math.max(1, Math.round(dist(b, c) / step));
+    const mix = (u: Pt, v: Pt, s: number, e: number, t: number): Pt => { const k = (t - s) / (e - s || 1); return [u[0] + (v[0] - u[0]) * k, u[1] + (v[1] - u[1]) * k]; };
+    for (let k = 1; k <= n; k++) {
+      if (k === n) { out.push(c); break; }
+      const t = t1 + ((t2 - t1) * k) / n, A = mix(a, b, t0, t1, t), B = mix(b, c, t1, t2, t), C = mix(c, d, t2, t3, t); out.push(mix(mix(A, B, t0, t2, t), mix(B, C, t1, t3, t), t1, t2, t));
+    }
+  }
+  return out;
+}
+/** Fewer points, keeping the shape within `tol` metres. */
+export function simplify(l: Pt[], tol: number): Pt[] {
+  if (l.length < 3) return l;
+  let far = 0, at = 0; const ends: Pt[] = [l[0], l[l.length - 1]];
+  for (let i = 1; i < l.length - 1; i++) { const d = project(ends, l[i]).away; if (d > far) { far = d; at = i; } }
+  return far < tol ? ends : [...simplify(l.slice(0, at + 1), tol).slice(0, -1), ...simplify(l.slice(at), tol)];
+}
+/** Tightest bend on a line, in metres of radius, measured over stretches long enough to ignore tiny wobbles. */
+export function tightest(l: Pt[], reach = 30): number {
+  const len = lineLength(l); let r = Infinity;
+  for (let s = reach; s < len - reach; s += 10) {
+    const [a, b, c] = [s - reach, s, s + reach].map((q) => cutLine(l, q)[2]), x = dist(a, b), y = dist(b, c), z = dist(a, c), area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+    if (area > 0.5) r = Math.min(r, (x * y * z) / (4 * area));
+  }
+  return r;
+}
 /** Small repeatable random numbers, so Before and After share the same luck. */
 export function rng(seed: number) {
   let s = seed >>> 0;

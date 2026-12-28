@@ -3,7 +3,7 @@ export interface ClassInfo { lanes: number; speed: number; rank: number; perLane
 const c = (lanes: number, speed: number, rank: number, perLane: number): ClassInfo => ({ lanes, speed, rank, perLane });
 /** Default lanes are totals for a two-way road. Used only where OpenStreetMap has no value. */
 const CLASSES: Record<string, ClassInfo> = {
-  motorway: c(6, 80, 7, 2000), trunk: c(6, 60, 6, 1800), primary: c(4, 50, 5, 1700), secondary: c(4, 40, 4, 1600),
+  motorway: c(6, 80, 7, 2000), trunk: c(8, 60, 6, 1800), primary: c(4, 50, 5, 1700), secondary: c(4, 40, 4, 1600),
   tertiary: c(2, 40, 3, 1500), unclassified: c(2, 30, 2, 1200), residential: c(2, 25, 1, 900),
   living_street: c(2, 15, 0, 600), service: c(2, 15, 0, 600),
 };
@@ -23,6 +23,10 @@ export const TOP_SPEED = [100, 50, 60, 60, 30, 80];
 export const MIX_THROUGH = [0.47, 0.03, 0.02, 0.06, 0, 0.42];
 export const MIX_LOCAL = [0.42, 0.04, 0.01, 0.02, 0.08, 0.43];
 export const TRIPS_PER_PERSON = 0.022; // vehicle trips started per resident in the busy hour
+/** How full roads entering the map are in the busy hour, by size. MMDA's counts put EDSA close to full, while small streets are not. */
+export const EDGE_USE = (rank: number) => (rank >= 6 ? 0.75 : rank >= 5 ? 0.45 : rank >= 4 ? 0.22 : 0.12);
+/** Usual lanes on one side of well-known wide avenues, used until the map has real lane counts. Rounded, and narrower in places. */
+export const WIDE: Record<string, number> = { EDSA: 5, 'Commonwealth Avenue': 7, 'Elliptical Road': 7, 'Quezon Avenue': 4, 'North Luzon Expressway': 4, 'South Luzon Expressway': 4, 'Roxas Boulevard': 4 };
 export const TRIP_REACH_M = 6000;      // how quickly distant places become less likely
 
 export const JAM_SPACE_M = 7;        // metres of lane per queued car

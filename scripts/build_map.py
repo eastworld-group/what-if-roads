@@ -84,6 +84,7 @@ def roads(segments, want):
             cls = {'unknown': 'unclassified'}.get(s['class'], s['class'])
             if 'is_link' in flags and s['class'] in MAJOR: cls += '_link'
             k = per_way[way]; per_way[way] += 1
+            if flags & {'is_under_construction', 'is_abandoned'}: continue  # nobody can drive there yet
             r = {'id': way * 1000 + k, 'way': way, 'name': (s['names'] or {}).get('primary'), 'class': cls, 'oneway': one, 'lanes': None,
                  'speed': round(speed) if speed else None, 'bridge': 'is_bridge' in flags, 'tunnel': 'is_tunnel' in flags,
                  'layer': (on('level_rules') or [{'value': 0}])[0]['value'], 'access': motor, 'foot': foot, 'bicycle': None, 'nodes': ids}
@@ -186,10 +187,12 @@ def build(area):
         for i, n in enumerate(r['nodes']):
             if n not in order: order[n] = len(new); new.append(nodes[n])
             r['nodes'][i] = order[n]
+    line = lambda x: [[round(a, 5), round(b, 5)] for a, b in coords(x['geometry'])] if struct.unpack_from('<I' if x['geometry'][0] else '>I', x['geometry'], 1)[0] % 1000 == 2 else []
     shape = lambda x: [[round(a, 5), round(b, 5)] for a, b in coords(x['geometry'])]
     data = {'version': 1, 'id': area['id'], 'name': area['name'], 'bbox': box, 'detail': area['detail'], 'source': f'OpenStreetMap via Overture Maps {RELEASE}',
             'attribution': '© OpenStreetMap contributors, Overture Maps Foundation', 'license': 'ODbL 1.0', 'osmTimestamp': RELEASE, 'nodes': new, 'signals': sorted(order[n] for n in signals if n in order),
             'roads': rs, 'restrictions': [{**b, 'via': order[b['via']]} for b in bans if b['from'] in kept and b['to'] in kept and b['via'] in order],
+            'rivers': [q for x in wat.result() if osm(x) and x['subtype'] in ('river', 'canal') and len(q := line(x)) > 1],
             'buildings': [flat(q) for x in (bld.result() if bld else []) if osm(x) and len(q := shape(x)) > 3],
             'water': [q for x in wat.result() if osm(x) and x['subtype'] != 'ocean' and len(q := shape(x)) > 3 and q[0] == q[-1]], 'zones': zones(box, cell, ppl.result(), biz.result())}
     path = os.path.join(HERE, '..', 'public', 'data', area['id'] + '.json'); text = json.dumps(data, ensure_ascii=False, separators=(',', ':'))

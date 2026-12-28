@@ -11,6 +11,8 @@ export interface MapData {
   buildings: Pt[][]; water: Pt[][];
   /** lon, lat, people, businesses for each square of the map */
   zones: [number, number, number, number][];
+  /** Centre lines of rivers and canals. */
+  rivers?: Pt[][];
 }
 /** Building outlines are stored as small steps; turn them back into points. */
 export function openMap(raw: any): MapData {
@@ -25,11 +27,20 @@ export const ALL_VEHICLES = (1 << VEHICLES.length) - 1;
 export interface DrawPt { p: Pt; on?: string }
 /** A section key ("wayId:index", or "n<edit id>" for a drawn road), or "road:<name>" for a whole named road. */
 export type Target = string;
+/** Bridges, tunnels, skyways and walking bridges join only at their two ends. A ramp may join a skyway partway along. */
+export const KINDS = ['road', 'bridge', 'tunnel', 'skyway', 'ramp', 'path'] as const;
+export type Kind = (typeof KINDS)[number];
 export type Edit =
-  | { id: number; type: 'add'; kind: 'road' | 'bridge' | 'path'; pts: DrawPt[]; lanes: number; speed: number; oneway?: boolean; mask?: number }
+  | { id: number; type: 'add'; kind: Kind; pts: DrawPt[]; lanes: number; speed: number; oneway?: boolean; mask?: number; curve?: boolean }
   | { id: number; type: 'oneway'; target: Target; dir: 1 | -1 }
   | { id: number; type: 'uturn'; at: DrawPt }
   | { id: number; type: 'close'; target: Target }
+  /** Clears the buildings inside a box: west, south, east, north. */
+  | { id: number; type: 'clear'; box: [number, number, number, number] }
+  | { id: number; type: 'block'; at: DrawPt }
+  | { id: number; type: 'light'; at: DrawPt; on: boolean }
+  | { id: number; type: 'ban'; from: Target; to: Target }
+  | { id: number; type: 'speed'; target: Target; speed: number }
   | { id: number; type: 'lanes'; target: Target; lanes: number }
   | { id: number; type: 'limit'; target: Target; mask: number };
 

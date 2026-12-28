@@ -1,9 +1,9 @@
-import { ALL_VEHICLES, type DrawPt, type Edit } from './sim/types';
+import { ALL_VEHICLES, KINDS, type DrawPt, type Edit } from './sim/types';
 export interface Idea { area: string; edits: Edit[]; map?: string | null }
 /** The whole idea lives in the link itself. Nothing is sent to a server. */
 export function encodeIdea(idea: Idea): string {
   const round = (d: DrawPt): DrawPt => ({ ...d, p: [+d.p[0].toFixed(6), +d.p[1].toFixed(6)] });
-  const edits = idea.edits.map((e) => (e.type === 'add' ? { ...e, pts: e.pts.map(round) } : e.type === 'uturn' ? { ...e, at: round(e.at) } : e));
+  const edits = idea.edits.map((e) => (e.type === 'add' ? { ...e, pts: e.pts.map(round) } : 'at' in e ? { ...e, at: round(e.at) } : e));
   const bytes = new TextEncoder().encode(JSON.stringify([1, idea.area, idea.map ?? null, edits]));
   return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -22,10 +22,15 @@ export function decodeIdea(code: string): Idea | null {
     const edits = list.map((e: any): Edit => {
       const id = int(e.id, 1, 1e6), dir = e.dir === -1 ? -1 : 1;
       switch (e.type) {
-        case 'add': if (!['road', 'bridge', 'path'].includes(e.kind) || e.pts.length < 2 || e.pts.length > 200) throw new Error('bad road');
-          return { id, type: 'add', kind: e.kind, pts: e.pts.map(pt), lanes: int(e.lanes, 1, 12), speed: int(e.speed, 5, 100), oneway: !!e.oneway, mask: int(e.mask ?? ALL_VEHICLES, 1, ALL_VEHICLES) };
+        case 'add': if (!KINDS.includes(e.kind) || e.pts.length < 2 || e.pts.length > 200) throw new Error('bad road');
+          return { id, type: 'add', kind: e.kind, pts: e.pts.map(pt), lanes: int(e.lanes, 1, 12), speed: int(e.speed, 5, 100), oneway: !!e.oneway, ...(e.curve ? { curve: true } : {}), ...(e.mask === undefined ? {} : { mask: int(e.mask, 1, ALL_VEHICLES) }) };
         case 'oneway': return { id, type: 'oneway', target: text(e.target), dir };
         case 'uturn': return { id, type: 'uturn', at: pt(e.at) };
+        case 'block': return { id, type: 'block', at: pt(e.at) };
+        case 'light': return { id, type: 'light', at: pt(e.at), on: !!e.on };
+        case 'ban': return { id, type: 'ban', from: text(e.from), to: text(e.to) };
+        case 'speed': return { id, type: 'speed', target: text(e.target), speed: int(e.speed, 5, 120) };
+        case 'clear': { const b = (e.box as unknown[]).map((v) => { if (typeof v !== 'number' || Math.abs(v) > 180) throw new Error('bad place'); return v; }); if (b.length !== 4) throw new Error('bad place'); return { id, type: 'clear', box: b as [number, number, number, number] }; }
         case 'close': return { id, type: 'close', target: text(e.target) };
         case 'lanes': return { id, type: 'lanes', target: text(e.target), lanes: int(e.lanes, 1, 12) };
         case 'limit': return { id, type: 'limit', target: text(e.target), mask: int(e.mask, 1, ALL_VEHICLES) };

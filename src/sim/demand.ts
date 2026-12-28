@@ -1,5 +1,5 @@
 import type { MapData, Trip } from './types';
-import { MIX_LOCAL, MIX_THROUGH, CAR_SPACE, TRIP_REACH_M, TRIPS_PER_PERSON } from './assumptions';
+import { MIX_LOCAL, MIX_THROUGH, CAR_SPACE, EDGE_USE, TRIP_REACH_M, TRIPS_PER_PERSON } from './assumptions';
 import { core, reach, type Flow } from './junctions';
 import type { Network } from './network';
 import { dist, rng } from './geo';
@@ -23,7 +23,7 @@ export function makeDemand(map: MapData, net: Network, flow: Flow, o: DemandOpti
   const entries: Place[] = [], exits: Place[] = [];
   for (const i of nodes) {
     if (!edge(i)) continue;
-    const outs = flow.outOf.get(i) ?? [], ins = flow.into.get(i) ?? [], sum = (l: number[]) => l.filter((k) => flow.links[k].rank >= 3).reduce((t, k) => t + flow.capacity[k], 0);
+    const outs = flow.outOf.get(i) ?? [], ins = flow.into.get(i) ?? [], sum = (l: number[]) => l.filter((k) => flow.links[k].rank >= 3).reduce((t, k) => t + flow.capacity[k] * EDGE_USE(flow.links[k].rank), 0);
     if (new Set([...outs.map((k) => flow.links[k].to), ...ins.map((k) => flow.links[k].from)]).size > 1) continue; // only where the road leaves the map
     if (sum(outs) && canEnter.has(i)) entries.push({ node: i, w: sum(outs) }); if (sum(ins) && canLeave.has(i)) exits.push({ node: i, w: sum(ins) });
   }
@@ -46,7 +46,7 @@ export function makeDemand(map: MapData, net: Network, flow: Flow, o: DemandOpti
   };
   const pick = (mix: number[]) => { let r = rand() * mix.reduce((a, b) => a + b, 0); for (let v = 0; v < mix.length; v++) if ((r -= mix[v]) <= 0) return v; return 0; };
   const enter = picker(entries), leave = picker(exits), home = picker(homes), job = picker(work);
-  const gate = (entries.reduce((t, p) => t + p.w, 0) * 0.5 * o.busy) / space(MIX_THROUGH);   // vehicles an hour arriving at the edge
+  const gate = (entries.reduce((t, p) => t + p.w, 0) * o.busy) / space(MIX_THROUGH);   // vehicles an hour arriving at the edge
   const local = people * TRIPS_PER_PERSON * o.busy;                                           // vehicles an hour starting inside
   const width = Math.min(x1 - x0, y1 - y0), passing = exits.length ? Math.max(0.15, Math.min(0.6, 6000 / width)) : 0; // small maps see more passing traffic
   const real = (gate + local) * o.hours, count = Math.min(o.maxTrips, Math.round(real)), pGate = gate / (gate + local), trips: Trip[] = [];

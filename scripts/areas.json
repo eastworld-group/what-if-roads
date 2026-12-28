@@ -1,6 +1,10 @@
 [
-  { "id": "metro-manila", "name": "Metro Manila", "bbox": [14.345, 120.905, 14.785, 121.14], "detail": "major" },
-  { "id": "bgc-c5", "name": "BGC and C5", "bbox": [14.53, 121.035, 14.575, 121.08], "detail": "full" },
-  { "id": "makati-circuit", "name": "Circuit Makati and Pasig River", "bbox": [14.555, 121.0, 14.595, 121.04], "detail": "full" },
-  { "id": "nuvali", "name": "Nuvali, Santa Rosa", "bbox": [14.205, 121.02, 14.27, 121.1], "detail": "full" }
+  {"id": "metro-manila", "name": "Metro Manila", "bbox": [14.345, 120.905, 14.785, 121.14], "detail": "major"},
+  {"id": "mckinley", "name": "McKinley Road, Ayala and BGC", "bbox": [14.533, 121.02, 14.564, 121.06], "detail": "full"},
+  {"id": "balintawak-circle", "name": "Balintawak and QC Circle", "bbox": [14.638, 120.988, 14.67, 121.06], "detail": "full"},
+  {"id": "ortigas-c5", "name": "Ortigas and C-5", "bbox": [14.572, 121.06, 14.608, 121.1], "detail": "full"},
+  {"id": "c5-north", "name": "C-5 North and NLEX Segment 8.2", "bbox": [14.647, 121.012, 14.702, 121.084], "detail": "full"},
+  {"id": "bgc-c5", "name": "BGC and C5", "bbox": [14.53, 121.035, 14.575, 121.08], "detail": "full"},
+  {"id": "makati-circuit", "name": "Circuit Makati and Pasig River", "bbox": [14.555, 121.0, 14.595, 121.04], "detail": "full"},
+  {"id": "nuvali", "name": "Nuvali, Santa Rosa", "bbox": [14.205, 121.02, 14.275, 121.105], "detail": "full"}
 ]

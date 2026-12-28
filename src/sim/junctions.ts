@@ -57,6 +57,8 @@ export function buildFlow(net: Network): Flow {
       }
     }
   }
+  // Very short links (inside junctions) must still hold the cars that their own flow needs, or they choke the road falsely.
+  for (let i = 0; i < L; i++) storage[i] = Math.max(storage[i], (capacity[i] / 3600) * (free[i] + delay[i] + 10));
   const bans = new Map<number, Network['restrictions']>();
   for (const r of net.restrictions) (bans.get(r.via) ?? bans.set(r.via, []).get(r.via)!).push(r);
   const next: number[][] = [], turn: number[][] = [];

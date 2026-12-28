@@ -52,6 +52,43 @@ describe('editing', () => {
   });
 });
 
+describe('bigger building tools', () => {
+  const rows = fakeMap([{ id: 1, pts: [[-900, 0], [900, 0]] }, { id: 2, pts: [[-900, 300], [900, 300]] }, { id: 3, pts: [[-900, -300], [900, -300]] }]);
+  const pts = (...l: [number, number, string?][]) => l.map(([x, y, on]) => ({ p: at(x, y), on }));
+  const tall = (kind: 'skyway' | 'tunnel'): Edit => ({ id: 1, type: 'add', kind, lanes: 4, speed: 80, pts: pts([0, 300, '2:0'], [0, -300, '3:0']) });
+  test('a skyway and a tunnel pass a road without joining it', () => {
+    for (const kind of ['skyway', 'tunnel'] as const) {
+      const { net } = flowOf(rows, [tall(kind)]);
+      expect(net.pieces.filter((p) => p.way === 1)).toHaveLength(1);
+      expect(net.pieces.find((p) => p.isNew)).toMatchObject({ tunnel: kind === 'tunnel', bridge: kind === 'skyway' });
+    }
+  });
+  test('a ramp joins a skyway partway along, one way only; a street cannot', () => {
+    const ramp: Edit = { id: 2, type: 'add', kind: 'ramp', lanes: 1, speed: 40, oneway: true, pts: pts([400, 0, '1:0'], [0, 60, 'n1']) };
+    const { net, flow } = flowOf(rows, [tall('skyway'), ramp]);
+    expect(net.pieces.filter((p) => p.key === 'n1')).toHaveLength(2);
+    expect(routes(flow, free(flow), 0, [2], 0, 0).size).toBe(1);  // up the ramp, then to the top road
+    expect(routes(flow, free(flow), 2, [0], 0, 0).size).toBe(0);  // not back down it
+    const street = flowOf(rows, [tall('skyway'), { ...ramp, kind: 'road', oneway: false }]);
+    expect(street.net.pieces.filter((p) => p.key === 'n1')).toHaveLength(1);
+    expect(street.net.warnings.join()).toContain('not joined');
+  });
+  test('blocking one spot stops cars there but leaves both sides usable', () => {
+    const { net, flow } = flowOf(rows, [{ id: 1, type: 'block', at: { p: at(100, 0), on: '1:0' } }]);
+    expect(net.pieces.filter((p) => p.closed)).toHaveLength(1);
+    expect(net.links.filter((l) => net.pieces[l.piece].way === 1)).toHaveLength(4);
+    expect(routes(flow, free(flow), 0, [1], 0, 0).size).toBe(0);
+  });
+  test('turn ban, speed, and adding or removing a traffic light', () => {
+    const banned = flowOf(cross, [{ id: 1, type: 'ban', from: '1:0', to: '2:1' }]).flow;
+    expect(routes(banned, free(banned), 0, [4], 0, 0).get(4)?.path.length ?? 9).toBeGreaterThan(2);
+    expect(buildNetwork(cross, [{ id: 1, type: 'speed', target: '1:0', speed: 20 }]).pieces.find((p) => p.key === '1:0')!.speed).toBe(20);
+    const lit = buildNetwork(cross, [{ id: 1, type: 'light', on: true, at: { p: at(5, 0), on: '1:1' } }]);
+    expect([...lit.signal]).toEqual([1]);
+    expect(buildNetwork({ ...cross, signals: [1] }, [{ id: 1, type: 'light', on: false, at: { p: at(5, 0) } }]).signal.size).toBe(0);
+  });
+});
+
 describe('queues', () => {
   test('a lone car takes the free travel time', () => {
     const { flow } = flowOf(cross), trips = cars(1, 0, 2, 1), r = routes(flow, free(flow), 0, [2], 0, 0).get(2)!;
@@ -90,5 +127,17 @@ describe('route choice', () => {
     const { net, flow } = flowOf(big), d = makeDemand(big, net, flow, { seed: 1, busy: 1, maxTrips: 1000, hours: 1 });
     expect(d.trips.some((t) => t.through)).toBe(true);
     expect(d.trips.some((t) => !t.through)).toBe(true);
+  });
+});
+
+describe('realistic building', () => {
+  const divided = fakeMap([{ id: 1, name: 'C5', oneway: 1, pts: [[-900, 0], [900, 0]] }, { id: 2, name: 'C5', oneway: 1, pts: [[900, 20], [-900, 20]] }, { id: 3, pts: [[-900, 800], [900, 800]] }]);
+  test('a new bridge joins both sides of a divided road', () => {
+    const { flow } = flowOf(divided, [{ id: 1, type: 'add', kind: 'bridge', lanes: 2, speed: 50, pts: [{ p: at(0, 800), on: '3:0' }, { p: at(0, 0), on: '1:0' }] }]);
+    expect(routes(flow, free(flow), 4, [1, 3], 0, 0).size).toBe(2);
+  });
+  test('curved roads keep their ends and joints', () => {
+    const { net } = flowOf(divided, [{ id: 1, type: 'add', kind: 'skyway', curve: true, lanes: 4, speed: 60, pts: [{ p: at(-400, 800), on: '3:0' }, { p: at(0, 500) }, { p: at(300, 0), on: '1:0' }] }]);
+    const n = net.pieces.filter((p) => p.key === 'n1'); expect(n).toHaveLength(1); expect(n[0].line.length).toBeGreaterThan(20);
   });
 });

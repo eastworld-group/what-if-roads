@@ -14,6 +14,10 @@ s3 = fs.S3FileSystem(anonymous=True, region='us-west-2', **opts)
 
 
 def fetch(theme, kind, box, cols=None):
+    t = fetch_table(theme, kind, box, cols)
+    return t.to_pylist() if t is not None else []
+
+def fetch_table(theme, kind, box, cols=None):
     s, w, n, e = box
     root = f'overturemaps-us-west-2/release/{RELEASE}/theme={theme}/type={kind}'
     files = [f.path for f in s3.get_file_info(fs.FileSelector(root)) if f.path.endswith('.parquet')]
@@ -31,6 +35,6 @@ def fetch(theme, kind, box, cols=None):
         b = lambda k: pc.struct_field(t['bbox'], k)
         return t.filter(pc.and_(pc.and_(pc.less_equal(b('xmin'), e), pc.greater_equal(b('xmax'), w)), pc.and_(pc.less_equal(b('ymin'), n), pc.greater_equal(b('ymax'), s))))
     t0 = time.time()
-    with ThreadPoolExecutor(24) as ex: parts = [t for t in ex.map(read, files) if t is not None and t.num_rows]
+    with ThreadPoolExecutor(12) as ex: parts = [t for t in ex.map(read, files) if t is not None and t.num_rows]
     print(f'  {theme}/{kind}: {sum(p.num_rows for p in parts)} rows in {time.time() - t0:.0f}s', flush=True)
-    return pa.concat_tables(parts, promote_options='default').to_pylist() if parts else []
+    return pa.concat_tables(parts, promote_options='default') if parts else None

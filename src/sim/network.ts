@@ -1,6 +1,6 @@
 import { ALL_VEHICLES, bit, type Edit, type MapData, type Pt, type Target } from './types';
-import { PATH_CLASSES, classInfo } from './assumptions';
-import { Projection, bearing, angleDiff, crossing, cutLine, dist, lineLength, project } from './geo';
+import { PATH_CLASSES, classInfo, WIDE } from './assumptions';
+import { Projection, bearing, angleDiff, crossing, cutLine, dist, lineLength, project, smooth } from './geo';
 
 /** A stretch of road between two junctions. Direction 1 follows the line, -1 is against it, 0 is two-way. */
 export interface Piece {
@@ -23,7 +23,7 @@ export function basePieces(map: MapData, proj: Projection): Piece[] {
     const noCars = isPath || r.access === 'no' || r.access === 'private';
     let mask = noCars ? 0 : ALL_VEHICLES;
     if (r.class.startsWith('motorway') || r.class.startsWith('trunk')) mask &= ~bit('tricycle');
-    const lanes = r.lanes ?? (r.oneway && !r.class.endsWith('_link') ? Math.ceil(info.lanes / 2) : info.lanes);
+    const main = r.oneway && !r.class.endsWith('_link'), lanes = r.lanes ?? (main ? ((info.rank >= 5 && r.name && WIDE[r.name]) || (info.rank === 5 ? 3 : Math.ceil(info.lanes / 2))) : info.lanes);
     for (let s = 0, i = 1; i < r.nodes.length; i++) {
       if (use[r.nodes[i]] < 2 && i < r.nodes.length - 1) continue;
       const ids = r.nodes.slice(s, i + 1), line = ids.map((n) => proj.to(map.nodes[n]));
@@ -116,6 +116,11 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
   const signal = new Set(map.signals), uturnNodes = new Set<number>();
   let pieces = basePieces(map, proj);
   const newNode = (p: Pt) => xy.push(p) - 1;
+  /** Which way traffic faces on a one-way road, near a point. */
+  const heading = (q: Piece, at: Pt) => {
+    const l = q.line, len = lineLength(l), k = Math.max(0, Math.min(len, project(l, at).along)), a = cutLine(l, Math.max(0, k - 5))[2], b = cutLine(l, Math.min(len, k + 5))[2];
+    return bearing(a, b) + (q.dir < 0 ? Math.PI : 0);
+  };
 
   const split = (p: Piece, along: number): number => {
     const len = lineLength(p.line);
@@ -131,31 +136,40 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
     for (const q of pieces) { if (!ok(q)) continue; const r = project(q.line, p); if (!best || r.away < best.away) best = { piece: q, ...r }; }
     return best;
   };
-  const snap = (d: { p: Pt; on?: string }): number | null => {
+  const snap = (d: { p: Pt; on?: string }, ground = false): number | null => {
     const hit = d.on ? nearest(proj.to(d.p), (q) => q.key === d.on) : null;
-    return hit && hit.away < 30 ? split(hit.piece, hit.along) : null;
+    if (!hit || hit.away > 30) return null;
+    // Something at street level cannot join the middle of a bridge or tunnel, only its ends.
+    const q = hit.piece, len = lineLength(q.line);
+    if (ground && (q.bridge || q.tunnel) && hit.along > 12 && hit.along < len - 12) return null;
+    return split(q, hit.along);
   };
 
   for (const e of edits) {
     if (e.type !== 'add' || e.pts.length < 2) continue;
-    const last = e.pts.length - 1, path = e.kind === 'path', elevated = e.kind !== 'road';
+    const last = e.pts.length - 1, path = e.kind === 'path', elevated = e.kind !== 'road', ramp = e.kind === 'ramp', tunnel = e.kind === 'tunnel';
+    const cls = path ? 'path' : ramp ? 'trunk_link' : e.kind === 'skyway' ? 'motorway' : 'secondary', mask = path ? 0 : e.mask ?? (e.kind === 'skyway' ? ALL_VEHICLES & ~bit('tricycle') : ALL_VEHICLES);
     // Bridges join only at their two ends. Points in between only shape the line.
-    const stops: { p: Pt; node: number | null }[] = e.pts.map((d, i) => {
-      const node = !elevated || i === 0 || i === last ? snap(d) : null;
+    let stops: { p: Pt; node: number | null }[] = e.pts.map((d, i) => {
+      const node = !elevated || i === 0 || i === last ? snap(d, e.kind === 'road' || path) : null;
       return { p: node === null ? proj.to(d.p) : xy[node], node };
     });
-    if (stops[0].node === null && stops[last].node === null) warnings.push('A new road is not joined to any road, so nobody can use it.');
-    else if (stops[0].node === null || stops[last].node === null) warnings.push('One end of a new road is not joined to a road.');
+    if (e.curve && stops.length > 2) {
+      const joined = new Map(stops.map((s) => [s.p, s.node])); stops = smooth(stops.map((s) => s.p)).map((p) => ({ p, node: joined.get(p) ?? null }));
+    }
+    const tail = stops.length - 1;
+    if (stops[0].node === null && stops[tail].node === null) warnings.push('A new road is not joined to any road, so nobody can use it.');
+    else if (stops[0].node === null || stops[tail].node === null) warnings.push('One end of a new road is not joined to a road.');
     let line: Pt[] = [stops[0].p], from = stops[0].node ?? newNode(stops[0].p);
     const add = (to: number) => {
       if (from !== to && lineLength(line) > 0.5) pieces.push({
-        key: `n${e.id}`, way: -e.id, a: from, b: to, line, name: null, cls: path ? 'path' : 'secondary', dir: e.oneway ? 1 : 0,
-        lanes: path ? 1 : e.lanes, speed: e.speed, mask: path ? 0 : e.mask ?? ALL_VEHICLES, walk: true, bridge: elevated, tunnel: false,
-        layer: elevated ? 1 : 0, signals: [], isNew: true, uturn: false, closed: false,
+        key: `n${e.id}`, way: -e.id, a: from, b: to, line, name: null, cls, dir: e.oneway ? 1 : 0,
+        lanes: path ? 1 : e.lanes, speed: e.speed, mask, walk: !ramp && !tunnel && e.kind !== 'skyway', bridge: elevated && !tunnel, tunnel,
+        layer: tunnel ? -1 : e.kind === 'skyway' ? 2 : elevated ? 1 : 0, signals: [], isNew: true, uturn: false, closed: false,
       });
       from = to; line = [xy[to]];
     };
-    for (let i = 1; i <= last; i++) {
+    for (let i = 1; i <= tail; i++) {
       const a = stops[i - 1].p, b = stops[i].p;
       if (!elevated) {
         // A ground-level road makes a junction with each ground-level road it crosses.
@@ -172,18 +186,32 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
         }
       }
       line.push(b);
-      if (i === last || stops[i].node !== null) add(stops[i].node ?? newNode(b));
+      if (i === tail || stops[i].node !== null) add(stops[i].node ?? newNode(b));
+    }
+  }
+
+  // On a divided road the tapped point is on one side only. Join the other side too, or half the traffic could never use the new road.
+  for (const e of edits) {
+    if (e.type !== 'add' || e.kind === 'path' || e.kind === 'ramp') continue;
+    for (const d of [e.pts[0], e.pts[e.pts.length - 1]]) {
+      const at = proj.to(d.p), here = d.on ? nearest(at, (q) => q.key === d.on) : null;
+      if (!here || here.away > 30 || !here.piece.dir) continue;
+      const p = here.piece, other = nearest(at, (q) => q !== p && !q.isNew && q.mask > 0 && q.dir !== 0 && q.name === p.name && q.layer === p.layer && Math.abs(angleDiff(heading(p, at), heading(q, at))) > 2.4);
+      if (!other || other.away > 60 || other.away < 1) continue;
+      const n1 = split(p, here.along), n2 = split(other.piece, other.along); if (n1 === n2) continue;
+      pieces.push({ ...p, key: `j${e.id}`, way: -e.id - 0.5, a: n1, b: n2, line: [xy[n1], xy[n2]], dir: 0, lanes: Math.max(2, e.lanes), speed: 30, cls: 'secondary_link', mask: p.mask | other.piece.mask, walk: false, signals: [], isNew: true, uturn: false, closed: false });
     }
   }
 
   const select = (t: Target) => pieces.filter((p) => (t.startsWith('road:') ? p.name === t.slice(5) && p.mask > 0 : p.key === t));
   for (const e of edits) {
-    if (e.type === 'add' || e.type === 'uturn') continue;
+    if (e.type === 'add' || e.type === 'uturn' || e.type === 'block' || e.type === 'light' || e.type === 'ban' || e.type === 'clear') continue;
     const hit = select(e.target);
     if (!hit.length) { warnings.push('One change points to a road that is no longer on this map, so it was skipped.'); continue; }
     if (e.type === 'close') for (const p of hit) p.closed = true;
     else if (e.type === 'lanes') for (const p of hit) p.lanes = Math.max(1, e.lanes);
     else if (e.type === 'limit') for (const p of hit) p.mask = e.mask;
+    else if (e.type === 'speed') for (const p of hit) p.speed = Math.max(5, e.speed);
     else if (e.target.startsWith('road:')) {
       const { value } = alongRoad(hit);
       for (const p of hit) { const [a, b] = value.get(p)!; p.dir = (b >= a ? 1 : -1) * e.dir; }
@@ -196,14 +224,39 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
     if (!hit || hit.away > 30) { warnings.push('A U-turn slot is not on an open road, so it was skipped.'); continue; }
     const p = hit.piece;
     if (p.dir === 0) { uturnNodes.add(split(p, hit.along)); continue; }
-    const way = (q: Piece) => { const l = q.line, k = project(l, at).along, len = lineLength(l);
-      const a = cutLine(l, Math.max(0, Math.min(k, len) - 5))[2], b = cutLine(l, Math.min(len, k + 5))[2]; return bearing(a, b) + (q.dir < 0 ? Math.PI : 0); };
-    const here = way(p);
-    const other = nearest(at, (q) => q !== p && !q.closed && q.mask > 0 && q.dir !== 0 && q.name === p.name && Math.abs(angleDiff(here, way(q))) > 2.4);
+    const here = heading(p, at);
+    const other = nearest(at, (q) => q !== p && !q.closed && q.mask > 0 && q.dir !== 0 && q.name === p.name && Math.abs(angleDiff(here, heading(q, at))) > 2.4);
     if (!other || other.away > 60) { warnings.push('A U-turn slot has no opposite lanes beside it, so it does nothing. This happens when the whole road is one-way.'); continue; }
     const n1 = split(p, hit.along), n2 = split(other.piece, other.along);
     pieces.push({ ...p, key: `u${e.id}`, way: -e.id, a: n1, b: n2, line: [xy[n1], xy[n2]], dir: 0, lanes: 2, speed: 15, cls: 'service',
       mask: p.mask | other.piece.mask, walk: false, signals: [], isNew: true, uturn: true, closed: false });
+  }
+
+  const bans: MapData['restrictions'] = [];
+  for (const e of edits) {
+    if (e.type === 'block') {
+      const hit = nearest(proj.to(e.at.p), (q) => q.key === e.at.on);
+      if (!hit || hit.away > 30) { warnings.push('A road block is not on a road, so it was skipped.'); continue; }
+      const len = lineLength(hit.piece.line), at = Math.max(4, Math.min(len - 4, hit.along));
+      if (len < 10) { hit.piece.closed = true; continue; }
+      const a = split(hit.piece, at - 4), mid = nearest(cutLine(hit.piece.line, lineLength(hit.piece.line))[2], (q) => q.key === e.at.on && q.a === a)?.piece ?? hit.piece;
+      const width = Math.min(8, lineLength(mid.line)); split(mid, width); mid.closed = true;
+    } else if (e.type === 'light') {
+      const at = proj.to(e.at.p);
+      if (!e.on) {
+        let n = 0; for (const s of [...signal]) if (dist(xy[s], at) < 45) { signal.delete(s); n++; }
+        for (const p of pieces) if (p.signals.length) { const keep = p.signals.filter((s) => dist(cutLine(p.line, s)[2], at) >= 45); n += p.signals.length - keep.length; p.signals = keep; }
+        if (!n) warnings.push('There is no traffic light mapped at that spot, so nothing was removed.');
+        continue;
+      }
+      const hit = nearest(at, (q) => q.key === e.at.on);
+      if (!hit || hit.away > 30) { warnings.push('A traffic light is not on a road, so it was skipped.'); continue; }
+      const len = lineLength(hit.piece.line); signal.add(hit.along < 25 && hit.along <= len / 2 ? hit.piece.a : hit.along > len - 25 ? hit.piece.b : split(hit.piece, hit.along));
+    } else if (e.type === 'ban') {
+      const a = pieces.filter((p) => p.key === e.from), b = pieces.filter((p) => p.key === e.to); let n = 0;
+      for (const p of a) for (const q of b) for (const via of [p.a, p.b]) if (p !== q && (via === q.a || via === q.b)) { bans.push({ from: p.way, via, to: q.way, rule: 'no_turn' }); n++; }
+      if (!n) warnings.push('Those two roads do not meet, so the turn ban does nothing.');
+    }
   }
 
   pieces = pieces.filter((p) => p.a !== p.b || lineLength(p.line) > 1);
@@ -215,5 +268,5 @@ export function buildNetwork(map: MapData, edits: Edit[] = []): Network {
     if (p.dir >= 0) links.push({ ...base, from: p.a, to: p.b, back: false, lanes });
     if (p.dir <= 0) links.push({ ...base, from: p.b, to: p.a, back: true, lanes });
   });
-  return { proj, xy, signal, uturnNodes, pieces, links, restrictions: map.restrictions, warnings };
+  return { proj, xy, signal, uturnNodes, pieces, links, restrictions: [...map.restrictions, ...bans], warnings };
 }
