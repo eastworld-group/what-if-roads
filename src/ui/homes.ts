@@ -1,7 +1,7 @@
 import type { Pt } from '../sim/types';
 
 /** A building in the simple look: a tidy house box, or a big building that keeps its real outline. */
-export interface Home { id: number; small: boolean; ring: Pt[]; x: number; y: number; turn: number; long: number; wide: number }
+export interface Home { id: number; small: boolean; ring: Pt[]; x: number; y: number; turn: number; long: number; wide: number; /** Mapped height in metres, when there is one. */ high?: number }
 const SMALL = 260, APART = 11.5; // square metres; metres between houses
 
 /** The tightest upright-or-turned box around a shape. */
