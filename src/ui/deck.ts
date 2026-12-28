@@ -22,7 +22,7 @@ type V = [number, number, number];
 /** Sun, sky and ground colours for each time of day. `glow` is how strongly lamps and windows shine. */
 const SKY: Record<Hour, { sun: string; power: number; from: V; sky: string; ground: string; fill: number; shade: number; glow: number }> = {
   day: { sun: '#fff1d6', power: 2.5, from: [-0.6, -0.5, 1], sky: '#e6f1ff', ground: '#c9c0ae', fill: 1.75, shade: 0.3, glow: 0 },
-  sunset: { sun: '#ffb36b', power: 2.9, from: [-1, -0.25, 0.5], sky: '#cdc6e0', ground: '#bfa08c', fill: 1.45, shade: 0.4, glow: 0.45 },
+  sunset: { sun: '#ffc48a', power: 2.7, from: [-1, -0.25, 0.5], sky: '#e2daf0', ground: '#d6b8a4', fill: 1.95, shade: 0.4, glow: 0.45 },
   night: { sun: '#9db4ff', power: 0.7, from: [0.5, -0.45, 1], sky: '#56689f', ground: '#33385a', fill: 0.8, shade: 0.28, glow: 1 },
 };
 /** Shared by every material, so one change turns on all lamps and windows. */
