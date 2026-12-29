@@ -9,8 +9,11 @@ import { runQueues, type QueueResult } from './queue';
 type Paths = (number[] | null)[];
 /** What drivers know when a run starts: their usual route and the usual travel times. */
 export interface Habit { paths: Paths; times: Times }
-export interface Assignment extends QueueResult { paths: Paths; rounds: number; settled: boolean; gap: number; habit: Habit }
-export interface AssignOptions { rounds?: number; exact?: boolean; target?: number; start?: Habit; record?: Set<number>; onRound?: (k: number, gap: number) => void; /** Keep every round's result, so it can be shown while drivers are still adapting. */ live?: boolean }
+export interface Assignment extends QueueResult { /** Each trip's time, averaged over the last few rounds, because one day is partly luck. */ usual: Float64Array; paths: Paths; rounds: number; settled: boolean; gap: number; habit: Habit }
+export interface AssignOptions { rounds?: number; /** Never stop before this many rounds, however calm it looks. */ least?: number; exact?: boolean; target?: number; start?: Habit; record?: Set<number>; onRound?: (k: number, gap: number) => void; /** Keep every round's result, so it can be shown while drivers are still adapting. */ live?: boolean }
+export const DAYS_AVERAGED = 4;
+export const average = (l: Float64Array[]) => l[0].map((_, i) => l.reduce((s, q) => s + q[i], 0) / l.length);
+const LOOK = 0.4; // share of drivers who look for a better route each day
 const SLICE = 1800; // drivers leaving the same place in the same half hour look at the same travel times
 
 /**
@@ -54,26 +57,30 @@ export function* rounds(f: Flow, trips: Trip[], weight: number, bins: number, se
     for (let g = 0; g < 4; g++) { quickest(trips.flatMap((_, i) => (Math.floor(((order[i] * 97) % 1) * 8) === g && paths[i] ? [i] : [])), true, (i, r) => { if (r) { add(i, -1); paths[i] = r.path; add(i, 1); } }); slow(1); }
   }
   let out = runQueues(f, trips, paths, weight, bins), gap = 1, calm = 0, k = 1;
-  const late = opt.start ? 2 : 0; // from a settled start, drivers change their minds more slowly
+  const means: number[] = [], recent: Float64Array[] = [], mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
   for (; k <= most; k++) {
     // Drivers remember earlier days, so one bad day does not swing everybody at once.
-    const learn = k === 1 && !opt.start ? 0.6 : Math.max(0.2, 1 / (k + 1 + late));
+    // After a change, the first days teach them the most, or old queues would stay in their minds long after they are gone.
+    const learn = opt.start ? (k < 5 ? 0.6 : 0.25) : k === 1 ? 0.6 : Math.max(0.2, 1 / (k + 1));
     for (let i = 0; i < times.t.length; i++) times.t[i] += (out.times.t[i] - times.t[i]) * learn;
-    const share = Math.max(0.05, 0.5 / (k + late)), some = trips.flatMap((_, i) => (rand() < share && paths[i] ? [i] : []));
+    // Every day some drivers look for something better. The more time it would save, the likelier they switch, so big mistakes go first and small ones do not make everybody swing.
+    const some = trips.flatMap((_, i) => (rand() < (opt.start ? 0.25 : LOOK) && paths[i] ? [i] : []));
     let now = 0, best = 0;
     quickest(some, false, (i, r) => {
       if (!r) return;
       const c = costOf(i); now += c; best += Math.min(c, r.cost);
-      if (r.cost < c * 0.98) paths[i] = r.path;
+      if (r.cost < c * 0.98 && rand() < Math.min(1, 0.1 + 4 * (1 - r.cost / c))) paths[i] = r.path;
     });
     gap = now ? (now - best) / now : 0;
     out = runQueues(f, trips, paths, weight, bins, opt.live ? opt.record : undefined);
     opt.onRound?.(k, gap); yield { k, gap, paths, out };
-    calm = gap < target ? calm + 1 : 0;
-    if (calm >= 2 && !opt.exact) break;
+    calm = gap < target ? calm + 1 : 0; recent.push(out.tripTime); if (recent.length > DAYS_AVERAGED) recent.shift(); let t = 0, n = 0; for (const x of out.tripTime) if (x === x) { t += x; n++; } means.push(n ? t / n : 0);
+    // From a settled start it is also not over while the average trip is still getting longer or shorter.
+    const now4 = mean(means.slice(-DAYS_AVERAGED)), still = !opt.start || (means.length >= DAYS_AVERAGED * 2 && Math.abs(now4 / (mean(means.slice(-2 * DAYS_AVERAGED, -DAYS_AVERAGED)) || 1) - 1) < 0.015);
+    if (calm >= 2 && still && k >= (opt.least ?? 0) && !opt.exact) break;
   }
   if (opt.record && !opt.live) out = runQueues(f, trips, paths, weight, bins, opt.record);
-  return { ...out, paths, rounds: Math.min(k, most), settled: opt.exact ? gap < target : calm >= 2, gap, habit: { paths, times } };
+  return { ...out, usual: average(recent.length ? recent : [out.tripTime]), paths, rounds: Math.min(k, most), settled: opt.exact ? gap < target : calm >= 2, gap, habit: { paths, times } };
 }
 
 /** Carries usual routes over to a changed network. A route that uses a changed road is dropped, so that driver looks again. */

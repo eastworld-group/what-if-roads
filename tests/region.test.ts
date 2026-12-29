@@ -20,6 +20,9 @@ describe('a map of every street around any spot', () => {
     const big = map.roads.filter((r) => ['trunk', 'primary', 'secondary'].includes(r.class)), known = big.filter((r) => r.lanes); expect(known.length / big.length).toBeGreaterThan(0.8); expect(known.every((r) => Number.isInteger(r.lanes) && r.lanes! > 0 && r.lanes! <= 16)).toBe(true);
     const p = buildNetwork(map).pieces; expect(p.find((q) => q.way === known[0].id)!.guess).toBe(false); const none = map.roads.find((r) => r.class === 'residential' && !r.lanes)!; expect(p.find((q) => q.way === none.id)!.guess).toBe(true);
   });
+  test('the Skyway near Circuit does not stop where it leaves the map for a moment', () => {
+    const net = buildNetwork(open('near:121.0225,14.576')), sky = net.pieces.filter((p) => p.name === 'Skyway' && p.dir), starts = new Set(sky.map((p) => p.a)); expect(sky.length).toBeGreaterThan(20); expect(sky.filter((p) => !starts.has(p.b))).toHaveLength(2);
+  });
   test('squares give the same map in any order', () => { const back = open(id, true); expect(back.roads.map((r) => r.id)).toEqual(map.roads.map((r) => r.id)); });
   test('spots stay inside Metro Manila, and links to them are checked', () => {
     expect(spotBox(spotAt([100, 5]))).not.toBeNull(); for (const bad of ['near:121.03,20.1', 'near:0,0', 'near:abc', 'near:121.0355,14.6019/../x', 'makati']) expect(spotBox(bad)).toBeNull();

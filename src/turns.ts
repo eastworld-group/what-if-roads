@@ -26,6 +26,14 @@ export function turnsOff(net: Network, from: Piece[], side: 'left' | 'right', ok
   return [...list.values()];
 }
 
+/** Where a U-turn from this place on a road would come out: the other side of the same divided road, or the same spot on a two-way road. Null when there is nothing to turn into. */
+export function across(net: Network, p: Piece, at: Pt): Pt | null {
+  if (!usable(p)) return null; const here = project(p.line, at); if (!p.dir) return here.at;
+  const way = (q: Piece, to: Pt) => { const k = project(q.line, to).along, len = lineLength(q.line); return bearing(cutLine(q.line, Math.max(0, k - 5))[2], cutLine(q.line, Math.min(len, k + 5))[2]) + (q.dir < 0 ? Math.PI : 0); }, mine = way(p, here.at);
+  let best: Pt | null = null, far = 60; for (const q of net.pieces) if (q !== p && usable(q) && q.dir && q.name === p.name) { const r = project(q.line, here.at); if (r.away < far && Math.abs(angleDiff(mine, way(q, here.at))) > 2.4) { far = r.away; best = r.at; } }
+  return best;
+}
+
 /** Openings mapped in the middle of divided roads where drivers turn back: a short one-way link from one side to the other side of the same road. */
 export function openings(net: Network): { piece: Piece; road: string }[] {
   const at = corners(net), found: { piece: Piece; road: string }[] = [];

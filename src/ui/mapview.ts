@@ -451,7 +451,7 @@ export class MapView {
 
   private layers() {
     const m = this.map, src = (id: string) => m.addSource(id, { type: 'geojson', data: collect([]) }), z = (a: number, b: number, c: number): any => ['interpolate', ['exponential', 1.4], ['zoom'], 11, a, 15, b, 18, c];
-    ['routes', 'near', 'changes', 'traffic', 'edits', 'picked', 'sketch', 'alerts', 'doomed', 'cleared', 'blocks', 'island'].forEach(src);
+    ['routes', 'near', 'changes', 'traffic', 'edits', 'picked', 'magnet', 'sketch', 'alerts', 'doomed', 'cleared', 'blocks', 'island'].forEach(src);
     m.addLayer({ id: 'blocks', type: 'fill', source: 'blocks', minzoom: 14, paint: { 'fill-color': '#ddd4c9', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0.45, 15.2, 1] } }, 'tunnel-case');
     m.addLayer({ id: 'cleared', type: 'fill', source: 'cleared', paint: { 'fill-color': '#e9e2d3', 'fill-outline-color': '#e9e2d3' } }, 'tunnel-case');
     m.addLayer({ id: 'cleared-edge', type: 'line', source: 'cleared', minzoom: 14.5, paint: { 'line-color': '#b9a98c', 'line-width': 1, 'line-dasharray': [2, 2] } }, 'tunnel-case');
@@ -503,6 +503,8 @@ export class MapView {
     line('picked', 'picked', null, { 'line-color': BLUE, 'line-opacity': 0.5, 'line-width': z(7, 14, 26) });
     m.addLayer({ id: 'arrows', type: 'symbol', source: 'edits', minzoom: 12.5, filter: ['all', ['has', 'dir'], ['!=', ['get', 'part'], 'end'], ['!=', ['get', 'part'], 'mid']], layout: { 'symbol-placement': 'line', 'symbol-spacing': 60, 'text-field': '→', 'text-font': ['Noto Sans Medium'], 'text-size': 18, 'text-keep-upright': false, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#fff', 'text-halo-color': BLUE, 'text-halo-width': 1.5 } });
     m.addLayer({ id: 'blocks-3d', type: 'fill-extrusion', source: 'blocks', minzoom: 14.6, filter: ['!', ['get', 'small']], layout: { visibility: 'none' }, paint: { 'fill-extrusion-color': '#ece6de', 'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14.6, 0, 15.2, 9], 'fill-extrusion-vertical-gradient': false } }, FIRST_LABEL);
+    line('magnet-road', 'magnet', ['==', ['get', 'road'], true], { 'line-color': BLUE, 'line-opacity': 0.38, 'line-width': z(7, 14, 26) }); line('magnet-way', 'magnet', ['==', ['get', 'road'], false], { 'line-color': BLUE, 'line-width': 5, 'line-dasharray': [1, 0.6] }, { 'line-cap': 'butt' });
+    m.addLayer({ id: 'magnet-ring', type: 'circle', source: 'magnet', filter: ['==', ['get', 'small'], false], paint: { 'circle-radius': 17, 'circle-color': BLUE, 'circle-opacity': 0.22, 'circle-stroke-color': BLUE, 'circle-stroke-width': 2.5 } }); m.addLayer({ id: 'magnet-dot', type: 'circle', source: 'magnet', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 6, 'circle-color': '#fff', 'circle-stroke-color': BLUE, 'circle-stroke-width': 3.5 } });
     m.addLayer({ id: 'sketch-dots', type: 'circle', source: 'sketch', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['case', ['get', 'end'], 8, 4.5], 'circle-color': ['case', ['all', ['get', 'end'], ['!', ['get', 'on']]], '#ffd9a8', '#fff'], 'circle-stroke-color': BLUE, 'circle-stroke-width': ['case', ['get', 'end'], 3.5, 2.5] } });
     m.addLayer({ id: 'alerts', type: 'circle', source: 'alerts', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 16, 7], 'circle-color': '#b3261e', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
   }
@@ -563,7 +565,13 @@ export class MapView {
     if (!pts.length) return; const b = new gl.LngLatBounds(); pts.forEach((p) => b.extend(this.net.proj.from(p))); this.map.fitBounds(b, { padding: { top: 40, left: 40, right: 40, bottom }, maxZoom: close, pitch: this.solid && !this.top ? TILT : 0, duration: 900 });
   }
   /** Closest road to a tap, within a finger's width. */
-  hit(at: Pt, ok: (p: Piece) => boolean) { return this.aloft(at, ok) ?? this.level(at, ok); }
+  hit(at: Pt, ok: (p: Piece) => boolean, reach = 22) { return this.aloft(at, ok) ?? this.level(at, ok, reach); }
+  /** Shows where a new road will click into place: a ring on the spot, and the road it joins lit up. `to` draws the way across for a U-turn. */
+  magnet(at: Pt | null, piece?: Piece, to?: Pt | null) {
+    const p = this.net.proj.from, key = at ? `${at}${to}` : ''; if (key === this.held) return; this.held = key; if (!at) { this.put('magnet', []); return; }
+    this.put('magnet', [...(piece ? [{ type: 'Feature' as const, properties: { road: true }, geometry: { type: 'LineString' as const, coordinates: piece.line.map(p) } }] : []), ...(to && Math.hypot(to[0] - at[0], to[1] - at[1]) > 1 ? [{ type: 'Feature' as const, properties: { road: false }, geometry: { type: 'LineString' as const, coordinates: [p(at), p(to)] } }, { type: 'Feature' as const, properties: { small: true }, geometry: { type: 'Point' as const, coordinates: p(to) } }] : []), { type: 'Feature' as const, properties: { small: false }, geometry: { type: 'Point' as const, coordinates: p(at) } }]);
+  }
+  private held = '';
   /** Raised roads are drawn above the ground, so in 3D they are found by where they appear on the screen. `at` is the ground point under the pointer. */
   private aloft(at: Pt, ok: (p: Piece) => boolean): { piece: Piece; at: Pt; score: number } | null {
     const lean = (this.map.getPitch() * Math.PI) / 180; if (!this.solid || lean < 0.1 || this.map.getZoom() < 14.6) return null;
@@ -578,12 +586,12 @@ export class MapView {
     }
     return best;
   }
-  private level(at: Pt, ok: (p: Piece) => boolean) {
-    const reach = 22 / this.metre; let best: { piece: Piece; at: Pt; score: number } | null = null;
+  private level(at: Pt, ok: (p: Piece) => boolean, pixels: number) {
+    const reach = pixels / this.metre, big = Math.min(reach, 22 / this.metre); let best: { piece: Piece; at: Pt; score: number } | null = null;
     for (const { p, box } of this.boxes) {
       if (at[0] < box[0] - reach || at[0] > box[2] + reach || at[1] < box[1] - reach || at[1] > box[3] + reach || !ok(p)) continue;
       const r = project(p.line, at); if (r.away > reach) continue;
-      const score = r.away - classInfo(p.cls).rank * reach * 0.06 - (p.isNew ? reach * 0.3 : 0); if (!best || score < best.score) best = { piece: p, at: r.at, score };
+      const score = r.away - classInfo(p.cls).rank * big * 0.06 - (p.isNew ? big * 0.3 : 0); if (!best || score < best.score) best = { piece: p, at: r.at, score };
     }
     return best;
   }
@@ -611,7 +619,7 @@ export class MapView {
     const out: Feature[] = [];
     // Free-flowing side streets stay plain, so the map stays calm.
     const least = this.map.getZoom() < 13 ? 4 : this.map.getZoom() < 15 ? 3 : 2;
-    for (let i = 0; i < L; i++) { const level = sc.level[bin * L + i] || (sc.cars[i] ? 1 : 0); if (!level) continue; const l = sc.links[i], p = this.sceneNet!.pieces[l.piece]; if (p.far) continue; if (level === 1 && classInfo(p.cls).rank < least) continue; const kmh = sc.speed[bin * L + i]; out.push(this.line(p, { level, side: p.dir ? 0 : 1, up: p.bridge && !p.isNew, under: p.tunnel && p.layer < 0, ...(level > 1 && (this.lens.get(p) ?? lineLength(p.line)) > 45 ? { kmh } : {}) }, l.back)); }
+    for (let i = 0; i < L; i++) { const level = sc.level[bin * L + i] || (sc.cars[i] ? 1 : 0); if (!level) continue; const l = sc.links[i], p = this.sceneNet!.pieces[l.piece]; if (p.far) continue; if (level === 1 && classInfo(p.cls).rank < least) continue; const kmh = sc.speed[bin * L + i]; out.push(this.line(p, { level, side: p.dir ? 0 : 1, up: p.bridge, under: p.tunnel && p.layer < 0, ...(level > 1 && (this.lens.get(p) ?? lineLength(p.line)) > 45 ? { kmh } : {}) }, l.back)); }
     this.put('traffic', this.lens_ === 'changes' ? out.filter((f) => f.properties.level === 3) : out);
   }
   private vehicles() {

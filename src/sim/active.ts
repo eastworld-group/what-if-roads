@@ -26,14 +26,18 @@ export const chance = (active: number, ride: number) => (active === Infinity ? 0
 /** Which short trips would leave their vehicle because the new link makes walking or cycling quicker. */
 export function modeShift(before: Network, after: Network, trips: Trip[], ride: Float64Array): Map<number, number> {
   const a = new WalkMap(before), b = new WalkMap(after), out = new Map<number, number>(), groups = new Map<number, number[]>();
+  // A walk can only get shorter by crossing something new, so it is enough to know how far everything is from the new links.
+  const fresh = after.pieces.filter((p) => p.isNew && p.walk && !p.closed).map((p) => ({ d: lineLength(p.line), a: b.from(p.a, 6000), b: b.from(p.b, 6000) })), over = (s: number, t: number) => fresh.reduce((m, q) => Math.min(m, (q.a.get(s) ?? Infinity) + q.d + (q.b.get(t) ?? Infinity), (q.b.get(s) ?? Infinity) + q.d + (q.a.get(t) ?? Infinity)), Infinity);
+  const isBike = (t: Trip) => (t.u * 997) % 1 < 0.3;
   trips.forEach((t, i) => {
     if (t.through || ![0, 4, 5].includes(t.vehicle) || Number.isNaN(ride[i]) || dist(before.xy[t.from], before.xy[t.to]) > 4000) return;
+    const m = over(t.from, t.to); if (m > 6000 || t.u >= chance(seconds(m, isBike(t)), ride[i])) return; // even with the new link, this person would ride
     const g = groups.get(t.from); if (g) g.push(i); else groups.set(t.from, [i]);
   });
   for (const [s, ids] of groups) {
-    const old = a.from(s, 6000), now = b.from(s, 6000);
+    const old = a.from(s, 6000);
     for (const i of ids) {
-      const t = trips[i], bike = (t.u * 997) % 1 < 0.3, m0 = old.get(t.to) ?? Infinity, m1 = now.get(t.to) ?? Infinity;
+      const t = trips[i], bike = isBike(t), m0 = old.get(t.to) ?? Infinity, m1 = over(s, t.to);
       if (m1 >= m0 - 1) continue;
       const p0 = chance(seconds(m0, bike), ride[i]), p1 = chance(seconds(m1, bike), ride[i]);
       if (t.u < (p1 - p0) / (1 - p0)) out.set(i, seconds(m1, bike));

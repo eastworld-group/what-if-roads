@@ -28,7 +28,7 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **View:** Map (plain), Top (white blocks from above, the owner's choice) and 3D, always in sight. The brown colours seen from the air are under the eye button, only in Top.
 - **Edge of the map:** drivers can turn back beyond it (`TURN_BEYOND`), so closing one U-turn no longer traps half the map. Trips that can no longer be made are left out of both times, and the live card says so.
 - **One side only:** a road, bridge, tunnel or skyway drawn along one side of a divided road stays on that side and runs one-way with its traffic (`sameSide` in `src/turns.ts`).
-- **Road check:** `npm run check -- makati evening` compares roads with numbers printed in the news (`tools/known.json`). Busy parts, vehicles an hour each way after 30 rounds, with the published low end: EDSA in Makati 6,597 (6,000), EDSA at Balintawak 7,837, EDSA on the BGC map 5,264, C-5 4,832 (5,013), Commonwealth 7,558 and 10,976 on two maps (8,568), Quezon Avenue 5,310 (6,562), Taft 2,124 (2,821). Still low: EDSA on the C-5 North map, 4,224.
+- **Road check:** `npm run check -- makati evening` compares roads with numbers printed in the news (`tools/known.json`). Busy parts, vehicles an hour each way (29 December 2026, 10 to 30 rounds), with the published low end in brackets: EDSA in Makati 5,889 (6,000), EDSA at Balintawak 6,659, EDSA on the BGC map 5,669, C-5 4,910 (5,013), Commonwealth 7,764 and 9,705 on two maps (8,568). Low: Quezon Avenue 4,544 (6,562), EDSA on the C-5 North map 4,893, Taft 1,534 (2,821).
 - **Checked against OpenStreetMap** (`scripts/apply_osm.py`, data of 28 December 2026): about 10,000 main road pieces carried the number of a highway route instead of their own, so real routes and turn bans never reached them. They now have their real number in `scripts/ways.json` (saved ideas keep the old ones). This also added about 440 turn bans on the ready-made maps and 414 on the street maps, and made about 180 and 197 two-way pieces one-way. Running it again changes nothing. About 1,300 pieces at the edges of the Metro Manila map are still unknown. Google Maps is not used for data: its terms forbid it and it does not mix with OpenStreetMap's licence.
 - **Great roads** (`GREAT`, `GREAT_USE`, `STAY` in `src/sim/assumptions.ts`): the map files C-5, Commonwealth and Quezon Avenue under an ordinary class, so they used to enter a map less than half full. They now come in nearly full, and part of the passing traffic stays on its road to the other side. Expressways keep the usual share. The two numbers were chosen against the published counts above.
 - **What fixed the big roads:** junction pieces a few metres long used to hold only a few cars and froze everything behind them (`LEAST_ROOM`). Drivers avoid small streets more (`SMALL_STREET`), roads enter the map fuller (`EDGE_USE`), and arrivals cannot be far above what the same road carries further on (`ahead` in `src/sim/demand.ts`). Average speeds are now 13 to 24 km/h by map, a bit faster than the published 15 to 19. More rush-hour cars bring speeds closer but settle worse, so that was not done.
@@ -68,23 +68,37 @@ Python is only needed to rebuild map files (`scripts/requirements.txt`; `build_t
 - **Results:** Before and After replay, a verdict from three test days, share links, a short video made in the browser, and sounds (off until turned on).
 - 70 automatic checks pass.
 
+## Speed and false jams (29 December 2026)
+The owner said testing was very slow and suspected bugs. There were some, and they were the main reason traffic never settled:
+- **Roads that only cut a corner of a map** sent all their cars into its small streets. Now most drive straight on (`CLIP_M`, `CLIP_STAY` in `src/sim/assumptions.ts`, `clip` in `src/sim/demand.ts`). Expressway cars mostly stay on the expressway (`EXPRESS`). These shares are guesses.
+- **Roads that leave the map and come back**, such as the Skyway near Circuit, ended at a false dead end and pushed every car down one ramp. `join` in `src/region.ts` keeps the outside part, and `ONWARD` in `src/sim/network.ts` joins the two ends on the ready-made maps.
+- Average rush-hour trip on the Circuit street map: 38 minutes before the fixes, about 18 after. On the ready-made Circuit map: 43 before, 18 after.
+- **Rounds:** drivers with more to gain switch first, and learn faster in the first days after a change (`src/sim/assign.ts`). A test stops when the gap is small and the average trip has stopped moving, usually after 20 rounds, not 48. Never let it stop earlier than `LEARN` (10): at 6 rounds some ideas looked 5% worse than they were.
+- Times are averaged over the last 4 rounds on both sides, because one round is partly luck.
+- `src/sim/queue.ts` uses flat lists (about 1.4 times faster). Walking shifts only look at trips the new link can help (5 seconds became 0.1).
+
+## Magnets, U-turns and the project report
+- **Magnets:** new roads pull to a road from 46 pixels away and to a corner from 26 (`joinAt`, `PULL`, `CORNER` in `src/main.ts`). A blue ring and a lit road show where they join. An end within 150 metres of a road is carried on to it when built (`finish`, `REACH`).
+- **U-turn slot:** the owner found this very hard, so keep testing it with beginners. The ring shows both sides, big roads pull first, one-way streets are passed over (`slotAt`, `across` in `src/turns.ts`), and one click builds. It is also in the menu of any road.
+- **Report:** starts with the person's own project: what it links, who uses it, their trip before and after, and nearby streets (`src/project.ts`, `lead`, `story_`, `card_`). The whole map comes second. If an idea makes the whole map worse, that is still the headline.
+
 ## Results so far
-All from 28 December 2026, after the road data was corrected against the newest OpenStreetMap. Evening rush, one test day. Earlier numbers no longer apply.
+All from 29 December 2026, after the false jams were fixed (see "Speed and false jams"). Evening rush, one test day. Earlier numbers no longer apply.
 
 | Idea | Trips | Settled (0.05 or less before and after) |
 |---|---|---|
-| All Makati one-way | 22.1% longer | yes |
-| McKinley one-way to Ayala | 22.8% longer | yes, 0.049 |
-| McKinley one-way to BGC | 3.6% longer, close to chance | yes |
-| Lawton to C-5 bridge | 6.9% longer | yes, 0.047 |
+| All Makati one-way | 23.1% longer | yes |
+| McKinley one-way to Ayala | 8.5% longer | yes |
+| McKinley one-way to BGC | 3.7% longer, close to chance | yes |
+| Lawton to C-5 bridge | 3.0% longer, close to chance | yes |
 | Second Ortigas bridge | no difference | yes |
-| Bypass behind QualiMed | 1.9% shorter, no real difference | almost, 0.059 before |
-| Bridge to UST Santa Rosa | no difference (it was 9% longer before the data was corrected) | almost, 0.060 before |
-| Bike and foot bridge to Circuit | 0.3% longer, no real difference for cars; 12% of trips unfinished. People within 15 minutes on foot of the mall: about 32,100 before, 46,300 after | no, 0.155 |
-| Tunnel from Balintawak to QC Circle | 4.1% shorter | no, 0.074 |
-| Close both EDSA U-turns | 4.0% longer | no, 0.079 |
-| Move the EDSA U-turns | 2.1% longer, no real difference | no, 0.099 |
-| Finish NLEX Segment 8.2 | 1.0% longer, no real difference | no, 0.132 |
+| Bypass behind QualiMed | no real difference | yes |
+| Bridge to UST Santa Rosa | 3.7% longer, close to chance | yes |
+| Bike and foot bridge to Circuit | 1.1% longer, no real difference for cars; nobody is left stuck any more | yes |
+| Tunnel from Balintawak to QC Circle | 5.8% shorter | yes |
+| Close both EDSA U-turns | no real difference | yes |
+| Move the EDSA U-turns | 2.4% longer, no real difference | almost, 0.052 |
+| Finish NLEX Segment 8.2 | 1.7% shorter, no real difference | yes |
 
 **Rules for everyone, Makati** (before the great roads were changed, so run again before quoting): lifting number coding +19% to +22%, odd-even coding -22% to -26%, loading bays no real difference.
 

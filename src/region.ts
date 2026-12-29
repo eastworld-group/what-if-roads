@@ -23,9 +23,14 @@ const keep = <T>(p: Promise<T>, lost: () => void) => { p.catch(lost); return p; 
 export function join(id: string, ix: Index, parts: Square[]): MapData {
   const [s, w, n, e] = spotBox(id)!, at = new Map<number, Pt>(), local = new Map<number, number>(), nodes: Pt[] = [], roads: MapRoad[] = [], seen = new Set<number>(), on = (p: Pt) => p[0] >= w && p[0] <= e && p[1] >= s && p[1] <= n;
   for (const q of parts) for (let i = 0, k = 0, x = 0, y = 0; i < q.n.length; i += 3) at.set((k += q.n[i]), [(x += q.n[i + 1]) / 1e6, (y += q.n[i + 2]) / 1e6]);
+  // Big roads that leave the map and come back a little further on keep the part outside, or their cars would be stuck at a false end.
+  const big = /^(motorway|trunk|primary)$/, whole = new Set<number>(), all = [...new Map(parts.flatMap((q) => q.r).map((r) => [r[0], { r, ids: ((k) => r[9].map((d) => (k += d)))(0) }])).values()].filter((q) => big.test(ix.kinds[q.r[2]]) && q.r[1] >= 0 && q.ids.every((i) => at.has(i))), out = (p: Pt) => Math.max(w - p[0], p[0] - e, s - p[1], p[1] - n) < 0.006;
+  const touch = new Set(all.flatMap((q) => (q.ids.some((i) => on(at.get(i)!)) ? [`${q.r[1]}|${q.ids[0]}`, `${q.r[1]}|${q.ids.at(-1)}`] : [])));
+  const beyond = all.filter((q) => !q.ids.some((i) => on(at.get(i)!)) && q.ids.every((i) => out(at.get(i)!))), ends = new Map<string, typeof beyond>(); for (const q of beyond) for (const i of [q.ids[0], q.ids.at(-1)!]) { const k = `${q.r[1]}|${i}`; (ends.get(k) ?? ends.set(k, []).get(k)!).push(q); }
+  const seenOut = new Set<number>(); for (const q of beyond) { if (seenOut.has(q.r[0])) continue; const group = [q], back = new Set<string>(); seenOut.add(q.r[0]); for (const g of group) for (const i of [g.ids[0], g.ids.at(-1)!]) { const k = `${g.r[1]}|${i}`; if (touch.has(k)) back.add(k); for (const o of ends.get(k)!) if (!seenOut.has(o.r[0])) { seenOut.add(o.r[0]); group.push(o); } } if (back.size > 1) for (const g of group) whole.add(g.r[0]); }
   const num = (k: number) => { let v = local.get(k); if (v === undefined) { v = nodes.push(at.get(k)!) - 1; local.set(k, v); } return v; };
   for (const q of parts) for (const r of q.r) {
-    if (seen.has(r[0])) continue; let k = 0; const ids = r[9].map((d) => (k += d)); if (!ids.some((i) => { const p = at.get(i); return p && on(p); }) || ids.some((i) => !at.has(i))) continue; seen.add(r[0]);
+    if (seen.has(r[0])) continue; let k = 0; const ids = r[9].map((d) => (k += d)); if (!(whole.has(r[0]) || ids.some((i) => { const p = at.get(i); return p && on(p); })) || ids.some((i) => !at.has(i))) continue; seen.add(r[0]);
     roads.push({ id: r[0], name: r[1] < 0 ? null : ix.names[r[1]], ref: null, class: ix.kinds[r[2]], oneway: r[3], lanes: r[10] ?? null, speed: r[4] || null, bridge: !!(r[5] & 1), tunnel: !!(r[5] & 2), layer: r[6], access: ALLOW[r[7]], foot: ALLOW[r[8]], bicycle: null, nodes: ids.map(num) });
   }
   roads.sort((a, b) => a.id - b.id); // the same map however the squares arrived, so tests repeat exactly

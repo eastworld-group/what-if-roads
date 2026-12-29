@@ -40,6 +40,10 @@ export const OUTSIDE = 0.65;
 export const RUSH = TIMES[2];
 /** How full roads entering the map are in the busy hour, by size. MMDA's counts put EDSA close to full, while small streets are not. */
 export const EDGE_USE = (rank: number) => (rank >= 6 ? 0.95 : rank >= 5 ? 0.65 : rank >= 4 ? 0.25 : 0.12);
+/** A big road that leaves the map again within this share of the map's width only cuts a corner of it. This share of its cars stay on it. Both are guesses. */
+export const CLIP_M = 0.45, CLIP_STAY = 0.85;
+/** Share of cars entering on an expressway that cross the whole map, and of those, the share that stay on it. A guess: people pay the toll to go far. */
+export const EXPRESS = 0.75;
 /** Roads that carry traffic across the city are close to full where they enter a map, whatever class the map gives them. Several change their name on the way. */
 export const GREAT: Record<string, string> = { EDSA: 'EDSA', 'Commonwealth Avenue': 'Commonwealth', 'Quezon Avenue': 'Quezon', 'Carlos P. Garcia Avenue': 'C-5', 'E. Rodriguez Jr. Avenue': 'C-5', 'Katipunan Avenue': 'C-5', 'Roxas Boulevard': 'Roxas', 'North Luzon Expressway': 'NLEX', 'South Luzon Expressway': 'SLEX', Skyway: 'Skyway' };
 /** How full they are there in the busiest hour. Expressways charge a toll, so they keep the usual share. */
